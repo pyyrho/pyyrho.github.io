@@ -1,0 +1,70 @@
+const paths = {
+  home: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  chat: '<path d="M20 12a8 8 0 0 1-8 8H5l-3 2 1-6A8 8 0 1 1 20 12Z"/><path d="M7 10h9m-9 4h6"/>',
+  library: '<path d="m3 5 3-1 5 15-3 1zM11 4h4v15h-4zm7 1h3v14h-3z"/>',
+  memory:
+    '<rect x="6" y="6" width="12" height="12" rx="3"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/>',
+  plus: '<path d="M12 5v14m-7-7h14"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  settings:
+    '<path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+  install: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+  user: '<circle cx="12" cy="8" r="3.3"/><path d="M5 20v-2a7 6 0 0 1 14 0v2"/>',
+  chevron: '<path d="m9 5 7 7-7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  clip: '<path d="m8 14 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9a4 4 0 0 1 6 0"/>',
+  send: '<path d="m4 4 17 8-17 8 3-8zM7 12h14"/>',
+  wave: '<path d="M3 12h3l3-7 5 14 3-7h4"/>',
+  code: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-3 18"/>',
+  pen: '<path d="m4 16 11-11 4 4L8 20l-5 1zM13 7l4 4"/>',
+  layers: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  spark:
+    '<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  trash: '<path d="M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V3H3v13h5"/>',
+  pin: '<path d="m15 3 6 6-3 1-4 5-2 1-2-2-6 6m6-6-2-2 1-2 5-4z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  file: '<path d="M5 3h9l5 5v13H5zM14 3v6h5"/>',
+  globe:
+    '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  login: '<path d="M13 4h7v16h-7M3 12h12m-5-5 5 5-5 5"/>',
+  folder: '<path d="M3 6h7l2 3h9v11H3z"/>',
+  sliders:
+    '<path d="M6 3v7m0 4v7m6-18v12m0 4v2m6-18v4m0 4v10M3 10h6m0 5h6m0-8h6"/>',
+  command:
+    '<path d="M8 8V5a3 3 0 1 0-3 3h14a3 3 0 1 0-3-3v14a3 3 0 1 0 3-3H5a3 3 0 1 0 3 3z"/>',
+  pause: '<path d="M8 5v14m8-14v14"/>',
+  play: '<path d="m7 4 13 8-13 8z"/>',
+  smartphone:
+    '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/>',
+  refresh: '<path d="M19 8a8 8 0 1 0 1 7M19 3v5h-5"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+};
+export function icon(name, size = 18) {
+  return (
+    '<svg class="ico" width="' +
+    size +
+    '" height="' +
+    size +
+    '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (paths[name] || "") +
+    "</svg>"
+  );
+}
+export const mark =
+  '<svg class="mark" viewBox="-2 0 50 45" aria-hidden="true" fill="currentColor"><path d="M14 5h22c8 0 12 5 9 12-2 5-6 9-13 11l8 13H26L15 23h12c4 0 7-2 8-5s-1-4-4-4H9z"/><path d="M8 19h11L9 41H-2z"/></svg>';
+export function esc(value = "") {
+  return String(value).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}

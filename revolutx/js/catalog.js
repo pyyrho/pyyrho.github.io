@@ -1,0 +1,120 @@
+export const modes = {
+  geral: {
+    name: "Geral",
+    icon: "spark",
+    instruction: "Adapte o grau de detalhe à pergunta.",
+  },
+  escrita: {
+    name: "Escrita",
+    icon: "pen",
+    art: "writing",
+    title: "Escrita criativa",
+    caption: "Encontre as palavras certas.",
+    instruction:
+      "Atue como um editor cuidadoso. Preserve a voz de quem escreve.",
+  },
+  codigo: {
+    name: "Código",
+    icon: "code",
+    art: "code",
+    title: "Código e lógica",
+    caption: "Do problema à solução.",
+    instruction:
+      "Explique o raciocínio, indique suposições e preserve o comportamento esperado do código.",
+  },
+  analise: {
+    name: "Análise",
+    icon: "layers",
+    art: "analysis",
+    title: "Análise e estratégia",
+    caption: "Dê estrutura às suas ideias.",
+    instruction:
+      "Compare evidências, explicite incertezas e ajude a escolher próximos passos.",
+  },
+};
+export const templates = [
+  [
+    "voz",
+    "escrita",
+    "Revisar um texto",
+    "Preserve a sua voz enquanto melhora o ritmo e a clareza.",
+    "Revise meu texto preservando minha voz. Sugira uma versão mais clara e explique as três mudanças de maior impacto.\n\nMeu texto:\n",
+  ],
+  [
+    "roteiro",
+    "escrita",
+    "Construir um roteiro",
+    "Organize uma história em cenas com uma progressão clara.",
+    "Ajude a transformar esta ideia em um roteiro. Proponha uma abertura, um conflito e um desfecho. Antes de desenvolver, pergunte sobre o público e a duração.\n\nMinha ideia:\n",
+  ],
+  [
+    "mensagem",
+    "escrita",
+    "Preparar uma mensagem",
+    "Encontre o tom para uma conversa importante.",
+    "Preciso escrever uma mensagem. Pergunte para quem vou enviá-la, o que preciso comunicar e qual relação tenho com essa pessoa. Depois, ofereça duas versões.",
+  ],
+  [
+    "titulo",
+    "escrita",
+    "Encontrar um título",
+    "Explore alternativas com estilos e intenções diferentes.",
+    "Proponha seis títulos para o texto abaixo. Varie ritmo e tom. Explique que expectativa cada um cria.\n\nTexto:\n",
+  ],
+  [
+    "revisao",
+    "codigo",
+    "Revisar código",
+    "Identifique falhas de lógica e pontos de manutenção.",
+    "Revise o trecho abaixo. Comece descrevendo o comportamento esperado, verifique casos de borda e proponha a menor correção necessária.\n\nCódigo:\n",
+  ],
+  [
+    "conceito",
+    "codigo",
+    "Entender um conceito",
+    "Aprenda com uma explicação, um exemplo e um exercício.",
+    "Quero entender um conceito de programação. Pergunte meu nível e qual linguagem conheço. Depois, explique com um exemplo executável e proponha um exercício curto.\n\nConceito:\n",
+  ],
+  [
+    "testes",
+    "codigo",
+    "Planejar testes",
+    "Cubra o caminho principal e as situações de falha.",
+    "Com base nesta função e nos requisitos, monte uma tabela de casos de teste com entrada, saída esperada e motivo.\n\nFunção e requisitos:\n",
+  ],
+  [
+    "estrutura",
+    "codigo",
+    "Desenhar uma solução",
+    "Transforme requisitos em uma estrutura que faça sentido.",
+    "Ajude a estruturar uma solução para o problema abaixo. Identifique as restrições e proponha duas abordagens com suas consequências.\n\nProblema:\n",
+  ],
+  [
+    "decisao",
+    "analise",
+    "Comparar alternativas",
+    "Pese opções a partir do que importa para você.",
+    "Ajude a comparar minhas opções. Primeiro identifique critérios e prioridades. Depois, organize as diferenças em uma tabela e indique qual informação ainda falta.\n\nOpções:\n",
+  ],
+  [
+    "plano",
+    "analise",
+    "Planejar um projeto",
+    "Divida um objetivo em entregas e dependências.",
+    "Transforme este objetivo em um plano. Antes de sugerir prazos, pergunte sobre recursos, restrições e como vou avaliar o resultado.\n\nObjetivo:\n",
+  ],
+  [
+    "sintese",
+    "analise",
+    "Sintetizar um documento",
+    "Separe conclusões, evidências e perguntas em aberto.",
+    "Leia o material abaixo. Organize a síntese em conclusões, evidências e perguntas em aberto. Diferencie afirmações do documento de inferências.\n\nMaterial:\n",
+  ],
+  [
+    "estudo",
+    "analise",
+    "Montar um plano de estudo",
+    "Distribua a prática pelo tempo que você tem disponível.",
+    "Crie um plano de estudos adaptado ao meu objetivo. Comece perguntando o que já sei, quanto tempo tenho por semana e o que preciso conseguir fazer ao final.",
+  ],
+].map(([id, mode, title, desc, prompt]) => ({ id, mode, title, desc, prompt }));
