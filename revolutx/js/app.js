@@ -13,7 +13,14 @@ import {
 import { currentFreeModel } from "./free-models.js";
 import { playIntro } from "./intro.js";
 import { renderReply } from "./rich-text.js";
-import { discoverWorker, hasHostedEngine } from "./hosting.js";
+import {
+  discoverWorker,
+  hasHostedEngine,
+  hasPlanBackend,
+  accountInfo,
+  billingLink,
+} from "./hosting.js";
+import { planContents } from "./plans.js";
 
 const $ = (s) => document.querySelector(s),
   main = $("#main"),
@@ -24,6 +31,7 @@ const pages = {
   biblioteca: ["Biblioteca", "library"],
   memoria: ["Memória", "memory"],
   personalizacao: ["Personalização", "sliders"],
+  planos: ["Planos e uso", "layers"],
   ajustes: ["Configurações", "settings"],
   sobre: ["Sobre o estúdio", "spark"],
   nova: ["Nova conversa", "chat"],
@@ -139,7 +147,7 @@ const moves = () => db.pref("motion", !reduced.matches) && !reduced.matches;
 function engine() {
   const choice = db.pref("engine", "auto");
   if (choice === "local") return "local";
-  if (hasHostedEngine() && (choice === "auto" || choice === "hosted"))
+  if (choice === "hosted" || (choice === "auto" && hasHostedEngine()))
     return "hosted";
   return "cloud";
 }
@@ -242,7 +250,7 @@ function side() {
     "<span>Revolutx</span></a>" +
     button("new", "Nova conversa", "plus", "new") +
     '<div class="navlabel">Estúdio</div><nav class="navitems">' +
-    ["inicio", "conversas", "biblioteca", "memoria", "personalizacao"]
+    ["inicio", "conversas", "biblioteca", "memoria", "personalizacao", "planos"]
       .map((key) =>
         nav(
           key,
@@ -690,8 +698,8 @@ function about() {
       button("go", "Ver memória", "memory", "outline", "memoria"),
     ) +
     setting(
-      "Dois motores",
-      "Converse com um modelo gratuito pela internet ou baixe o Qwen para processar suas mensagens diretamente neste aparelho.",
+      "Onde a IA responde",
+      "Use o motor do seu plano quando disponível, conecte a nuvem gratuita ou processe as mensagens no aparelho.",
       button("engines", "Ver motores", "sliders"),
     ) +
     '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados pelo Puter neste endereço. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
@@ -710,9 +718,14 @@ function settings() {
       engine() === "local"
         ? "Qwen 2.5 · executado neste dispositivo."
         : engine() === "hosted"
-          ? "Llama 3.3 70B · hospedado pelo estúdio."
+          ? "O estúdio seleciona o modelo de acordo com seu plano."
           : "Modelo de conversa gratuito pela conta Puter.",
       button("engines", "Alterar", "sliders"),
+    ) +
+    setting(
+      "Plano e consumo",
+      "Consulte as mensagens disponíveis e gerencie sua assinatura.",
+      button("go", "Ver planos", "layers", "outline", "planos"),
     ) +
     setting(
       "Aparência e comportamento",
@@ -821,7 +834,7 @@ function chat() {
         "</div>") +
     liveView() +
     "</div>" +
-    (!job && list.at(-1)?.role === "user"
+    (!job && (list.at(-1)?.role === "user" || list.at(-1)?.interrupted)
       ? '<div class="actions">' +
         button("retry", "Gerar resposta", "refresh") +
         "</div>"
@@ -830,6 +843,46 @@ function chat() {
     "</div>"
   );
 }
+let accountLookup = null,
+  openingPayment = false,
+  usageTimer;
+async function refreshPlan() {
+  const region = $("#plan-details"),
+    owner = user;
+  clearTimeout(usageTimer);
+  if (!region || !owner || !hasPlanBackend()) return;
+  if (!accountLookup || accountLookup.owner !== owner) {
+    const lookup = { owner, result: accountInfo() };
+    accountLookup = lookup;
+    lookup.result
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => {
+        if (accountLookup === lookup) accountLookup = null;
+      });
+  }
+  try {
+    const data = await accountLookup.result;
+    if (region.isConnected && user === owner) {
+      region.innerHTML = planContents(owner, data);
+      usageTimer = setTimeout(
+        refreshPlan,
+        Math.max(1000, data.resetsAt - Date.now() + 500),
+      );
+    }
+  } catch (e) {
+    if (region.isConnected && user === owner)
+      region.innerHTML = planContents(owner, null, e.message);
+  }
+}
+window.addEventListener("pageshow", () => {
+  if (page === "planos") void refreshPlan();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && page === "planos") void refreshPlan();
+});
 function render() {
   applyPreferences();
   side();
@@ -842,6 +895,15 @@ function render() {
     biblioteca: library,
     memoria: memoryPage,
     personalizacao: () => preferencesPage(location.hash.split("/")[1], moves()),
+    planos: () =>
+      layoutTitle(
+        "Sua conta",
+        "Planos e uso",
+        "Escolha a capacidade de que você precisa e acompanhe suas mensagens.",
+      ) +
+      '<div id="plan-details">' +
+      planContents(user) +
+      "</div>",
     ajustes: settings,
     sobre: about,
     nova: chat,
@@ -857,6 +919,8 @@ function render() {
     views[page]() +
     "</div>";
   document.title = pages[page][0] + " · Revolutx";
+  if (page === "planos") void refreshPlan();
+  else clearTimeout(usageTimer);
   const hero = $(".hero");
   if (hero && moves()) {
     hero.onpointermove = (e) => {
@@ -933,7 +997,7 @@ function engines() {
         ? option(
             "hosted",
             "Nuvem do estúdio",
-            "Llama 3.3 70B no servidor do Revolutx.",
+            "Usa as mensagens e o modelo do seu plano Revolutx.",
             "globe",
           )
         : "") +
@@ -978,7 +1042,7 @@ async function login(purpose = "") {
   const n = ++loginCycle;
   show(
     "Entre no Revolutx",
-    '<p class="help">Conecte sua conta Puter para usar a IA gratuita e levar conversas, favoritos e memórias a outros dispositivos neste mesmo endereço.</p><p class="modal-note">Os modelos gratuitos estão sujeitos à disponibilidade e aos limites do provedor. Você pode usar o modelo local sem criar conta.</p><div class="stack"><button class="primary" data-act="signin" id="auth-button" disabled>' +
+    '<p class="help">Conecte sua conta Puter para acessar seu plano e sincronizar conversas, favoritos e memórias entre seus dispositivos neste endereço.</p><p class="modal-note">Os modelos gratuitos estão sujeitos à disponibilidade e aos limites do provedor. Você pode usar o modelo local sem criar conta.</p><div class="stack"><button class="primary" data-act="signin" id="auth-button" disabled>' +
       icon("login", 16) +
       "Preparando acesso…</button>" +
       button("choose-local", "Usar neste dispositivo", "memory", "textlink") +
@@ -1238,7 +1302,7 @@ async function submit(retry = false) {
     notice("Conecte o aparelho à internet ou use um modelo já baixado.");
     return;
   }
-  if (engine() === "cloud" && !user) {
+  if (engine() !== "local" && !user) {
     void login(retry ? "retry" : "send");
     return;
   }
@@ -1287,8 +1351,10 @@ async function submit(retry = false) {
     changeDraft(cid);
     render();
     scrollChat();
+    const turns = msgs(cid).filter((turn) => !turn.interrupted);
+    const turnId = turns.at(-1)?.id;
     const messages = context(
-      msgs(cid),
+      turns,
       db.pref("useMemory", true) ? memory() : [],
       mode,
       engine() === "local",
@@ -1321,6 +1387,7 @@ async function submit(retry = false) {
       (name) => {
         request.model = name;
       },
+      turnId,
     );
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
@@ -1342,7 +1409,28 @@ async function submit(retry = false) {
         time: Date.now(),
       });
     if (request.controller.signal.aborted) notice("Geração interrompida.");
-    else {
+    else if (e.code === "quota") {
+      const offer = e.usage?.tier === "essential";
+      show(
+        "Limite diário atingido",
+        '<p class="help">Você usou as ' +
+          Number(e.usage.limit) +
+          " mensagens do seu plano. A cota renova à meia-noite de Brasília e sua conversa fica salva.</p>" +
+          (offer
+            ? '<p class="modal-note">Com o Revolutx Prisma você pode continuar com uma cota maior e um modelo de maior capacidade.</p>'
+            : "") +
+          '<div class="dialog-foot">' +
+          button("close", "Voltar") +
+          button(
+            "go",
+            offer ? "Conhecer o Prisma" : "Ver meu uso",
+            "layers",
+            "primary",
+            "planos",
+          ) +
+          "</div>",
+      );
+    } else {
       const message =
         typeof e?.message === "string"
           ? e.message
@@ -1403,6 +1491,33 @@ function download(name, text, type) {
 }
 async function dispatch(act, key = "") {
   switch (act) {
+    case "refresh-plan":
+      await refreshPlan();
+      break;
+    case "plan-chat":
+      if (!hasHostedEngine()) break;
+      await db.savePref("engine", "hosted");
+      route("nova");
+      break;
+    case "checkout":
+    case "portal": {
+      if (!user || openingPayment) break;
+      openingPayment = true;
+      const owner = user;
+      const control = main.querySelector('[data-act="' + act + '"]');
+      if (control) control.disabled = true;
+      try {
+        const destination = await billingLink(act);
+        if (user === owner && page === "planos") location.assign(destination);
+      } catch (e) {
+        notice(e.message);
+        await refreshPlan();
+      } finally {
+        openingPayment = false;
+        if (control?.isConnected) control.disabled = false;
+      }
+      break;
+    }
     case "set-pref": {
       const [name, value] = key.split("/");
       if (!validChoice(name, value)) break;
@@ -1907,7 +2022,7 @@ async function init() {
   mode = settingValue("defaultMode");
   if (!safeStorage.get("rx-session")) launchIntro();
   void discovering.then(() => {
-    if (hasHostedEngine() && !job && !$("#prompt:focus")) render();
+    if (hasPlanBackend() && !job && !$("#prompt:focus")) render();
   });
   readRoute();
   if ("serviceWorker" in navigator)

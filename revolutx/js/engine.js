@@ -46,7 +46,11 @@ export function context(messages, memories, mode, local, preferences = "") {
       (m.file
         ? "\n\nAnexo de texto (" + m.file.name + "):\n" + m.file.text
         : "");
-    if (history.length && used + content.length > remaining) break;
+    if (
+      history.length >= 198 ||
+      (history.length && used + content.length > remaining)
+    )
+      break;
     if (content.length > remaining)
       content = content.slice(0, remaining - 30) + "\n[trecho final omitido]";
     history.unshift({ role: m.role, content });
@@ -77,10 +81,10 @@ export async function generate(
   onProgress,
   signal,
   onModel = () => {},
+  requestId,
 ) {
   if (engine === "hosted") {
-    onModel("Llama 3.3 70B");
-    return hostedReply(messages, onText, signal);
+    return hostedReply(messages, onText, signal, onModel, requestId);
   }
   if (engine === "local") {
     onModel("Qwen 2.5 · neste dispositivo");

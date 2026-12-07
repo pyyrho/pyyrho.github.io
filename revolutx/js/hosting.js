@@ -1,34 +1,95 @@
-// Set this to the HTTPS origin of a deployed Revolutx Worker when serving the UI on another host.
-const workerOrigin = "";
-let active = "";
-export const hasHostedEngine = () => Boolean(active);
+import { workerOrigin } from "./service-config.js";
+import { plans } from "./plan-catalog.js";
+let backend = "",
+  ready = false,
+  billing = false;
+export const hasHostedEngine = () => ready;
+export const hasPlanBackend = () => Boolean(backend);
+export const hasBilling = () => billing;
 export async function discoverWorker() {
-  const origin =
-    workerOrigin ||
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const address =
+    (local ? location.origin : workerOrigin) ||
     (location.hostname.endsWith(".workers.dev") ? location.origin : "");
-  if (!origin) return;
+  if (!address) return;
   try {
-    const result = await fetch(origin + "/api/status", {
+    const url = new URL(address);
+    if (
+      (url.protocol !== "https:" &&
+        !(local && url.origin === location.origin)) ||
+      url.username ||
+      url.password
+    )
+      return;
+    const res = await fetch(url.origin + "/api/status", {
       cache: "no-store",
-      signal: AbortSignal.timeout(3500),
+      redirect: "error",
+      signal: AbortSignal.timeout(6000),
     });
-    if (result.ok && (await result.json()).service === "revolutx-ai")
-      active = origin;
+    if (!res.ok) return;
+    const status = await res.json();
+    if (status.version === 3 && status.service === "revolutx-ai") {
+      backend = url.origin;
+      ready = status.ready === true;
+      billing = status.billing === true;
+    }
   } catch {}
 }
-export async function hostedReply(messages, onText, signal) {
-  const response = await fetch(active + "/api/chat", {
+async function api(path, { method = "GET", body, signal } = {}) {
+  if (!backend)
+    throw new Error("O serviço de planos está indisponível neste momento.");
+  const token = window.puter?.authToken;
+  if (!token) throw new Error("Entre novamente para acessar seu plano.");
+  const response = await fetch(backend + "/api/" + path, {
+    method,
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: "error",
+    cache: "no-store",
+    signal: signal || AbortSignal.timeout(25000),
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw Object.assign(
+      new Error(problem.error || "O servidor não conseguiu concluir o pedido."),
+      { code: problem.code, usage: problem.usage },
+    );
+  }
+  return response;
+}
+export async function accountInfo() {
+  return (await api("account")).json();
+}
+export async function billingLink(action) {
+  if (!["checkout", "portal"].includes(action))
+    throw new Error("Operação inválida.");
+  const { url } = await (await api(action, { method: "POST" })).json();
+  const destination = new URL(url);
+  if (
+    destination.protocol !== "https:" ||
+    !["checkout.stripe.com", "billing.stripe.com"].includes(
+      destination.hostname,
+    ) ||
+    destination.username ||
+    destination.password
+  )
+    throw new Error("O endereço de pagamento não pôde ser confirmado.");
+  return destination.href;
+}
+export async function hostedReply(messages, onText, signal, onModel, id) {
+  if (!ready)
+    throw new Error(
+      "O motor do seu plano está indisponível. Tente novamente em instantes.",
+    );
+  const response = await api("chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: { messages, id },
     signal,
   });
-  if (!response.ok)
-    throw new Error(
-      response.status === 429
-        ? "O limite da IA hospedada foi atingido. Tente mais tarde ou escolha outro motor."
-        : "O motor hospedado está indisponível.",
-    );
+  onModel(plans[response.headers.get("X-Revolutx-Plan")]?.name || "Revolutx");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
@@ -37,21 +98,20 @@ export async function hostedReply(messages, onText, signal) {
       buffer += value || "";
       const lines = buffer.split("\n");
       buffer = lines.pop();
-      if (done && buffer) {
-        lines.push(buffer);
-        buffer = "";
-      }
+      if (done && buffer) lines.push(buffer);
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
-        const content = line.slice(5).trim();
-        if (content === "[DONE]") return;
-        if (!content) continue;
-        const event = JSON.parse(content);
-        if (event.error) throw new Error("O provedor interrompeu a resposta.");
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") return;
+        if (!data) continue;
+        const event = JSON.parse(data);
+        if (event.error) throw new Error(event.error);
         if (event.response) onText(event.response);
       }
       if (done)
-        throw new Error("A conexão foi interrompida antes do fim da resposta.");
+        throw new Error(
+          "A conexão caiu. Tente recuperar a resposta no histórico.",
+        );
     }
   } finally {
     await reader.cancel().catch(() => {});

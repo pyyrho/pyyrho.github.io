@@ -1,0 +1,149 @@
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.2rem 0;
+}
+.plan-card,
+.plan-usage {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  padding: clamp(1.25rem, 3vw, 2.1rem);
+}
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+}
+.plan-card.prisma {
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--surface) 87%, #a1a8b4),
+    var(--surface) 65%
+  );
+  border-color: color-mix(in srgb, var(--line) 64%, #b3b9c1);
+}
+.plan-card header,
+.usage-head,
+.usage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.plan-symbol,
+.plan-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.plan-symbol {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem;
+  color: var(--text);
+}
+.plan-current {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.plan-card h2 {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  letter-spacing: -0.05em;
+  margin: 1.3rem 0 0.35rem;
+}
+.plan-card p,
+.plan-usage p,
+.plan-fine,
+.plan-return {
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 0.9rem;
+}
+.plan-card p {
+  margin: 0;
+}
+.plan-price {
+  margin-top: 1.4rem;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.06em;
+}
+.plan-price small {
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.plan-card ul {
+  list-style: none;
+  margin: 1.25rem 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--line);
+  flex: 1;
+}
+.plan-card li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.6rem 0;
+  font-size: 0.88rem;
+}
+.plan-card footer button {
+  width: 100%;
+  justify-content: center;
+  min-height: 42px;
+}
+.plan-card button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.plan-usage p {
+  margin: 0;
+}
+.plan-usage p + button,
+.plan-usage .usage-foot ~ button,
+.plan-usage .usage-foot + p {
+  margin-top: 0.8rem;
+}
+.usage-head strong,
+.usage-head small {
+  display: block;
+}
+.usage-head small,
+.usage-foot {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.plan-usage progress {
+  width: 100%;
+  height: 0.42rem;
+  display: block;
+  margin: 1rem 0 0.6rem;
+  accent-color: var(--text);
+}
+.plan-fine {
+  margin: 1rem 0.2rem;
+  max-width: 75ch;
+}
+.plan-return {
+  padding: 0.9rem 1.1rem;
+  border-left: 2px solid var(--muted);
+  background: var(--surface);
+}
+@media (max-width: 660px) {
+  .plan-grid {
+    grid-template-columns: 1fr;
+  }
+  .usage-foot {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .plan-card h2 {
+    margin-top: 0.9rem;
+  }
+}

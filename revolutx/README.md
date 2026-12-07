@@ -29,14 +29,43 @@ O manifesto inclui ícones e atalhos. No Android e no computador, use a opção 
 
 Em Personalização, a área Aparência reúne os temas claro, escuro e automático, o acabamento, a tipografia, o espaçamento e a largura da conversa. Conversa permite escolher tom, nível de detalhe, nome preferido, instruções e modo inicial. Comportamento controla página inicial, abertura 3D, animações, tecla de envio, rolagem e títulos recentes. As preferências pertencem ao perfil ativo. A configuração de movimento reduzido do sistema tem prioridade.
 
-## Hospedar a IA na sua própria conta
+## Ativar os planos Revolutx
 
-O site público já pode conversar com a IA do Puter e executar o Qwen no aparelho. Para oferecer um motor compartilhado que possa responder a visitantes sem login, a pasta inclui um Worker da Cloudflare com Llama 3.3 70B, respostas em streaming e limite de dez solicitações por minuto por endereço IP, aplicado por localidade do Worker.
+O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta Puter verificada. A Groq processa as mensagens da nuvem do estúdio. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
 
-1. Escolha Workers Free na sua conta Cloudflare. O serviço Workers AI inclui uma franquia diária de 10.000 neurônios. A capacidade em mensagens depende da extensão das entradas e respostas. Consulte a [documentação de preços](https://developers.cloudflare.com/workers-ai/platform/pricing/).
-2. Na pasta `revolutx`, execute `npx wrangler@4 login` e depois `npx wrangler@4 deploy`. O arquivo `wrangler.jsonc` declara as conexões com Workers AI, o limitador de uso e os arquivos do aplicativo. O Worker publica o site e responde em `/api/chat`.
-3. O aplicativo encontra o motor automaticamente em seu endereço `workers.dev`. Para acessá-lo pelo GitHub Pages ou Netlify, defina `workerOrigin` em `js/hosting.js` com o endereço HTTPS do Worker. Para o Netlify, acrescente também a origem pública exata de seu site em `ALLOWED_ORIGINS`, separada por vírgula. Publique as alterações.
-4. Confira em Configurações se a opção Nuvem do estúdio aparece. A hospedagem compartilhada usa a franquia da sua conta Cloudflare. O limite por IP reduz rajadas de solicitações e a franquia é compartilhada por todos os visitantes. Nenhum segredo precisa estar no código do navegador.
+| Plano | Uso diário por conta | Motor no servidor | Preço |
+| --- | ---: | --- | --- |
+| Revolutx Essencial | 10 mensagens | GPT OSS 20B, raciocínio baixo | Grátis |
+| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B, raciocínio alto | R$ 20 por mês |
+
+### Ligar a IA
+
+1. Crie uma chave em [Groq Console](https://console.groq.com/keys). A cota da organização Groq é compartilhada entre os visitantes. Confira a capacidade em [Limits](https://console.groq.com/settings/limits) antes de abrir assinaturas.
+2. Na pasta `revolutx`, execute `npx wrangler@4 login` e `npx wrangler@4 deploy`. O arquivo `wrangler.jsonc` já declara o armazenamento persistente. Copie o endereço HTTPS terminado em `workers.dev`.
+3. No painel da Cloudflare, abra **Workers & Pages → revolutx-studio → Settings → Variables and Secrets → Add**. Escolha **Secret**, use o nome exato `GROQ_API_KEY`, cole a chave no campo de valor e clique em **Deploy**. No terminal, a alternativa é executar `npx wrangler@4 secret put GROQ_API_KEY` e colar a chave no prompt.
+4. Em `js/service-config.js`, coloque somente o endereço público do Worker em `workerOrigin`, por exemplo `https://revolutx-studio.SEUSUBDOMINIO.workers.dev`. Publique esse arquivo no GitHub. O site no próprio endereço do Worker detecta o servidor automaticamente.
+5. Abra `/api/status` no endereço do Worker. O campo `ready` indica que a chave e o armazenamento estão configurados. Faça login no estúdio, escolha **Nuvem do estúdio** em **Configurações → Motor de IA** e envie uma mensagem para verificar a chave e a cota da Groq.
+
+Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOWED_ORIGINS` no Wrangler. Em `APP_URL`, use o endereço público completo em que os clientes entram, com a barra final. Rode `npx wrangler@4 deploy` após editar essas variáveis. Mantenha o mesmo endereço para entrar e voltar do pagamento.
+
+### Ligar a assinatura de R$ 20
+
+1. Na [Stripe](https://dashboard.stripe.com/products), crie o produto **Revolutx Prisma** com um único preço recorrente fixo de **BRL 20,00 a cada mês**. Copie o identificador do preço, que começa com `price_`.
+2. Nas mesmas configurações do Worker, adicione `STRIPE_SECRET_KEY` com a chave de servidor da Stripe e `STRIPE_PRICE_ID` com o identificador do preço. O ambiente público exige credenciais de produção. O Worker confere moeda, valor, periodicidade e quantidade. Salve e publique os segredos.
+3. Ative o [portal do cliente](https://dashboard.stripe.com/settings/billing/portal). Habilite o gerenciamento de pagamento e o cancelamento ao final do período. Mantenha mudanças de produto, descontos e quantidade desativados para esse plano único.
+4. Abra **Planos e uso** no site. O botão Prisma direciona o cliente ao checkout hospedado pela Stripe. A assinatura fica ativa depois que o servidor verifica o pagamento. O portal permite consultar cobranças e cancelar a renovação.
+
+Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 dev`, preços e chaves de teste e o portal Stripe em modo de teste. Em um arquivo local `.dev.vars`, defina `STRIPE_MODE=test`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `GROQ_API_KEY` e `APP_URL=http://localhost:8787/`. Acesse o site em `localhost:8787`. Faça o teste no mesmo domínio desde o login e use um [cartão de teste da Stripe](https://docs.stripe.com/testing). Os identificadores de clientes e sessões de teste ficam separados dos de produção. Guarde os segredos somente no painel do servidor ou no arquivo local ignorado pelo Git.
+
+### Contagem e confirmação de acesso
+
+A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 60 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio. Os modos Puter gratuito e local têm condições próprias.
+
+Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Puter.
+
+A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha na Groq preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
+
+Para executar os testes de quota, pagamentos e integração com respostas simuladas, use Node.js 24 e rode `node --test cloud/plans.test.mjs` dentro de `revolutx`.
 
 ## Créditos
 

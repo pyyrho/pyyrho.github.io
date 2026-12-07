@@ -1,0 +1,386 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import worker from "./worker.js";
+import { Ledger, RevolutxAccount, quotaDay } from "./account.js";
+import { Billing, canBill } from "./billing.js";
+
+function storage() {
+  const db = new DatabaseSync(":memory:"),
+    kv = new Map();
+  let alarm = null;
+  return {
+    sql: {
+      exec(query, ...args) {
+        const statement = db.prepare(query);
+        const rows = statement.columns().length
+          ? statement.all(...args)
+          : (statement.run(...args), []);
+        return { toArray: () => rows };
+      },
+    },
+    transactionSync(operation) {
+      db.exec("BEGIN");
+      try {
+        const result = operation();
+        db.exec("COMMIT");
+        return result;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    get: async (key) => kv.get(key),
+    put: async (key, value) => kv.set(key, value),
+    getAlarm: async () => alarm,
+    setAlarm: async (value) => {
+      alarm = value;
+    },
+  };
+}
+const env = {
+  STRIPE_MODE: "test",
+  STRIPE_SECRET_KEY: "sk_test_fixture",
+  STRIPE_PRICE_ID: "price_prisma",
+  GROQ_API_KEY: "fixture",
+  APP_URL: "https://studio.example/",
+};
+const price = {
+  id: env.STRIPE_PRICE_ID,
+  active: true,
+  currency: "brl",
+  unit_amount: 2000,
+  recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
+};
+const charge = {
+  paid: true,
+  disputed: false,
+  amount_refunded: 0,
+  customer: "cus_1",
+};
+const subscription = () => ({
+  id: "sub_1",
+  status: "active",
+  customer: "cus_1",
+  metadata: { revolutx_owner: "owner" },
+  items: { data: [{ price: { ...price }, quantity: 1 }] },
+  current_period_end: Math.floor(Date.now() / 1000) + 86400,
+  latest_invoice: {
+    id: "in_1",
+    status: "paid",
+    customer: "cus_1",
+    subscription: "sub_1",
+    currency: "brl",
+    amount_paid: 2000,
+    charge: "ch_1",
+  },
+});
+const packet = (text, done = true) =>
+  new Response(
+    "data: " +
+      JSON.stringify({ choices: [{ delta: { content: text } }] }) +
+      "\n\n" +
+      (done ? "data: [DONE]\n\n" : ""),
+  );
+const sample = [
+  { role: "system", content: "Responda em português." },
+  { role: "user", content: "Olá!" },
+];
+function serve(st = storage(), variables = env) {
+  const jobs = [];
+  const account = new RevolutxAccount(
+    {
+      storage: st,
+      id: { toString: () => "owner" },
+      waitUntil: (p) => jobs.push(p),
+    },
+    variables,
+  );
+  return {
+    st,
+    account,
+    jobs,
+    chat: (id) =>
+      account.fetch(
+        new Request("https://account.internal/api/chat", {
+          method: "POST",
+          body: JSON.stringify({ id, messages: sample }),
+        }),
+      ),
+  };
+}
+function paymentMock(t, subs, paid = charge) {
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const u = new URL(raw);
+    if (u.pathname === "/v1/subscriptions")
+      return Response.json({ data: subs, has_more: false });
+    if (u.pathname === "/v1/charges/ch_1") return Response.json(paid);
+    throw new Error("Unexpected request " + u.pathname);
+  });
+}
+test("uma conta não ganha mensagens ao recarregar, trocar de motor ou assinar", () => {
+  const st = storage(),
+    l = new Ledger(st.sql),
+    now = Date.now();
+  for (let i = 0; i < 10; i++) {
+    const id = crypto.randomUUID();
+    st.transactionSync(() => l.reserve(id, "essential", now));
+    l.finish(id, now, "ok");
+  }
+  const restarted = new Ledger(st.sql);
+  assert.throws(
+    () =>
+      st.transactionSync(() => restarted.reserve("excess", "essential", now)),
+    { code: "quota" },
+  );
+  assert.equal(restarted.usage("prisma", now).remaining, 50);
+  assert.equal(new Ledger(storage().sql).usage("essential", now).remaining, 10);
+});
+test("virada da cota em Brasília e recuperação de reserva órfã", () => {
+  const dayEnd = Date.UTC(2026, 9, 6, 2, 59, 59, 999),
+    l = new Ledger(storage().sql);
+  assert.equal(quotaDay(dayEnd) + 1, quotaDay(dayEnd + 1));
+  l.reserve("a", "essential", dayEnd);
+  assert.equal(l.usage("essential", dayEnd).remaining, 9);
+  assert.equal(l.usage("essential", dayEnd + 1).remaining, 10);
+  l.reserve("b", "essential", dayEnd + 1);
+  assert.equal(l.usage("essential", dayEnd + 136000).remaining, 10);
+});
+test("pedidos concorrentes respeitam o teto e o mesmo envio é cobrado só uma vez", async (t) => {
+  const { st, chat, jobs } = serve(),
+    ids = Array.from({ length: 12 }, () => crypto.randomUUID());
+  const upstream = t.mock.method(globalThis, "fetch", async () =>
+    packet("resultado"),
+  );
+  const responses = await Promise.all(ids.map(chat));
+  await Promise.all(jobs);
+  assert.equal(responses.filter((r) => r.status === 200).length, 10);
+  assert.equal(responses.filter((r) => r.status === 429).length, 2);
+  assert.equal(
+    (await responses.find((r) => r.status === 429).json()).code,
+    "quota",
+  );
+  assert.equal(upstream.mock.callCount(), 10);
+  const resumed = serve(st);
+  const replay = await resumed.chat(ids[0]);
+  assert.match(await replay.text(), /resultado/);
+  assert.equal(upstream.mock.callCount(), 10);
+  assert.equal(
+    JSON.parse(upstream.mock.calls[0].arguments[1].body).model,
+    "openai/gpt-oss-20b",
+  );
+});
+test("reserva ocupada não duplica e repetição antiga não consome outra vaga", () => {
+  const now = Date.now(),
+    l = new Ledger(storage().sql);
+  l.reserve("m", "essential", now);
+  assert.throws(() => l.reserve("m", "essential", now + 1), {
+    code: "duplicate",
+  });
+  l.finish("m", now, "ok");
+  assert.equal(l.reserve("m", "essential", now + 100).replay, "ok");
+  assert.throws(() => l.reserve("m", "essential", now + 16 * 60000), {
+    code: "duplicate",
+  });
+  assert.equal(l.usage("essential", now + 16 * 60000).used, 1);
+});
+test("recusa do provedor, resposta vazia e interrupção devolvem a vaga", async (t) => {
+  const { chat, jobs, account } = serve();
+  let order = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      [
+        new Response("", { status: 429 }),
+        packet(""),
+        packet("incompleto", false),
+        packet("ok"),
+      ][order++],
+  );
+  const id = crypto.randomUUID();
+  const denied = await chat(id);
+  assert.equal((await denied.json()).code, "provider");
+  for (let i = 0; i < 2; i++) {
+    assert.match(await (await chat(id)).text(), /"error"/);
+    await Promise.all(jobs);
+    assert.equal(account.ledger.usage("essential").used, 0);
+  }
+  assert.match(await (await chat(id)).text(), /\[DONE\]/);
+  assert.equal(account.ledger.usage("essential").used, 1);
+});
+test("fechar a aba preserva a resposta completa para recuperação", async (t) => {
+  const { chat, jobs, account } = serve();
+  t.mock.method(globalThis, "fetch", async () => packet("salvo"));
+  const id = crypto.randomUUID();
+  const res = await chat(id);
+  await res.body.cancel();
+  await Promise.all(jobs);
+  assert.equal(account.ledger.usage("essential").used, 1);
+  assert.match(await (await chat(id)).text(), /salvo/);
+});
+test("assinatura exige cobrança paga e válida para a conta, período e preço", async (t) => {
+  const st = storage();
+  await st.put("stripeCustomer:test", "cus_1");
+  const bill = new Billing(st, env, "owner"),
+    sub = subscription(),
+    paid = { ...charge };
+  paymentMock(t, [sub], paid);
+  assert.equal((await bill.membership()).tier, "prisma");
+  for (const [object, key, value] of [
+    [sub, "status", "past_due"],
+    [sub, "current_period_end", 0],
+    [sub.metadata, "revolutx_owner", "outro"],
+    [sub.items.data[0].price, "unit_amount", 1000],
+    [sub.items.data[0], "quantity", 2],
+    [sub.latest_invoice, "status", "open"],
+    [sub.latest_invoice, "customer", "cus_outro"],
+    [sub.latest_invoice, "amount_paid", 0],
+    [paid, "disputed", true],
+    [paid, "amount_refunded", 100],
+    [paid, "paid", false],
+  ]) {
+    const before = object[key];
+    object[key] = value;
+    assert.equal((await bill.membership()).tier, "essential", key);
+    object[key] = before;
+  }
+  sub.cancel_at_period_end = true;
+  assert.equal((await bill.membership()).ending, true);
+  sub.status = "canceled";
+  assert.equal((await bill.membership()).tier, "essential");
+  assert.equal(canBill({ ...env, STRIPE_MODE: "live" }), false);
+  assert.equal(
+    (
+      await new Billing(
+        st,
+        { ...env, STRIPE_MODE: "live" },
+        "owner",
+      ).membership()
+    ).tier,
+    "essential",
+  );
+});
+test("ao confirmar o pagamento o servidor escolhe o 120B e raciocínio alto", async (t) => {
+  const { chat, st } = serve();
+  await st.put("stripeCustomer:test", "cus_1");
+  let sent;
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const u = new URL(raw);
+    if (u.pathname === "/v1/subscriptions")
+      return Response.json({ data: [subscription()] });
+    if (u.pathname === "/v1/charges/ch_1") return Response.json(charge);
+    if (u.hostname === "api.groq.com") {
+      sent = JSON.parse(opts.body);
+      return packet("resposta");
+    }
+    throw new Error(u.pathname);
+  });
+  const response = await chat(crypto.randomUUID());
+  assert.equal(response.headers.get("X-Revolutx-Plan"), "prisma");
+  await response.text();
+  assert.equal(sent.model, "openai/gpt-oss-120b");
+  assert.equal(sent.reasoning_effort, "high");
+  assert.equal(sent.include_reasoning, false);
+});
+test("falha ao verificar cobrança interrompe geração e conserva a cota", async (t) => {
+  const { st, chat, account } = serve();
+  await st.put("stripeCustomer:test", "cus_1");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 503 }),
+  );
+  assert.equal((await chat(crypto.randomUUID())).status, 503);
+  assert.equal(account.ledger.usage("prisma").used, 0);
+});
+test("checkout repetido reutiliza a sessão e mantém plano gratuito até confirmação", async (t) => {
+  const st = storage(),
+    billing = new Billing(st, env, "owner");
+  let created = 0,
+    customers = 0,
+    validPrice = false;
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const p = new URL(raw).pathname;
+    if (p === "/v1/prices/price_prisma")
+      return Response.json({ ...price, unit_amount: validPrice ? 2000 : 3000 });
+    if (p === "/v1/customers") {
+      customers++;
+      return Response.json({ id: "cus_1" });
+    }
+    if (p === "/v1/subscriptions") return Response.json({ data: [] });
+    if (p === "/v1/checkout/sessions") {
+      created++;
+      assert.ok(opts.headers["Idempotency-Key"]);
+      assert.equal(opts.body.get("line_items[0][price]"), price.id);
+      return Response.json({
+        id: "cs_1",
+        url: "https://checkout.stripe.com/c/pay/cs_1",
+      });
+    }
+    if (p === "/v1/checkout/sessions/cs_1")
+      return Response.json({
+        status: "open",
+        url: "https://checkout.stripe.com/c/pay/cs_1",
+      });
+    throw new Error(p);
+  });
+  await assert.rejects(() => billing.checkout(), {
+    code: "billing_unavailable",
+  });
+  assert.equal(customers, 0);
+  validPrice = true;
+  const sessions = await Promise.all([billing.checkout(), billing.checkout()]);
+  assert.deepEqual(sessions[0], sessions[1]);
+  assert.equal(created, 1);
+  assert.equal(customers, 1);
+  const reopened = new Billing(st, env, "owner");
+  assert.deepEqual(await reopened.checkout(), sessions[0]);
+  assert.equal((await reopened.membership()).tier, "essential");
+  assert.equal(created, 1);
+});
+test("autenticação no servidor vincula a conta; campos do navegador não escolhem o plano", async (t) => {
+  const uuid = crypto.randomUUID();
+  let routed, forwarded;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url, "https://api.puter.com/whoami");
+    return Response.json({ uuid });
+  });
+  const config = {
+    ...env,
+    LIMITER: { limit: async () => ({ success: true }) },
+    ACCOUNTS: {
+      idFromName: (key) => (routed = key),
+      get: () => ({
+        fetch: async (url, init) => {
+          forwarded = JSON.parse(init.body);
+          return Response.json({ ok: true });
+        },
+      }),
+    },
+  };
+  const req = (token, origin = "https://app.example") =>
+    new Request("https://app.example/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        ...(token ? { Authorization: "Bearer fixture-token" } : {}),
+      },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        messages: sample,
+        model: "other",
+        tier: "prisma",
+        user: "other",
+      }),
+    });
+  assert.equal((await worker.fetch(req(false), config)).status, 401);
+  assert.equal(
+    (await worker.fetch(req(true, "https://other.example"), config)).status,
+    403,
+  );
+  assert.equal((await worker.fetch(req(true), config)).status, 200);
+  assert.equal(routed, "puter:" + uuid);
+  assert.deepEqual(Object.keys(forwarded).sort(), ["id", "messages"]);
+});
