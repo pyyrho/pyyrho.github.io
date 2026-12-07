@@ -283,6 +283,41 @@ test("ao confirmar o pagamento o servidor escolhe o 120B e raciocínio alto", as
   assert.equal(sent.reasoning_effort, "high");
   assert.equal(sent.include_reasoning, false);
 });
+test("segunda chave seleciona Gemini só para Prisma e preserva a identidade pública", async (t) => {
+  const variables = { ...env, PRISMA_GEMINI_API_KEY: "gemini-fixture" };
+  const { chat, st } = serve(storage(), variables);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const u = new URL(url);
+    if (u.pathname === "/v1/subscriptions")
+      return Response.json({ data: [subscription()] });
+    if (u.pathname === "/v1/charges/ch_1") return Response.json(charge);
+    const body = JSON.parse(init.body);
+    requests.push([
+      u.hostname,
+      init.headers.Authorization,
+      body.model,
+      body.reasoning_effort,
+    ]);
+    return packet("resposta");
+  });
+  let response = await chat(crypto.randomUUID());
+  assert.equal(response.headers.get("X-Revolutx-Plan"), "essential");
+  await response.text();
+  await st.put("stripeCustomer:test", "cus_1");
+  response = await chat(crypto.randomUUID());
+  assert.equal(response.headers.get("X-Revolutx-Plan"), "prisma");
+  await response.text();
+  assert.deepEqual(requests, [
+    ["api.groq.com", "Bearer fixture", "openai/gpt-oss-20b", "low"],
+    [
+      "generativelanguage.googleapis.com",
+      "Bearer gemini-fixture",
+      "gemini-3.8-flash",
+      "high",
+    ],
+  ]);
+});
 test("falha ao verificar cobrança interrompe geração e conserva a cota", async (t) => {
   const { st, chat, account } = serve();
   await st.put("stripeCustomer:test", "cus_1");

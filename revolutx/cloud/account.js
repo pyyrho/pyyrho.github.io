@@ -11,6 +11,34 @@ const models = {
   essential: { id: "openai/gpt-oss-20b", effort: "low", tokens: 1400 },
   prisma: { id: "openai/gpt-oss-120b", effort: "high", tokens: 3600 },
 };
+function requestCompletion(tier, messages, env) {
+  const gemini = tier === "prisma" && Boolean(env.PRISMA_GEMINI_API_KEY);
+  const model = models[tier];
+  const options = gemini
+    ? { model: "gemini-3.8-flash", reasoning_effort: "high", max_tokens: 4800 }
+    : {
+        model: model.id,
+        reasoning_effort: model.effort,
+        include_reasoning: false,
+        max_completion_tokens: model.tokens,
+      };
+  return fetch(
+    gemini
+      ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+      : "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(110000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization:
+          "Bearer " + (gemini ? env.PRISMA_GEMINI_API_KEY : env.GROQ_API_KEY),
+      },
+      body: JSON.stringify({ ...options, messages, stream: true }),
+    },
+  );
+}
 const encode = new TextEncoder();
 const sse = (value) =>
   encode.encode(
@@ -191,29 +219,9 @@ export class RevolutxAccount {
           new Blob([sse({ response: entry.replay }), sse("[DONE]")]).stream(),
           { headers },
         );
-      const model = models[entry.tier];
       let upstream;
       try {
-        upstream = await fetch(
-          "https://api.groq.com/openai/v1/chat/completions",
-          {
-            method: "POST",
-            redirect: "error",
-            signal: AbortSignal.timeout(110000),
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: "Bearer " + this.env.GROQ_API_KEY,
-            },
-            body: JSON.stringify({
-              model: model.id,
-              messages,
-              reasoning_effort: model.effort,
-              include_reasoning: false,
-              max_completion_tokens: model.tokens,
-              stream: true,
-            }),
-          },
-        );
+        upstream = await requestCompletion(entry.tier, messages, this.env);
         if (!upstream.ok)
           throw new ServiceError(
             upstream.status === 429 ? 429 : 503,

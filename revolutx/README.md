@@ -31,12 +31,12 @@ Em Personalização, a área Aparência reúne os temas claro, escuro e automát
 
 ## Ativar os planos Revolutx
 
-O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta Puter verificada. A Groq processa as mensagens da nuvem do estúdio. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
+O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta Puter verificada. A Groq processa as mensagens da nuvem do estúdio por padrão. O Prisma também pode usar a API do Gemini. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
 | Revolutx Essencial | 10 mensagens | GPT OSS 20B, raciocínio baixo | Grátis |
-| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B, raciocínio alto | R$ 20 por mês |
+| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B ou Gemini 3.8 Flash, raciocínio alto | R$ 20 por mês |
 
 ### Ligar a IA
 
@@ -47,6 +47,10 @@ O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare W
 5. Abra `/api/status` no endereço do Worker. O campo `ready` indica que a chave e o armazenamento estão configurados. Faça login no estúdio, escolha **Nuvem do estúdio** em **Configurações → Motor de IA** e envie uma mensagem para verificar a chave e a cota da Groq.
 
 Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOWED_ORIGINS` no Wrangler. Em `APP_URL`, use o endereço público completo em que os clientes entram, com a barra final. Rode `npx wrangler@4 deploy` após editar essas variáveis. Mantenha o mesmo endereço para entrar e voltar do pagamento.
+
+### Usar Gemini no Prisma
+
+Com apenas `GROQ_API_KEY`, os dois planos já estão configurados para a Groq. Para oferecer Gemini 3.8 Flash aos assinantes, crie uma [chave no Google AI Studio](https://aistudio.google.com/apikey) e adicione o segredo `PRISMA_GEMINI_API_KEY` ao mesmo Worker. Depois de publicar o segredo, o servidor envia os novos pedidos do Prisma para o Gemini com raciocínio alto. O Essencial continua na Groq. A interface mantém os nomes Revolutx e a contagem da conta continua a mesma. Cada pedido segue para um único provedor. Confira as cotas e os custos do projeto escolhido antes de abrir as vendas.
 
 ### Ligar a assinatura de R$ 20
 
@@ -63,7 +67,7 @@ A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador e
 
 Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Puter.
 
-A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha na Groq preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
+A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha no provedor de IA preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
 
 Para executar os testes de quota, pagamentos e integração com respostas simuladas, use Node.js 24 e rode `node --test cloud/plans.test.mjs` dentro de `revolutx`.
 
