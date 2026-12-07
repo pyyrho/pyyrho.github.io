@@ -1,0 +1,289 @@
+import { pref } from "./store.js";
+import { esc, icon } from "./icons.js";
+
+export const defaults = {
+  theme: "system",
+  accent: "titanium",
+  font: "normal",
+  density: "comfortable",
+  width: "standard",
+  tone: "adaptive",
+  detail: "balanced",
+  defaultMode: "geral",
+  opening: "always",
+  landing: "inicio",
+  sendKey: "enter",
+  autoScroll: "yes",
+  recent: "yes",
+  name: "",
+  instructions: "",
+};
+const choices = {
+  theme: { system: "Sistema", light: "Claro", dark: "Escuro" },
+  accent: {
+    titanium: "Titânio",
+    amber: "Âmbar",
+    sage: "Sálvia",
+    amethyst: "Ametista",
+  },
+  font: { normal: "Padrão", large: "Grande", larger: "Maior" },
+  density: { comfortable: "Confortável", compact: "Compacta" },
+  width: { standard: "Padrão", wide: "Ampla" },
+  tone: {
+    adaptive: "Adaptável",
+    direct: "Direto",
+    didactic: "Didático",
+    creative: "Criativo",
+  },
+  detail: { balanced: "Equilibrada", short: "Breve", detailed: "Detalhada" },
+  defaultMode: {
+    geral: "Geral",
+    escrita: "Escrita",
+    codigo: "Código",
+    analise: "Análise",
+  },
+  landing: {
+    inicio: "Visão geral",
+    nova: "Nova conversa",
+    conversas: "Histórico",
+    biblioteca: "Biblioteca",
+  },
+  opening: {
+    always: "Toda abertura",
+    session: "Uma vez por sessão",
+    never: "Desativada",
+  },
+  sendKey: { enter: "Enter", modifier: "Ctrl ou Cmd + Enter" },
+  autoScroll: { yes: "Ativada", no: "Desativada" },
+  recent: { yes: "Mostrar", no: "Ocultar" },
+};
+export const settingValue = (key) => pref(key, defaults[key]);
+export const validChoice = (key, value) =>
+  Object.hasOwn(choices, key) && Object.hasOwn(choices[key], value);
+const system = matchMedia("(prefers-color-scheme: light)");
+export function applyPreferences() {
+  const root = document.documentElement;
+  const theme = settingValue("theme");
+  root.dataset.theme =
+    theme === "system" ? (system.matches ? "light" : "dark") : theme;
+  for (const key of ["accent", "density", "width", "font"])
+    root.dataset[key] = settingValue(key);
+  document.querySelector('meta[name="theme-color"]').content =
+    root.dataset.theme === "light" ? "#f5f4f1" : "#111213";
+  try {
+    localStorage.setItem(
+      "rx-appearance",
+      JSON.stringify({
+        theme,
+        accent: root.dataset.accent,
+        font: root.dataset.font,
+      }),
+    );
+  } catch {}
+}
+system.addEventListener("change", applyPreferences);
+export function writingPreferences() {
+  const tone = {
+    adaptive: "Ajuste o tom ao pedido.",
+    direct: "Responda de forma direta.",
+    didactic: "Explique de forma didática com exemplos quando ajudarem.",
+    creative: "Use um tom criativo sem inventar fatos.",
+  };
+  const detail = {
+    balanced: "Ajuste o tamanho à pergunta.",
+    short: "Prefira respostas breves.",
+    detailed: "Desenvolva a resposta em profundidade.",
+  };
+  return [
+    tone[settingValue("tone")],
+    detail[settingValue("detail")],
+    settingValue("name") && "Nome preferido: " + settingValue("name"),
+    settingValue("instructions") &&
+      "Instruções pessoais: " + settingValue("instructions"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+const tabs = {
+  aparencia: [
+    "Aparência",
+    "Seu estúdio, do seu jeito.",
+    "Escolha a luz, o acabamento e o ritmo de leitura.",
+  ],
+  conversa: [
+    "Conversa",
+    "Uma voz mais sua.",
+    "Ajuste como o Revolutx se dirige a você e desenvolve suas respostas.",
+  ],
+  comportamento: [
+    "Comportamento",
+    "No seu ritmo.",
+    "Decida o que acontece ao abrir o estúdio, escrever e navegar.",
+  ],
+};
+const group = (title, content) =>
+  '<section class="prefs-group"><h2>' +
+  title +
+  "</h2>" +
+  content +
+  "</section>";
+function row(key, title, hint, style = "") {
+  const selected = settingValue(key);
+  const opts = Object.entries(choices[key])
+    .map(([value, label]) => {
+      const preview =
+        key === "theme"
+          ? '<span class="sample ' +
+            value +
+            '" aria-hidden="true"><i></i><b></b><em></em></span>'
+          : "";
+      const dot =
+        key === "accent"
+          ? '<i class="swatch ' + value + '" aria-hidden="true"></i>'
+          : "";
+      return (
+        '<button type="button" class="pref-choice" data-act="set-pref" data-id="' +
+        key +
+        "/" +
+        value +
+        '" aria-pressed="' +
+        (selected === value) +
+        '">' +
+        preview +
+        "<span>" +
+        dot +
+        label +
+        "</span></button>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="pref-row ' +
+    style +
+    '"><div><h3>' +
+    title +
+    "</h3><p>" +
+    hint +
+    '</p></div><div class="pref-options" role="group" aria-label="' +
+    title +
+    '">' +
+    opts +
+    "</div></div>"
+  );
+}
+export function preferencesPage(section, motion) {
+  const key = Object.hasOwn(tabs, section) ? section : "aparencia";
+  const [label, title, hint] = tabs[key];
+  const nav = Object.entries(tabs)
+    .map(
+      ([id, [name]]) =>
+        '<a href="#personalizacao/' +
+        id +
+        '"' +
+        (id === key ? ' aria-current="page"' : "") +
+        ">" +
+        name +
+        "</a>",
+    )
+    .join("");
+  let panels;
+  if (key === "aparencia")
+    panels =
+      group(
+        "Tema e acabamento",
+        row(
+          "theme",
+          "Tema",
+          "A opção Sistema acompanha o seu aparelho.",
+          "themes",
+        ) +
+          row(
+            "accent",
+            "Cor de destaque",
+            "Aplicada aos controles e às seleções.",
+          ),
+      ) +
+      group(
+        "Leitura",
+        row("font", "Tamanho do texto", "Ajusta a leitura em todo o estúdio.") +
+          row("density", "Densidade", "Escolha o espaço entre os itens.") +
+          row(
+            "width",
+            "Largura da conversa",
+            "Define a área de leitura em telas grandes.",
+          ),
+      );
+  else if (key === "conversa")
+    panels =
+      group(
+        "Estilo das respostas",
+        row("tone", "Tom", "Orienta a linguagem usada na conversa.") +
+          row("detail", "Extensão", "Define o nível de detalhe preferido.") +
+          row(
+            "defaultMode",
+            "Modo inicial",
+            "Aplicado quando você abre uma nova conversa.",
+          ),
+      ) +
+      group(
+        "Instruções pessoais",
+        '<form id="voice-profile" class="stack"><label class="field">Como a IA deve chamar você?<input name="name" maxlength="60" autocomplete="off" value="' +
+          esc(settingValue("name")) +
+          '"></label><label class="field">O que a IA deve considerar?<textarea name="instructions" rows="3" maxlength="1600" placeholder="Por exemplo, explique os conceitos com exemplos práticos.">' +
+          esc(settingValue("instructions")) +
+          '</textarea></label><p>Essas instruções acompanham os próximos pedidos ao motor escolhido.</p><button class="primary">Salvar instruções</button></form>',
+      );
+  else
+    panels =
+      group(
+        "Abertura e movimento",
+        row(
+          "landing",
+          "Página inicial",
+          "Escolha o destino ao entrar pelo ícone do aplicativo.",
+        ) +
+          row(
+            "opening",
+            "Abertura da marca",
+            "Controle quando o emblema aparece em 3D.",
+          ) +
+          '<div class="pref-row"><div><h3>Animações</h3><p>O ajuste de movimento reduzido do aparelho tem prioridade.</p></div><div class="pref-options"><button class="subbutton" data-act="motion" role="switch" aria-checked="' +
+          motion +
+          '">' +
+          (motion ? "Ativadas" : "Desativadas") +
+          '</button><button class="outline" data-act="replay-intro">' +
+          icon("play", 14) +
+          " Rever abertura</button></div></div>",
+      ) +
+      group(
+        "Navegação e envio",
+        row(
+          "sendKey",
+          "Tecla de envio",
+          "No telefone, o botão de envio mantém o teclado disponível.",
+        ) +
+          row(
+            "autoScroll",
+            "Rolagem automática",
+            "Acompanhe a resposta enquanto ela é escrita.",
+          ) +
+          row(
+            "recent",
+            "Conversas recentes",
+            "Controle a exibição dos títulos no menu lateral.",
+          ),
+      );
+  return (
+    '<div class="page-head"><div class="eyebrow">Personalização</div><h1>' +
+    title +
+    "</h1><p>" +
+    hint +
+    '</p></div><nav class="prefs-nav" aria-label="Áreas de personalização">' +
+    nav +
+    '</nav><div class="pref-panels" aria-label="' +
+    label +
+    '">' +
+    panels +
+    "</div>"
+  );
+}

@@ -12,9 +12,9 @@ Para desenvolvimento, abra um servidor HTTP dentro da pasta, por exemplo com `py
 
 ## Conta e motores
 
-- **Nuvem** usa a autenticação do Puter e GPT-4.1 mini, com streaming. A franquia e a cobrança pertencem à conta do visitante. A integração não requer uma chave da proprietária do site. A janela de login abre após o visitante selecionar “Continuar com Puter”.
+**Nuvem gratuita** usa a conta Puter do visitante. Antes de enviar uma mensagem, o Revolutx consulta o catálogo e escolhe uma variante de conversa com preço zero confirmado para entrada e saída. A primeira opção é Gemma 4 31B. Se não houver um modelo gratuito disponível ou se o provedor atingir a cota, o estúdio informa o motivo e permite escolher o motor local. A área Configurações contém a consulta de disponibilidade.
+
 - **No dispositivo** usa Qwen2.5-0.5B-Instruct quantizado com Transformers.js em WebAssembly. O primeiro uso precisa de conexão e aproximadamente 520 MB de download, além de memória livre para executar o modelo. O visitante escolhe quando baixar. Navegadores podem remover arquivos do cache para liberar espaço.
-- A lógica de geração, o modelo e as instruções da assistente estão em `js/engine.js`. O fluxo local está em `js/local-model.js`. A configuração inicial usa Puter e Qwen. Para adicionar um provedor que exija uma chave da proprietária, implemente a chamada em uma função de servidor com autenticação e limites de uso. Guarde a chave nas variáveis privadas do serviço de hospedagem.
 - A conta e o armazenamento em nuvem são específicos da origem. Mantenha o mesmo endereço para sincronizar entre dispositivos. O acesso pelo GitHub Pages e pelo Netlify pode criar espaços separados.
 
 ## Histórico, privacidade e instalação
@@ -25,6 +25,19 @@ Só entram no contexto as lembranças ativas com a opção geral ligada. Salvar 
 
 O manifesto inclui ícones e atalhos. No Android e no computador, use a opção de instalação do navegador. No Safari do iPhone, use Compartilhar e Adicionar à Tela de Início. Esta distribuição é uma PWA. A abertura do aplicativo e a consulta aos dados locais podem funcionar sem conexão após a primeira visita.
 
+## Personalização
+
+Em Personalização, a área Aparência reúne os temas claro, escuro e automático, o acabamento, a tipografia, o espaçamento e a largura da conversa. Conversa permite escolher tom, nível de detalhe, nome preferido, instruções e modo inicial. Comportamento controla página inicial, abertura 3D, animações, tecla de envio, rolagem e títulos recentes. As preferências pertencem ao perfil ativo. A configuração de movimento reduzido do sistema tem prioridade.
+
+## Hospedar a IA na sua própria conta
+
+O site público já pode conversar com a IA do Puter e executar o Qwen no aparelho. Para oferecer um motor compartilhado que possa responder a visitantes sem login, a pasta inclui um Worker da Cloudflare com Llama 3.3 70B, respostas em streaming e limite de dez solicitações por minuto por endereço IP, aplicado por localidade do Worker.
+
+1. Escolha Workers Free na sua conta Cloudflare. O serviço Workers AI inclui uma franquia diária de 10.000 neurônios. A capacidade em mensagens depende da extensão das entradas e respostas. Consulte a [documentação de preços](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+2. Na pasta `revolutx`, execute `npx wrangler@4 login` e depois `npx wrangler@4 deploy`. O arquivo `wrangler.jsonc` declara as conexões com Workers AI, o limitador de uso e os arquivos do aplicativo. O Worker publica o site e responde em `/api/chat`.
+3. O aplicativo encontra o motor automaticamente em seu endereço `workers.dev`. Para acessá-lo pelo GitHub Pages ou Netlify, defina `workerOrigin` em `js/hosting.js` com o endereço HTTPS do Worker. Para o Netlify, acrescente também a origem pública exata de seu site em `ALLOWED_ORIGINS`, separada por vírgula. Publique as alterações.
+4. Confira em Configurações se a opção Nuvem do estúdio aparece. A hospedagem compartilhada usa a franquia da sua conta Cloudflare. O limite por IP reduz rajadas de solicitações e a franquia é compartilhada por todos os visitantes. Nenhum segredo precisa estar no código do navegador.
+
 ## Créditos
 
-Marca, interface e esculturas desenvolvidas para o Revolutx. Manrope está disponível sob a SIL Open Font License em `fonts/OFL.txt`.
+O emblema foi fornecido pela pessoa responsável pelo Revolutx. A abertura e a escultura metálica seguem seu contorno. Manrope está disponível sob a SIL Open Font License em `fonts/OFL.txt`.

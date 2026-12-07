@@ -52,7 +52,7 @@ export const templates = [
     "escrita",
     "Preparar uma mensagem",
     "Encontre o tom para uma conversa importante.",
-    "Preciso escrever uma mensagem. Pergunte para quem vou enviá-la, o que preciso comunicar e qual relação tenho com essa pessoa. Depois, ofereça duas versões.",
+    "Preciso escrever uma mensagem. Pergunte quem vai receber a mensagem, o que preciso comunicar e qual relação tenho com essa pessoa. Depois, ofereça duas versões.",
   ],
   [
     "titulo",

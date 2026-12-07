@@ -1,4 +1,6 @@
 import { modes } from "./catalog.js";
+import { currentFreeModel } from "./free-models.js";
+import { hostedReply } from "./hosting.js";
 let sdkPromise = null,
   worker = null;
 export async function sdk() {
@@ -28,10 +30,12 @@ export async function sdk() {
     });
   return sdkPromise;
 }
-export function context(messages, memories, mode, local) {
+export function context(messages, memories, mode, local, preferences = "") {
   const system =
     "Você é Revolutx, uma assistente de IA. Responda no idioma do usuário, por padrão em português brasileiro. Seja precisa, cuidadosa e direta. " +
-    (modes[mode] || modes.geral).instruction;
+    (modes[mode] || modes.geral).instruction +
+    " Evite travessões decorativos na prosa. Preserve operadores matemáticos, endereços e código.\n" +
+    preferences;
   const remaining = local ? 5300 : 85000;
   const history = [];
   let used = 0;
@@ -66,15 +70,32 @@ export function context(messages, memories, mode, local) {
     ...history,
   ];
 }
-export async function generate(engine, messages, onText, onProgress, signal) {
-  if (engine === "local")
+export async function generate(
+  engine,
+  messages,
+  onText,
+  onProgress,
+  signal,
+  onModel = () => {},
+) {
+  if (engine === "hosted") {
+    onModel("Llama 3.3 70B");
+    return hostedReply(messages, onText, signal);
+  }
+  if (engine === "local") {
+    onModel("Qwen 2.5 · neste dispositivo");
     return localGenerate(messages, onText, onProgress, signal);
+  }
   const p = await sdk();
   signal.throwIfAborted();
   if (!p.auth.isSignedIn())
     throw new Error("Entre na sua conta para conversar na nuvem.");
+  const model = await currentFreeModel(signal);
+  signal.throwIfAborted();
+  onModel(model.name);
   const stream = await p.ai.chat(messages, false, {
-    model: "gpt-4.1-mini",
+    model: model.key,
+    max_tokens: 1200,
     stream: true,
     signal,
   });

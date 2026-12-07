@@ -19,9 +19,7 @@ self.onmessage = async ({ data: messages }) => {
           progress_callback: (e) => {
             if (e.status === "progress" && e.total > 1000000)
               progress(
-                "Carregando " +
-                  e.file.split("/").pop() +
-                  " · " +
+                "Carregando o modelo · " +
                   Math.round(e.progress) +
                   "%",
               );

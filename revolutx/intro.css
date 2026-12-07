@@ -1,0 +1,165 @@
+.brand-intro {
+  --intro-width: clamp(118px, 29vmin, 217px);
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto auto;
+  place-content: center;
+  justify-items: center;
+  align-items: center;
+  gap: clamp(25px, 4.1vh, 42px);
+  overflow: hidden;
+  touch-action: none;
+  color: var(--text, #ecece9);
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    color-mix(in srgb, var(--text, #ecece9) 7%, var(--bg, #111213)),
+    var(--bg, #111213) 65%
+  );
+  animation: rxIntroFade 330ms cubic-bezier(0.36, 0, 0.3, 1) 1720ms forwards;
+}
+.brand-intro__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--intro-width);
+  aspect-ratio: 499 / 539;
+  perspective: 870px;
+}
+.brand-intro__stage::before {
+  content: "";
+  position: absolute;
+  inset: 18% -8% 0;
+  background: radial-gradient(ellipse, #aab2bf27, transparent 66%);
+  filter: blur(16px);
+  animation: rxIntroGlow 1.45s ease-out both;
+}
+.brand-intro__mark {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: rxIntroTurn 1.55s cubic-bezier(0.16, 0.8, 0.25, 1) both;
+}
+.brand-intro__side,
+.brand-intro__face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  mask: url("./art/emblem.svg") center / contain no-repeat;
+  -webkit-mask: url("./art/emblem.svg") center / contain no-repeat;
+  backface-visibility: visible;
+}
+.brand-intro__side {
+  transform: translateZ(calc((var(--depth) - 8) * 1.35px));
+  background: linear-gradient(
+    117deg,
+    #33363c 0%,
+    #8d9298 31%,
+    #34363a 50%,
+    #c5c6c2 73%,
+    #404349 99%
+  );
+}
+.brand-intro__face {
+  transform: translateZ(1px);
+  background: linear-gradient(
+    115deg,
+    #838992 0%,
+    #e5e7eb 18%,
+    #9298a0 33%,
+    #fff 42%,
+    #bcc1c6 53%,
+    #575d67 64%,
+    #fbfbf9 79%,
+    #8c9298 100%
+  );
+  background-size: 188% 100%;
+  animation: rxIntroSheen 1.45s cubic-bezier(0.17, 0.61, 0.22, 1) both;
+}
+.brand-intro__signature {
+  font: 640 clamp(1.58rem, 4.6vmin, 2.18rem) / 1.1 var(--sans, system-ui);
+  letter-spacing: -0.055em;
+  animation: rxIntroName 0.75s cubic-bezier(0.16, 0.8, 0.25, 1) 0.38s both;
+}
+button.brand-intro__skip {
+  position: absolute;
+  inset-inline-end: max(19px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--line, #3a3d41);
+  border-radius: 999px;
+  color: var(--text, #ecece9);
+  background: var(--bg, #111213);
+  font-size: 0.81rem;
+}
+button.brand-intro__skip:hover {
+  background: var(--surface, #252627);
+}
+@keyframes rxIntroTurn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 9px, -230px) rotateY(-78deg) rotateX(13deg)
+      rotateZ(-12deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  74% {
+    transform: translate3d(0, 0, 5px) rotateY(6deg) rotateX(-2deg) rotateZ(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateY(0) rotateX(0) rotateZ(0);
+  }
+}
+@keyframes rxIntroSheen {
+  0% {
+    background-position: 100% 50%;
+  }
+  64% {
+    background-position: 19% 50%;
+  }
+  100% {
+    background-position: 35% 50%;
+  }
+}
+@keyframes rxIntroName {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    letter-spacing: 0.04em;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: -0.055em;
+  }
+}
+@keyframes rxIntroGlow {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rxIntroFade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-intro {
+    display: none;
+  }
+}

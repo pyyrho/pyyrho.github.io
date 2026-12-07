@@ -3,6 +3,18 @@ import { modes, templates } from "./catalog.js";
 import * as db from "./store.js";
 import { context, generate, sdk } from "./engine.js";
 
+import {
+  settingValue,
+  validChoice,
+  applyPreferences,
+  preferencesPage,
+  writingPreferences,
+} from "./preferences.js";
+import { currentFreeModel } from "./free-models.js";
+import { playIntro } from "./intro.js";
+import { renderReply } from "./rich-text.js";
+import { discoverWorker, hasHostedEngine } from "./hosting.js";
+
 const $ = (s) => document.querySelector(s),
   main = $("#main"),
   modal = $("#dialog");
@@ -11,6 +23,7 @@ const pages = {
   conversas: ["Conversas", "chat"],
   biblioteca: ["Biblioteca", "library"],
   memoria: ["Memória", "memory"],
+  personalizacao: ["Personalização", "sliders"],
   ajustes: ["Configurações", "settings"],
   sobre: ["Sobre o estúdio", "spark"],
   nova: ["Nova conversa", "chat"],
@@ -123,7 +136,32 @@ let page = "inicio",
   resumeSend = false;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const moves = () => db.pref("motion", !reduced.matches) && !reduced.matches;
-const engine = () => db.pref("engine", "cloud");
+function engine() {
+  const choice = db.pref("engine", "auto");
+  if (choice === "local") return "local";
+  if (hasHostedEngine() && (choice === "auto" || choice === "hosted"))
+    return "hosted";
+  return "cloud";
+}
+const engineLabel = () =>
+  ({
+    local: "No dispositivo",
+    cloud: "Nuvem gratuita",
+    hosted: "Nuvem do estúdio",
+  })[engine()];
+function launchIntro() {
+  const frequency = settingValue("opening");
+  if (!moves() || frequency === "never") return;
+  try {
+    if (
+      frequency === "session" &&
+      sessionStorage.getItem("rx-intro:" + db.scope)
+    )
+      return;
+    sessionStorage.setItem("rx-intro:" + db.scope, "1");
+  } catch {}
+  void playIntro();
+}
 function notice(text) {
   $("#toast").textContent = text;
   $("#toast").classList.add("show");
@@ -177,7 +215,11 @@ function setDraft(v) {
 }
 function readRoute() {
   const [raw, arg] = location.hash.slice(1).split("/");
-  page = Object.hasOwn(pages, raw) ? raw : "inicio";
+  page = Object.hasOwn(pages, raw)
+    ? raw
+    : !raw
+      ? settingValue("landing")
+      : "inicio";
   cid = page === "chat" ? arg || "" : "";
   if (page === "chat" && !db.own("thread", cid)) {
     page = "conversas";
@@ -193,14 +235,14 @@ function readRoute() {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 function side() {
-  const last = threads().slice(0, 3);
+  const last = settingValue("recent") === "yes" ? threads().slice(0, 3) : [];
   $("#sidebar").innerHTML =
     '<a class="brand" href="#inicio" aria-label="Revolutx, início">' +
     mark +
     "<span>Revolutx</span></a>" +
     button("new", "Nova conversa", "plus", "new") +
-    '<div class="navlabel">Workspace</div><nav class="navitems">' +
-    ["inicio", "conversas", "biblioteca", "memoria"]
+    '<div class="navlabel">Estúdio</div><nav class="navitems">' +
+    ["inicio", "conversas", "biblioteca", "memoria", "personalizacao"]
       .map((key) =>
         nav(
           key,
@@ -256,7 +298,7 @@ function header() {
     icon("menu") +
     '</button><a class="mobile-brand" href="#inicio">' +
     mark +
-    'Revolutx</a><span class="deskcrumb">Workspace</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
+    'Revolutx</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
     pages[page][0] +
     '</b></div><div class="head-actions"><button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
     icon("search", 16) +
@@ -318,7 +360,11 @@ function composer() {
     "Modo " +
     esc(modes[mode].name.toLowerCase()) +
     icon("down", 12) +
-    '</button></div><div class="send-tools"><span class="keyhint">Enter para enviar</span>' +
+    '</button></div><div class="send-tools"><span class="keyhint">' +
+    (settingValue("sendKey") === "modifier"
+      ? "Ctrl ou Cmd + Enter para enviar"
+      : "Enter para enviar") +
+    "</span>" +
     (isJob
       ? '<button type="button" class="send" data-act="stop" aria-label="Interromper resposta"><span class="stop-icon">' +
         icon("stop") +
@@ -367,7 +413,7 @@ function cards() {
 function home() {
   const active = moves();
   return (
-    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>Inteligência<span class="desktop-em"> em</span><br><em><span class="mobile-em">em </span>movimento.</em></h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt"><img id="nucleus" src="./art/nucleus.webp" alt="Escultura de um nó contínuo em titânio polido"></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
+    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>Inteligência<span class="desktop-em"> em</span><br><em><span class="mobile-em">em </span>movimento.</em></h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt"><img id="hero-emblem" src="./art/emblem-studio.webp" alt="Emblema do Revolutx esculpido em metal"></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
     (active ? "Pausar animação" : "Ativar animação") +
     '" title="' +
     (active ? "Pausar animação" : "Ativar animação") +
@@ -466,7 +512,7 @@ function historyList() {
 function history() {
   return (
     layoutTitle(
-      "Seu workspace",
+      "Seu estúdio",
       "Conversas",
       "Retome uma ideia de onde parou. Busque pelo título ou pelo conteúdo de uma mensagem.",
     ) +
@@ -631,7 +677,7 @@ function about() {
       "Do Discord para a web.",
       "O Revolutx começou como uma IA para conversar no Discord. Neste estúdio independente, cada pessoa tem espaço para desenvolver ideias no seu ritmo.",
     ) +
-    '</div><img src="./art/nucleus.webp" alt="Núcleo metálico do Revolutx"></div>' +
+    '</div><img src="./art/emblem-studio.webp" alt="Emblema metálico do Revolutx"></div>' +
     '<section class="section"><div class="section-header"><h2>Como o estúdio trabalha</h2></div><div class="list">' +
     setting(
       "Conversa com contexto",
@@ -645,7 +691,7 @@ function about() {
     ) +
     setting(
       "Dois motores",
-      "Use o GPT pela conta Puter ou baixe o Qwen para gerar no seu aparelho. O motor local prioriza privacidade de processamento e mobilidade.",
+      "Converse com um modelo gratuito pela internet ou baixe o Qwen para processar suas mensagens diretamente neste aparelho.",
       button("engines", "Ver motores", "sliders"),
     ) +
     '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados pelo Puter neste endereço. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
@@ -654,22 +700,24 @@ function about() {
 function settings() {
   return (
     layoutTitle(
-      "Seu workspace",
+      "Seu estúdio",
       "Configurações",
-      "Ajuste o motor de IA, o movimento da interface e o armazenamento do estúdio.",
+      "Gerencie sua conta, o motor de IA e os dados do estúdio.",
     ) +
     '<h2 class="group-title">Inteligência e interface</h2><div class="list">' +
     setting(
       "Motor de IA",
       engine() === "local"
         ? "Qwen 2.5 · executado neste dispositivo."
-        : "GPT-4.1 mini · acesso pela conta Puter.",
+        : engine() === "hosted"
+          ? "Llama 3.3 70B · hospedado pelo estúdio."
+          : "Modelo de conversa gratuito pela conta Puter.",
       button("engines", "Alterar", "sliders"),
     ) +
     setting(
-      "Animações",
-      "Ativa o movimento da escultura e as transições. A preferência de acessibilidade do sistema tem prioridade.",
-      toggle("motion", "Ativar animações", moves()),
+      "Aparência e comportamento",
+      "Ajuste tema, leitura, animações e estilo das respostas.",
+      button("go", "Personalizar", "sliders", "outline", "personalizacao"),
     ) +
     "</div>" +
     '<h2 class="group-title">Conta e dados</h2><div class="list">' +
@@ -706,23 +754,6 @@ function settings() {
     "</div>"
   );
 }
-function formatText(text) {
-  return text
-    .split(/(```[\s\S]*?(?:```|$))/g)
-    .map((chunk) => {
-      if (chunk.startsWith("```")) {
-        const newline = chunk.indexOf("\n");
-        const body = (
-          newline < 0 ? chunk.slice(3) : chunk.slice(newline + 1)
-        ).replace(/```$/, "");
-        return "<pre><code>" + esc(body) + "</code></pre>";
-      }
-      return esc(chunk)
-        .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/`([^`\n]+)`/g, "<code>$1</code>");
-    })
-    .join("");
-}
 function msgView(m) {
   return (
     '<article class="msg ' +
@@ -732,8 +763,11 @@ function msgView(m) {
       ? '<div class="author">' + mark + " Revolutx</div>"
       : "") +
     '<div class="msg-text">' +
-    formatText(m.text) +
+    (m.role === "assistant" ? renderReply(m.text) : esc(m.text)) +
     "</div>" +
+    (m.model
+      ? '<small class="model-credit">' + esc(m.model) + "</small>"
+      : "") +
     (m.file
       ? '<span class="filechip">' +
         icon("file", 13) +
@@ -745,7 +779,10 @@ function msgView(m) {
       : "") +
     '<div class="msg-actions">' +
     smallButton("copy", "Copiar mensagem", "copy", m.id) +
-    smallButton("remember", "Guardar trecho na memória", "memory", m.id) +
+    smallButton("remember", "Guardar na memória", "memory", m.id) +
+    (m.role === "user"
+      ? smallButton("edit-message", "Editar e enviar novamente", "pen", m.id)
+      : "") +
     "</div></article>"
   );
 }
@@ -754,7 +791,7 @@ function liveView() {
     ? '<article class="msg assistant" id="live"><div class="author">' +
         mark +
         ' Revolutx</div><div class="msg-text" id="live-text">' +
-        formatText(job.text) +
+        esc(job.text) +
         '</div><div class="live-status" id="live-status" role="status">' +
         esc(job.progress) +
         "</div></article>"
@@ -769,7 +806,7 @@ function chat() {
     "</h1></div>" +
     button(
       "engines",
-      engine() === "local" ? "No dispositivo" : "Nuvem",
+      engineLabel(),
       engine() === "local" ? "memory" : "globe",
       "subbutton",
     ) +
@@ -794,6 +831,7 @@ function chat() {
   );
 }
 function render() {
+  applyPreferences();
   side();
   header();
   menuAccess();
@@ -803,13 +841,16 @@ function render() {
     conversas: history,
     biblioteca: library,
     memoria: memoryPage,
+    personalizacao: () => preferencesPage(location.hash.split("/")[1], moves()),
     ajustes: settings,
     sobre: about,
     nova: chat,
     chat,
   };
   main.innerHTML =
-    '<div class="view">' +
+    '<div class="view" data-page="' +
+    page +
+    '">' +
     (!navigator.onLine
       ? '<div class="offline-banner">Você está offline. Seu histórico continua disponível neste dispositivo.</div>'
       : "") +
@@ -818,12 +859,6 @@ function render() {
   document.title = pages[page][0] + " · Revolutx";
   const hero = $(".hero");
   if (hero && moves()) {
-    const image = $("#nucleus");
-    const animated = new Image();
-    animated.onload = () => {
-      if (image.isConnected && moves()) image.src = animated.src;
-    };
-    animated.src = "./art/nucleus-motion.webp";
     hero.onpointermove = (e) => {
       if (e.pointerType !== "mouse") return;
       const r = hero.getBoundingClientRect();
@@ -877,17 +912,46 @@ function chooser() {
   );
 }
 function engines() {
+  const option = (id, title, description, ico) =>
+    '<button type="button" class="option ' +
+    (engine() === id ? "selected" : "") +
+    '" aria-pressed="' +
+    (engine() === id) +
+    '" data-act="choose-' +
+    id +
+    '">' +
+    icon(ico) +
+    "<span><strong>" +
+    title +
+    "</strong><small>" +
+    description +
+    "</small></span></button>";
   show(
-    "Motor de IA",
-    '<p class="help">Escolha onde as mensagens desta conversa serão processadas.</p><div class="option-list"><button class="option ' +
-      (engine() === "cloud" ? "selected" : "") +
-      '" data-act="choose-cloud">' +
-      icon("globe") +
-      '<span><strong>Nuvem · GPT-4.1 mini</strong><small>Respostas pela conta Puter. O uso consome a cota individual do visitante.</small></span></button><button class="option ' +
-      (engine() === "local" ? "selected" : "") +
-      '" data-act="choose-local">' +
-      icon("memory") +
-      "<span><strong>No dispositivo · Qwen 2.5</strong><small>Modelo compacto de 0,5 bilhão de parâmetros. Download inicial de cerca de 520 MB. A velocidade depende do aparelho.</small></span></button></div>",
+    "Motor de inteligência",
+    '<p class="help">Escolha onde as próximas mensagens serão processadas.</p><div class="option-list">' +
+      (hasHostedEngine()
+        ? option(
+            "hosted",
+            "Nuvem do estúdio",
+            "Llama 3.3 70B no servidor do Revolutx.",
+            "globe",
+          )
+        : "") +
+      option(
+        "cloud",
+        "Nuvem gratuita",
+        "Usa sua conta Puter. O estúdio confere o preço antes de cada envio e usa somente modelos gratuitos.",
+        "globe",
+      ) +
+      option(
+        "local",
+        "No dispositivo",
+        "Qwen 2.5 roda no aparelho. O primeiro download tem cerca de 520 MB.",
+        "memory",
+      ) +
+      '</div><div class="dialog-foot">' +
+      button("verify-model", "Verificar modelo disponível", "refresh") +
+      '</div><p id="model-status" class="help" role="status"></p>',
   );
 }
 function localConfirm() {
@@ -914,7 +978,7 @@ async function login(purpose = "") {
   const n = ++loginCycle;
   show(
     "Entre no Revolutx",
-    '<p class="help">Conecte sua conta Puter para usar o GPT e levar conversas, favoritos e memórias a outros dispositivos neste mesmo endereço.</p><p class="modal-note">O uso de IA na nuvem consome a cota da sua conta Puter. Você pode usar o modelo local sem criar conta.</p><div class="stack"><button class="primary" data-act="signin" id="auth-button" disabled>' +
+    '<p class="help">Conecte sua conta Puter para usar a IA gratuita e levar conversas, favoritos e memórias a outros dispositivos neste mesmo endereço.</p><p class="modal-note">Os modelos gratuitos estão sujeitos à disponibilidade e aos limites do provedor. Você pode usar o modelo local sem criar conta.</p><div class="stack"><button class="primary" data-act="signin" id="auth-button" disabled>' +
       icon("login", 16) +
       "Preparando acesso…</button>" +
       button("choose-local", "Usar neste dispositivo", "memory", "textlink") +
@@ -1152,6 +1216,7 @@ function confirmDelete(what, key) {
   );
 }
 function scrollChat() {
+  if (settingValue("autoScroll") === "no") return;
   requestAnimationFrame(() =>
     window.scrollTo({
       top: document.documentElement.scrollHeight,
@@ -1169,8 +1234,8 @@ async function submit(retry = false) {
     $("#prompt")?.focus();
     return;
   }
-  if (!navigator.onLine && engine() === "cloud") {
-    notice("Conecte-se à internet ou use um modelo já baixado.");
+  if (!navigator.onLine && engine() !== "local") {
+    notice("Conecte o aparelho à internet ou use um modelo já baixado.");
     return;
   }
   if (engine() === "cloud" && !user) {
@@ -1227,6 +1292,7 @@ async function submit(retry = false) {
       db.pref("useMemory", true) ? memory() : [],
       mode,
       engine() === "local",
+      writingPreferences(),
     );
     let raf = 0;
     const refreshLive = () => {
@@ -1252,12 +1318,16 @@ async function submit(retry = false) {
         if (!raf) raf = requestAnimationFrame(refreshLive);
       },
       request.controller.signal,
+      (name) => {
+        request.model = name;
+      },
     );
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
     await db.write("msg", id(), {
       role: "assistant",
       text: request.text,
+      model: request.model,
       thread: request.cid,
       time: Date.now(),
     });
@@ -1266,6 +1336,7 @@ async function submit(retry = false) {
       await db.write("msg", id(), {
         role: "assistant",
         text: request.text,
+        model: request.model,
         interrupted: true,
         thread: request.cid,
         time: Date.now(),
@@ -1332,6 +1403,54 @@ function download(name, text, type) {
 }
 async function dispatch(act, key = "") {
   switch (act) {
+    case "set-pref": {
+      const [name, value] = key.split("/");
+      if (!validChoice(name, value)) break;
+      await db.savePref(name, value);
+      applyPreferences();
+      const buttons = main.querySelectorAll(
+        '[data-act="set-pref"][data-id^="' + name + '/"]',
+      );
+      for (const button of buttons)
+        button.setAttribute("aria-pressed", String(button.dataset.id === key));
+      if (name === "recent") side();
+      break;
+    }
+    case "replay-intro":
+      if (!moves())
+        notice(
+          "Ative as animações nas preferências e no sistema para rever a abertura.",
+        );
+      else await playIntro({ preview: true });
+      break;
+    case "choose-hosted":
+      if (!hasHostedEngine()) break;
+      await db.savePref("engine", "hosted");
+      dismiss();
+      render();
+      break;
+    case "verify-model": {
+      const status = $("#model-status");
+      if (!status) break;
+      status.textContent = "Consultando o catálogo…";
+      try {
+        const model = await currentFreeModel();
+        status.textContent =
+          model.name + " está disponível com entrada e saída gratuitas.";
+      } catch (err) {
+        status.textContent = err.message || "O catálogo está indisponível.";
+      }
+      break;
+    }
+    case "edit-message": {
+      const m = db.own("msg", key);
+      if (!m || job) break;
+      setDraft(m.text);
+      attachment = m.file || null;
+      render();
+      $("#prompt")?.focus();
+      break;
+    }
     case "close":
       dismiss();
       break;
@@ -1350,7 +1469,7 @@ async function dispatch(act, key = "") {
       route("conversas");
       break;
     case "new":
-      mode = "geral";
+      mode = settingValue("defaultMode");
       changeDraft("new");
       route("nova");
       setTimeout(() => $("#prompt")?.focus(), 50);
@@ -1572,7 +1691,7 @@ async function dispatch(act, key = "") {
         notice("Mensagem copiada.");
       } catch {
         notice(
-          "O navegador bloqueou a cópia. Selecione o texto para copiá-lo.",
+          "O navegador bloqueou a cópia. Selecione o texto e use a opção de copiar.",
         );
       }
       break;
@@ -1587,6 +1706,21 @@ function failure() {
   );
 }
 document.addEventListener("click", (e) => {
+  if (e.target.closest(".skip")) {
+    e.preventDefault();
+    main.focus();
+    return;
+  }
+  const copy = e.target.closest(".copy-code");
+  if (copy) {
+    navigator.clipboard
+      .writeText(copy.parentElement.querySelector("code").textContent)
+      .then(
+        () => notice("Código copiado."),
+        () => notice("Selecione o código e use a opção de copiar."),
+      );
+    return;
+  }
   const target = e.target.closest("[data-act]");
   if (!target) return;
   e.preventDefault();
@@ -1595,6 +1729,23 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    if (e.target.id === "voice-profile") {
+      const form = new FormData(e.target);
+      await db.savePref(
+        "name",
+        String(form.get("name") || "")
+          .trim()
+          .slice(0, 60),
+      );
+      await db.savePref(
+        "instructions",
+        String(form.get("instructions") || "")
+          .trim()
+          .slice(0, 1600),
+      );
+      notice("Instruções salvas para as próximas respostas.");
+      return;
+    }
     if (e.target.id === "composer") {
       await submit();
       return;
@@ -1665,7 +1816,11 @@ document.addEventListener("keydown", (e) => {
     !e.shiftKey &&
     !e.isComposing &&
     e.target.id === "prompt" &&
-    matchMedia("(hover:hover) and (pointer:fine)").matches
+    (settingValue("sendKey") === "modifier"
+      ? e.ctrlKey || e.metaKey
+      : !e.ctrlKey &&
+        !e.metaKey &&
+        matchMedia("(hover:hover) and (pointer:fine)").matches)
   ) {
     e.preventDefault();
     void submit().catch(failure);
@@ -1747,7 +1902,13 @@ document.addEventListener("visibilitychange", () => {
       .catch(() => {});
 });
 async function init() {
+  const discovering = discoverWorker();
   await db.useScope("guest");
+  mode = settingValue("defaultMode");
+  if (!safeStorage.get("rx-session")) launchIntro();
+  void discovering.then(() => {
+    if (hasHostedEngine() && !job && !$("#prompt:focus")) render();
+  });
   readRoute();
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -1775,6 +1936,8 @@ async function init() {
         "O serviço de conta está offline. Os dados disponíveis ficam neste dispositivo.",
       );
     }
+    if (!cid) mode = settingValue("defaultMode");
+    launchIntro();
   }
 }
 init().catch(() => {

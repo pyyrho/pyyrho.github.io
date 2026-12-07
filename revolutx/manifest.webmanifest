@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "Revolutx — Estúdio de IA",
+  "name": "Revolutx · Estúdio de IA",
   "short_name": "Revolutx",
   "lang": "pt-BR",
   "start_url": "./",
@@ -10,13 +10,13 @@
   "theme_color": "#111213",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "icon-192.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

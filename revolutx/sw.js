@@ -1,4 +1,4 @@
-const CACHE = "revolutx-studio-shell-v1";
+const CACHE = "revolutx-studio-shell-v2";
 const prefix = new URL("./", self.location.href).pathname;
 const key = CACHE + "@" + prefix;
 const files = [
@@ -10,7 +10,20 @@ const files = [
   "./icon-512.png",
   "./manifest.webmanifest",
   "./fonts/manrope.woff2",
-  "./art/nucleus.webp",
+  "./art/emblem-studio.webp",
+  "./art/emblem.svg",
+  "./js/first-paint.js",
+  "./js/preferences.js",
+  "./js/intro.js",
+  "./js/hosting.js",
+  "./js/free-models.js",
+  "./js/rich-text.js",
+  "./vendor/markdown-it.min.js",
+  "./intro.css",
+  "./preferences.css",
+  "./icon.svg?v=2",
+  "./icon-192.png?v=2",
+  "./icon-512.png?v=2",
   "./art/writing.webp",
   "./art/code.webp",
   "./art/analysis.webp",
@@ -53,6 +66,7 @@ self.addEventListener("fetch", (event) => {
     url = new URL(req.url);
   if (
     req.method !== "GET" ||
+    url.pathname.startsWith("/api/") ||
     url.origin !== self.location.origin ||
     !url.pathname.startsWith(prefix)
   )

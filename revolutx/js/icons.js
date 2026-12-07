@@ -57,8 +57,7 @@ export function icon(name, size = 18) {
     "</svg>"
   );
 }
-export const mark =
-  '<svg class="mark" viewBox="-2 0 50 45" aria-hidden="true" fill="currentColor"><path d="M14 5h22c8 0 12 5 9 12-2 5-6 9-13 11l8 13H26L15 23h12c4 0 7-2 8-5s-1-4-4-4H9z"/><path d="M8 19h11L9 41H-2z"/></svg>';
+export const mark = '<span class="mark" aria-hidden="true"></span>';
 export function esc(value = "") {
   return String(value).replace(
     /[&<>"']/g,
