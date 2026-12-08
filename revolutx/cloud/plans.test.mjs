@@ -581,3 +581,16 @@ test("áudio preserva idioma e devolve a cota quando a transcrição falha", asy
   assert.equal(data.tools.audio.used, 1);
   assert.equal(data.used, 0);
 });
+
+test("fontes datadas em Brasília preservam a data de publicação e o intervalo solicitado", async t => {
+  const {brasiliaDate, crossref} = await import("../js/research.js");
+  assert.equal(brasiliaDate(Date.parse("2026-12-08T02:59:59Z")), "2026-12-07");
+  assert.equal(brasiliaDate(Date.parse("2026-12-08T03:00:00Z")), "2026-12-08");
+  const now = new Date("2026-12-08T02:00:00Z");
+  t.mock.timers.enable({apis:["Date"], now});
+  t.mock.method(globalThis,"fetch",async url => {
+    assert.equal(new URL(url).searchParams.get("filter"), "from-pub-date:2026-12-07,until-pub-date:2026-12-07");
+    return Response.json({message:{items:[]}});
+  });
+  await crossref("artigos publicados hoje", 4, AbortSignal.timeout(1000));
+});
