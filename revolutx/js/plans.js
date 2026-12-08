@@ -77,6 +77,17 @@ export function planContents(user, data = null, error = "") {
       " de " +
       Number(data.limit) +
       " mensagens usadas</span><span>Renova à meia-noite de Brasília</span></div>";
+    if (data.tools?.image && data.tools?.audio)
+      status +=
+        "<p>Imagens: " +
+        Number(data.tools.image.used) +
+        " de " +
+        Number(data.tools.image.limit) +
+        ". Transcrições: " +
+        Number(data.tools.audio.used) +
+        " de " +
+        Number(data.tools.audio.limit) +
+        ".</p>";
     if (premium && data.paidThrough)
       status +=
         "<p>" +
@@ -133,14 +144,18 @@ export function planContents(user, data = null, error = "") {
     card(
       "essential",
       "Respostas rápidas para estudar, escrever e resolver as perguntas do dia.",
-      ["Conversas com contexto", "Acesso sem assinatura"],
+      ["Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia"],
       freeAction,
       data?.tier === "essential",
     ) +
     card(
       "prisma",
       "Mais raciocínio para depurar código, analisar alternativas e desenvolver ideias em etapas.",
-      ["Modelo de maior capacidade", "Mais espaço para respostas detalhadas"],
+      [
+        "Pesquisa com até 8 fontes",
+        "5 imagens e 20 transcrições por dia",
+        "Modelo de maior capacidade",
+      ],
       paidAction,
       premium,
     ) +

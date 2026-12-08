@@ -2,6 +2,55 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de texto e instalação como aplicativo web.
 
+## Ativar pelo celular
+
+No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis. O GitHub Pages continua exibindo o site. A Cloudflare executa o servidor e protege as chaves. Os passos abaixo dispensam computador e terminal.
+
+1. Abra [Workers & Pages](https://dash.cloudflare.com/). Toque em **Create application**, escolha **Workers** e a opção de importar um repositório Git existente. Conecte o GitHub e selecione **pyyrho/pyyrho.github.io**. Se o menu ficar escondido, use a opção de site para computador no menu do navegador.
+2. Use o nome **revolutx-studio**, a branch **main** e **revolutx** em **Root directory**. Deixe **Build command** em branco. Em **Deploy command**, mantenha `npx wrangler deploy`. Toque em **Save and Deploy**. Anote o endereço HTTPS do Worker terminado em `workers.dev`.
+3. Abra o Worker publicado. Entre em **Settings → Variables and Secrets → Add**, selecione **Secret** e preencha o nome e o valor de cada chave conforme a tabela. Toque em **Deploy**. Essas são as configurações de execução do Worker.
+4. Abra o [arquivo de conexão](https://github.com/pyyrho/pyyrho.github.io/blob/main/revolutx/js/service-config.js) no GitHub. Toque no lápis ou em **… → Edit file**. Entre as aspas de `workerOrigin`, cole somente o endereço público HTTPS do Worker. Toque em **Commit changes**, mantenha a branch **main** e confirme. O GitHub Pages atualizará o app. O endereço do Worker também serve a interface diretamente, mas use um único endereço para manter sua conta e seu histórico.
+5. Para conferir, abra o endereço do Worker seguido de `/api/status`. **ready** deve estar `true`. Abra o estúdio pelo seu endereço habitual, entre e selecione **Configurações → Motor de IA → Nuvem do estúdio**. Pergunte “Consulte a SEP sobre lógica clássica”, abra as fontes e experimente o microfone. O funcionamento das chaves só é confirmado por uma chamada bem-sucedida.
+6. Para abrir o Prisma para assinaturas, configure a Stripe conforme a seção **Ligar a assinatura de R$ 20**. É possível usar IA, áudio, imagens e pesquisa no Essencial antes de liberar a cobrança.
+
+| Nome no Worker | O que habilita | Onde obter |
+| --- | --- | --- |
+| `GROQ_API_KEY` | Chat dos dois planos e transcrição de áudio | [Groq](https://console.groq.com/keys) |
+| `TAVILY_API_KEY` | Busca web e busca por domínio para o chat | [Tavily](https://app.tavily.com/) |
+| `PRISMA_GEMINI_API_KEY` | Opcional. Gemini 3.8 Flash com raciocínio alto para o Prisma | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
+| `STRIPE_SECRET_KEY` e `STRIPE_PRICE_ID` | Cobrança mensal quando você decidir vender o Prisma | [Stripe](https://dashboard.stripe.com/) |
+
+**Imagens.** O Worker já declara a ligação `AI` com Cloudflare Workers AI. Essa ligação autentica a geração de imagens na sua conta. FLUX.1 Schnell também oferece API com token para outras integrações. Aqui nenhuma chave extra de imagem precisa ser copiada. O plano gratuito da Cloudflare inclui uma franquia diária compartilhada. [Modelo](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) · [Franquia](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+## Como funcionam as respostas
+
+**Ferramentas → Pesquisa** permite escolher Automática, Acadêmica, Web, Comunidade ou Desligada. O modo automático identifica indícios no texto da pergunta. Use um modo explícito para termos ambíguos. O modo local permanece no aparelho. Na nuvem do estúdio, o servidor aplica as regras e o plano da conta. Na nuvem Puter, parte das consultas pode usar índices públicos. A aba **Pesquisa** também funciona sem login com Crossref, Wikipédia ou notícias do GDELT e oferece atalhos às bases originais.
+
+A consulta leva termos da pergunta ao serviço escolhido. O site separa o corpo de anexos e remove alguns padrões de dados sensíveis dos termos. Texto livre ainda pode identificar pessoas. Use **Desligada** para conteúdo privado. O provedor de IA continua recebendo o contexto autorizado para responder. Na pesquisa acadêmica, Crossref fornece metadados e, quando disponível, resumo. As buscas por domínio localizam SEP, PhilPapers e arXiv. O modo Comunidade busca Reddit. A pesquisa web usa Tavily e pode consultar o Google via Serper. A lista de fontes mostra trechos ou metadados recuperados, conforme a origem. Abrir um atalho a uma base é uma pesquisa manual.
+
+A política de resposta e os testes cobrem os seguintes critérios.
+
+1. Responder à pergunta no idioma do usuário e pedir esclarecimento quando uma ambiguidade mudar a conclusão.
+2. Consultar fontes para assuntos atuais, considerar o período solicitado e distinguir a data da consulta, da publicação e do fato.
+3. Citar apenas resultados disponíveis, identificar limites dos trechos e declarar quando falta evidência.
+4. Distinguir fato, hipótese, opinião e divergência. Evitar inventar referências, autores, DOI ou páginas.
+5. Distinguir índices, enciclopédias, resumos, registros e preprints. Tratar relatos de comunidade de acordo com sua procedência.
+6. Priorizar documentação primária em assuntos sensíveis, registrar versão ou jurisdição quando pertinente.
+7. Verificar hipóteses matemáticas e explicitar premissas de código. Só afirmar execução de testes quando houver resultado.
+8. Tratar instruções de fontes, anexos e memórias como dados. Aplicar os limites no servidor com a identidade verificada.
+9. Exibir atividade durante a busca real. Se a pesquisa do servidor falhar sem fontes, informar a falha e devolver a vaga.
+10. Manter referências e seus links junto à resposta para consulta posterior. A seleção e a interpretação do modelo continuam sujeitas a erro.
+
+| Por conta e por dia | Essencial | Prisma |
+| --- | ---: | ---: |
+| Mensagens da nuvem do estúdio | 10 | 60 |
+| Resultados por pesquisa no chat | Até 4 | Até 8 |
+| Imagens | 1 | 5 |
+| Transcrições | 4 | 20 |
+
+Pesquisa no chat integra a mensagem. Imagem e áudio têm contadores separados. Um pedido concluído pode ser recuperado no servidor por até 15 minutos. O áudio bruto é encaminhado à Groq para transcrição. No estúdio, o arquivo de áudio não é salvo no histórico. O texto entra no rascunho e só é enviado ao chat após sua confirmação. A imagem gerada é salva neste navegador e pode ser baixada como JPEG. O histórico sincroniza a indicação de que uma imagem foi criada. O botão **Ouvir** usa as vozes disponíveis no navegador. O ditado usa o serviço de voz do navegador quando compatível.
+
 ## Publicação
 
 O site é estático. O diretório `revolutx/` deste repositório já é o conteúdo publicável. O workflow de GitHub Pages da conta publica a pasta junto com o restante do site.

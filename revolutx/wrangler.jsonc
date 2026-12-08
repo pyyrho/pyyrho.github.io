@@ -4,6 +4,7 @@
   "main": "cloud/worker.js",
   "compatibility_date": "2026-06-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "ai":{"binding":"AI"},
   "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "RevolutxAccount" }] },
   "migrations": [{ "tag": "plans-v1", "new_sqlite_classes": ["RevolutxAccount"] }],
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "101", "simple": { "limit": 30, "period": 60 } }],

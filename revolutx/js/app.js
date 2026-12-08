@@ -10,6 +10,24 @@ import {
   preferencesPage,
   writingPreferences,
 } from "./preferences.js";
+import { searchModes, uniqueSources } from "./research.js";
+import { toolReady, mediaRequest } from "./hosting.js";
+import {
+  sourceList,
+  searchSettings,
+  researchPage,
+  lookup,
+  imageMarkup,
+  loadArt,
+  makeArt,
+  eraseArt,
+  startVoice,
+  stopVoice,
+  closeVoice,
+  recordingAvailable,
+  readAloud,
+  speechAvailable,
+} from "./studio-tools.js";
 import { currentFreeModel } from "./free-models.js";
 import { playIntro } from "./intro.js";
 import { renderReply } from "./rich-text.js";
@@ -31,6 +49,7 @@ const pages = {
   biblioteca: ["Biblioteca", "library"],
   memoria: ["Memória", "memory"],
   personalizacao: ["Personalização", "sliders"],
+  pesquisa: ["Pesquisa", "globe"],
   planos: ["Planos e uso", "layers"],
   ajustes: ["Configurações", "settings"],
   sobre: ["Sobre o estúdio", "spark"],
@@ -213,6 +232,7 @@ function route(p, arg = "") {
 }
 function changeDraft(key) {
   if (draftKey === key) return;
+  imageMode = false;
   draftKey = key;
   draft = safeStorage.get("rx-draft:" + db.scope + ":" + key) || "";
   attachment = null;
@@ -250,7 +270,15 @@ function side() {
     "<span>Revolutx</span></a>" +
     button("new", "Nova conversa", "plus", "new") +
     '<div class="navlabel">Estúdio</div><nav class="navitems">' +
-    ["inicio", "conversas", "biblioteca", "memoria", "personalizacao", "planos"]
+    [
+      "inicio",
+      "conversas",
+      "biblioteca",
+      "pesquisa",
+      "memoria",
+      "personalizacao",
+      "planos",
+    ]
       .map((key) =>
         nav(
           key,
@@ -345,13 +373,20 @@ function empty(ico, title, desc, action = "", label = "") {
     "</div>"
   );
 }
+let imageMode = false,
+  audioPending = false,
+  voiceCycle = 0;
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
   return (
     '<form class="composer" id="composer"><label class="compose-label" for="prompt">' +
     icon("spark", 16) +
-    (page === "chat" ? "Sua mensagem" : "Console de conversa") +
+    (imageMode
+      ? "Descreva a imagem"
+      : page === "chat"
+        ? "Sua mensagem"
+        : "Console de conversa") +
     "</label>" +
     '<textarea id="prompt" maxlength="18000" rows="1" placeholder="' +
     (page === "chat"
@@ -361,9 +396,11 @@ function composer() {
     esc(draft) +
     '</textarea><div id="attached">' +
     fileChip() +
-    '</div><div class="composer-foot"><div class="compose-tools"><button type="button" class="toolbutton" data-act="file" aria-label="Anexar arquivo de texto" title="Anexar arquivo de texto">' +
-    icon("clip") +
-    '<span class="filelabel">Anexar</span></button><i class="divider"></i><button type="button" class="toolbutton" data-act="modes" aria-label="Alterar modo de conversa">' +
+    '</div><div class="composer-foot"><div class="compose-tools"><button type="button" class="toolbutton" data-act="studio-tools" aria-label="Ferramentas de conversa">' +
+    icon("plus") +
+    '<span>Ferramentas</span></button><button type="button" class="toolbutton mic-tool" data-act="voice-tools" aria-label="Áudio e ditado">' +
+    icon("mic") +
+    '</button><button type="button" class="toolbutton" data-act="modes" aria-label="Alterar modo de conversa">' +
     icon(modes[mode].icon) +
     "Modo " +
     esc(modes[mode].name.toLowerCase()) +
@@ -776,10 +813,21 @@ function msgView(m) {
       ? '<div class="author">' + mark + " Revolutx</div>"
       : "") +
     '<div class="msg-text">' +
-    (m.role === "assistant" ? renderReply(m.text) : esc(m.text)) +
+    (m.role === "assistant" ? renderReply(m.text, m.sources) : esc(m.text)) +
     "</div>" +
+    imageMarkup(m) +
+    sourceList(m.sources) +
     (m.model
-      ? '<small class="model-credit">' + esc(m.model) + "</small>"
+      ? '<small class="model-credit">' +
+        esc(m.model) +
+        (Number.isFinite(m.firstTextMs)
+          ? " · primeiro texto em " +
+            (m.firstTextMs / 1000).toLocaleString("pt-BR", {
+              maximumFractionDigits: 1,
+            }) +
+            " s"
+          : "") +
+        "</small>"
       : "") +
     (m.file
       ? '<span class="filechip">' +
@@ -793,6 +841,9 @@ function msgView(m) {
     '<div class="msg-actions">' +
     smallButton("copy", "Copiar mensagem", "copy", m.id) +
     smallButton("remember", "Guardar na memória", "memory", m.id) +
+    (m.role === "assistant" && speechAvailable()
+      ? smallButton("listen", "Ouvir ou parar leitura", "wave", m.id)
+      : "") +
     (m.role === "user"
       ? smallButton("edit-message", "Editar e enviar novamente", "pen", m.id)
       : "") +
@@ -904,6 +955,12 @@ function render() {
       '<div id="plan-details">' +
       planContents(user) +
       "</div>",
+    pesquisa: () =>
+      layoutTitle(
+        "Fontes",
+        "Pesquisa",
+        "Consulte índices públicos ou abra a mesma pergunta diretamente na base da sua escolha.",
+      ) + researchPage(),
     ajustes: settings,
     sobre: about,
     nova: chat,
@@ -941,6 +998,7 @@ function render() {
     };
   }
   resizePrompt();
+  if (page === "chat") void loadArt(db.scope);
 }
 function resizePrompt() {
   const a = $("#prompt");
@@ -1089,7 +1147,7 @@ async function signin() {
   if (control) control.disabled = true;
   const wanted = authPurpose === "send",
     repeat = authPurpose === "retry",
-    pending = { draft, attachment, mode },
+    pending = { draft, attachment, mode, imageMode },
     oldThread = cid;
   try {
     if (!window.puter)
@@ -1108,6 +1166,7 @@ async function signin() {
       changeDraft("new");
       setDraft(pending.draft);
       attachment = pending.attachment;
+      imageMode = pending.imageMode;
       page = "nova";
       cid = "";
       window.history.replaceState(null, "", "#nova");
@@ -1293,6 +1352,8 @@ async function submit(retry = false) {
     notice("Há uma resposta em andamento.");
     return;
   }
+  if (!retry && $("#prompt") && $("#prompt").value !== draft)
+    setDraft($("#prompt").value);
   const question = draft.trim();
   if (!retry && !question && !attachment) {
     $("#prompt")?.focus();
@@ -1302,11 +1363,31 @@ async function submit(retry = false) {
     notice("Conecte o aparelho à internet ou use um modelo já baixado.");
     return;
   }
-  if (engine() !== "local" && !user) {
+  const lastTurn = retry
+    ? msgs(cid)
+        .filter((t) => t.role === "user")
+        .at(-1)
+    : null;
+  const wantsImage = retry
+    ? Boolean(lastTurn?.art)
+    : imageMode ||
+      /^(?:gere|gerar|crie|criar|desenhe)\s+(?:(?:uma?|a)\s+)?(?:imagem|ilustração|foto|desenho)\b/i.test(
+        question,
+      );
+  if (wantsImage && !toolReady("image")) {
+    notice("A criação de imagens depende da ativação do servidor do estúdio.");
+    return;
+  }
+  if (wantsImage && (question.length > 2048 || attachment)) {
+    notice("Use uma descrição de até 2048 caracteres para criar a imagem.");
+    return;
+  }
+  if ((engine() !== "local" || wantsImage) && !user) {
     void login(retry ? "retry" : "send");
     return;
   }
   if (
+    !wantsImage &&
     engine() === "local" &&
     !localConsent &&
     !safeStorage.get("rx-local-accepted")
@@ -1340,10 +1421,13 @@ async function submit(retry = false) {
         role: "user",
         text: question || "Analise o arquivo anexado.",
         file: attachment,
+        search: db.pref("search-mode", "auto"),
+        art: wantsImage,
         thread: cid,
         time: Date.now(),
       });
       setDraft("");
+      imageMode = false;
       attachment = null;
     }
     page = "chat";
@@ -1353,6 +1437,25 @@ async function submit(retry = false) {
     scrollChat();
     const turns = msgs(cid).filter((turn) => !turn.interrupted);
     const turnId = turns.at(-1)?.id;
+    if (wantsImage) {
+      request.progress = "Criando imagem…";
+      render();
+      await makeArt(
+        turns.at(-1).text,
+        turnId,
+        request.scope,
+        request.controller.signal,
+      );
+      if (db.scope === request.scope)
+        await db.write("msg", id(), {
+          role: "assistant",
+          text: "Imagem criada.",
+          imageId: turnId,
+          thread: request.cid,
+          time: Date.now(),
+        });
+      return;
+    }
     const messages = context(
       turns,
       db.pref("useMemory", true) ? memory() : [],
@@ -1369,12 +1472,18 @@ async function submit(retry = false) {
         document.documentElement.scrollHeight - innerHeight - scrollY < 140;
       target.textContent = request.text;
       $("#live-status").textContent = request.progress;
+      $("#live-status").classList.toggle(
+        "researching",
+        request.progress === "Pesquisando fontes…",
+      );
       if (stick) scrollChat();
     };
+    const generationStart = performance.now();
     await generate(
       engine(),
       messages,
       (part) => {
+        request.firstTextMs ??= Math.round(performance.now() - generationStart);
         request.text += part;
         request.progress = "";
         if (!raf) raf = requestAnimationFrame(refreshLive);
@@ -1388,13 +1497,22 @@ async function submit(retry = false) {
         request.model = name;
       },
       turnId,
+      {
+        search: turns.at(-1)?.search || db.pref("search-mode", "auto"),
+        onSources: (rows) => {
+          request.sources = uniqueSources(rows, 8);
+        },
+      },
     );
+    if (db.scope !== request.scope) return;
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
     await db.write("msg", id(), {
       role: "assistant",
       text: request.text,
       model: request.model,
+      sources: request.sources,
+      firstTextMs: request.firstTextMs,
       thread: request.cid,
       time: Date.now(),
     });
@@ -1404,6 +1522,8 @@ async function submit(retry = false) {
         role: "assistant",
         text: request.text,
         model: request.model,
+        sources: request.sources,
+        firstTextMs: request.firstTextMs,
         interrupted: true,
         thread: request.cid,
         time: Date.now(),
@@ -1489,8 +1609,214 @@ function download(name, text, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
+let dictation = null;
+function voiceDialog() {
+  const available = toolReady("audio");
+  const recognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+  show(
+    "Áudio e ditado",
+    '<p class="help">A transcrição entra no rascunho para você revisar antes de enviar.</p><div class="option-list">' +
+      (available
+        ? user
+          ? (recordingAvailable()
+              ? button("start-voice", "Gravar até 90 segundos", "mic")
+              : "") +
+            button("pick-audio", "Transcrever arquivo de até 6 MB", "file")
+          : button("login", "Entrar para transcrever", "login")
+        : '<p class="modal-note">O envio de arquivos de áudio ficará disponível com a ativação do servidor.</p>') +
+      (recognition
+        ? button("dictate", "Ditar pelo navegador", "mic")
+        : '<p class="help">Você também pode ditar pela tecla de microfone do teclado do celular.</p>') +
+      '</div><p id="voice-state" class="help" aria-live="polite">A gravação e o arquivo são processados pela nuvem do estúdio. O ditado usa o serviço de voz do seu navegador.</p>',
+  );
+}
+function mergeTranscript(text) {
+  const addition = String(text || "").trim();
+  if (!addition) return;
+  if (draft.length + addition.length + 1 > 18000) {
+    show(
+      "Transcrição para copiar",
+      '<textarea readonly class="transcript">' +
+        esc(addition) +
+        '</textarea><p class="help">O texto excede o espaço no rascunho. Copie o trecho desejado.</p>',
+    );
+    return;
+  }
+  setDraft([draft.trimEnd(), addition].filter(Boolean).join(" "));
+  dismiss();
+  render();
+  $("#prompt")?.focus();
+  notice("Transcrição adicionada ao rascunho.");
+}
+async function transcribe(file) {
+  if (!file || audioPending) return;
+  const cycle = voiceCycle,
+    scope = db.scope,
+    key = draftKey;
+  const types = {
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    mp4: "audio/mp4",
+    wav: "audio/wav",
+    flac: "audio/flac",
+    webm: "audio/webm",
+    ogg: "audio/ogg",
+    oga: "audio/ogg",
+    opus: "audio/ogg",
+  };
+  const mime = file.type?.split(";")[0],
+    known = [
+      "audio/webm",
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/mp4",
+      "audio/x-m4a",
+      "audio/ogg",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/flac",
+      "audio/x-flac",
+    ];
+  const type = known.includes(mime)
+    ? mime
+    : types[file.name?.split(".").pop()?.toLowerCase()];
+  if (!type || !file.size || file.size > 6 * 1024 * 1024) {
+    notice("Escolha um arquivo de áudio compatível de até 6 MB.");
+    return;
+  }
+  audioPending = true;
+  const state = $("#voice-state");
+  if (state) state.textContent = "Transcrevendo áudio…";
+  try {
+    const result = await mediaRequest(
+      "audio",
+      file.slice(0, file.size, type),
+      id(),
+    );
+    if (cycle === voiceCycle && scope === db.scope && key === draftKey)
+      mergeTranscript(result.text);
+  } catch (e) {
+    if (state?.isConnected) state.textContent = e.message;
+  } finally {
+    audioPending = false;
+  }
+}
+function dictate() {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return;
+  const r = new Speech();
+  const cycle = voiceCycle;
+  dictation = r;
+  r.lang = "pt-BR";
+  r.interimResults = false;
+  r.onresult = (e) => {
+    if (cycle === voiceCycle) mergeTranscript(e.results[0][0].transcript);
+  };
+  r.onerror = () => {
+    if ($("#voice-state"))
+      $("#voice-state").textContent =
+        "O ditado foi interrompido. Você pode tentar novamente.";
+  };
+  r.onend = () => {
+    if (dictation === r) dictation = null;
+  };
+  try {
+    r.start();
+    $("#voice-state").textContent = "Ouvindo pelo navegador…";
+  } catch {
+    notice("O ditado não está disponível agora.");
+  }
+}
 async function dispatch(act, key = "") {
   switch (act) {
+    case "studio-tools":
+      show(
+        "Ferramentas de conversa",
+        '<div class="option-list">' +
+          button(
+            "search-settings",
+            "Pesquisa · " + searchModes[db.pref("search-mode", "auto")],
+            "globe",
+          ) +
+          button("file", "Anexar texto ou código", "clip") +
+          button("voice-tools", "Áudio e ditado", "mic") +
+          button(
+            "image-mode",
+            imageMode ? "Voltar à conversa" : "Criar imagem",
+            "image",
+          ) +
+          button(
+            "go",
+            "Abrir bases de pesquisa",
+            "library",
+            "outline",
+            "pesquisa",
+          ) +
+          "</div>",
+      );
+      break;
+    case "search-settings":
+      show(
+        "Pesquisa na conversa",
+        searchSettings(db.pref("search-mode", "auto")),
+      );
+      break;
+    case "search-mode":
+      if (Object.hasOwn(searchModes, key)) {
+        await db.savePref("search-mode", key);
+        dismiss();
+        render();
+        notice("Pesquisa " + searchModes[key].toLowerCase() + " selecionada.");
+      }
+      break;
+    case "image-mode":
+      if (!toolReady("image")) {
+        show(
+          "Criar imagem",
+          '<p class="help">A criação de imagens será liberada quando o estúdio ativar o servidor. No Essencial há uma imagem por dia. No Prisma são cinco.</p>',
+        );
+        break;
+      }
+      imageMode = !imageMode;
+      dismiss();
+      render();
+      $("#prompt")?.focus();
+      break;
+    case "voice-tools":
+      voiceDialog();
+      break;
+    case "start-voice": {
+      if (audioPending || !user || !toolReady("audio")) break;
+      const state = $("#voice-state");
+      if (!state) break;
+      const cycle = voiceCycle;
+      const group = state.previousElementSibling;
+      group.innerHTML =
+        button("finish-voice", "Concluir e transcrever", "check") +
+        button("close", "Descartar gravação", "close");
+      await startVoice(
+        (file) => {
+          if (cycle === voiceCycle) void transcribe(file);
+        },
+        (msg) => {
+          if (state.isConnected) state.textContent = msg;
+        },
+      );
+      break;
+    }
+    case "finish-voice":
+      stopVoice();
+      break;
+    case "pick-audio":
+      if (!audioPending) $("#audio-upload").click();
+      break;
+    case "dictate":
+      if (!dictation && !audioPending) dictate();
+      break;
+    case "listen":
+      readAloud(db.own("msg", key)?.text || "");
+      break;
     case "refresh-plan":
       await refreshPlan();
       break;
@@ -1640,6 +1966,7 @@ async function dispatch(act, key = "") {
       $("#prompt")?.focus();
       break;
     case "file":
+      dismiss();
       $("#file").click();
       break;
     case "unfile":
@@ -1763,7 +2090,10 @@ async function dispatch(act, key = "") {
       confirmDelete("thread", key);
       break;
     case "confirm-thread":
-      for (const msg of msgs(key)) await db.write("msg", msg.id, null);
+      for (const msg of msgs(key)) {
+        if (msg.imageId) await eraseArt(db.scope, msg.imageId);
+        await db.write("msg", msg.id, null);
+      }
       await db.write("thread", key, null);
       safeStorage.del("rx-draft:" + db.scope + ":" + key);
       dismiss();
@@ -1844,6 +2174,10 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    if (e.target.id === "source-form") {
+      await lookup(e.target);
+      return;
+    }
     if (e.target.id === "voice-profile") {
       const form = new FormData(e.target);
       await db.savePref(
@@ -1941,6 +2275,11 @@ document.addEventListener("keydown", (e) => {
     void submit().catch(failure);
   }
 });
+$("#audio-upload").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = "";
+  if (f) void transcribe(f);
+});
 $("#file").addEventListener("change", async (e) => {
   const f = e.target.files?.[0];
   e.target.value = "";
@@ -1975,6 +2314,10 @@ modal.addEventListener("click", (e) => {
   }
 });
 modal.addEventListener("close", () => {
+  closeVoice();
+  dictation?.abort();
+  dictation = null;
+  voiceCycle++;
   if (!authBusy) authPurpose = "";
   resumeSend = false;
 });

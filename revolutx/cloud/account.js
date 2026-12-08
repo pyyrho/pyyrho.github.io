@@ -1,6 +1,9 @@
 import { plans } from "../js/plan-catalog.js";
 import { Billing, ServiceError, canBill } from "./billing.js";
 
+import { research } from "./search.js";
+import { routeSearch, responseRules, evidenceContext } from "../js/research.js";
+import { initMedia, cleanMedia, handleMedia, mediaUsage } from "./media.js";
 const dayMs = 86400000,
   offset = 3 * 3600000,
   leaseMs = 135000;
@@ -51,6 +54,13 @@ export class Ledger {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS turns (id TEXT PRIMARY KEY, day INTEGER NOT NULL, started INTEGER NOT NULL, state TEXT NOT NULL, tier TEXT NOT NULL, answer TEXT)",
     );
+    if (
+      !sql
+        .exec("PRAGMA table_info(turns)")
+        .toArray()
+        .some((c) => c.name === "sources")
+    )
+      sql.exec("ALTER TABLE turns ADD COLUMN sources TEXT");
     sql.exec("CREATE INDEX IF NOT EXISTS turns_by_day ON turns(day)");
   }
   clean(now) {
@@ -60,7 +70,7 @@ export class Ledger {
       now - leaseMs,
     );
     this.sql.exec(
-      "UPDATE turns SET answer=NULL WHERE answer IS NOT NULL AND started < ?",
+      "UPDATE turns SET answer=NULL,sources=NULL WHERE answer IS NOT NULL AND started < ?",
       now - 15 * 60000,
     );
   }
@@ -82,11 +92,15 @@ export class Ledger {
   reserve(id, tier, now = Date.now()) {
     const usage = this.usage(tier, now);
     const prior = this.sql
-      .exec("SELECT state,answer,tier FROM turns WHERE id=?", id)
+      .exec("SELECT state,answer,tier,sources FROM turns WHERE id=?", id)
       .toArray()[0];
     if (prior) {
       if (prior.state === "done" && prior.answer)
-        return { replay: prior.answer, tier: prior.tier };
+        return {
+          replay: prior.answer,
+          tier: prior.tier,
+          sources: prior.sources ? JSON.parse(prior.sources) : [],
+        };
       throw new ServiceError(
         409,
         "duplicate",
@@ -105,7 +119,7 @@ export class Ledger {
         { usage },
       );
     this.sql.exec(
-      "INSERT INTO turns VALUES(?,?,?,'pending',?,NULL)",
+      "INSERT INTO turns(id,day,started,state,tier,answer) VALUES(?,?,?,'pending',?,NULL)",
       id,
       quotaDay(now),
       now,
@@ -113,10 +127,11 @@ export class Ledger {
     );
     return { tier };
   }
-  finish(id, started, text) {
+  finish(id, started, text, sources = []) {
     this.sql.exec(
-      "UPDATE turns SET state='done',answer=? WHERE id=? AND started=? AND state='pending'",
+      "UPDATE turns SET state='done',answer=?,sources=? WHERE id=? AND started=? AND state='pending'",
       text,
+      sources.length ? JSON.stringify(sources) : null,
       id,
       started,
     );
@@ -177,12 +192,16 @@ export class RevolutxAccount {
     this.ctx = ctx;
     this.env = env;
     this.ledger = new Ledger(ctx.storage.sql);
+    initMedia(ctx.storage.sql);
     this.billing = new Billing(ctx.storage, env, ctx.id.toString());
   }
   async alarm() {
     this.ledger.clean(Date.now());
+    cleanMedia(this.ctx.storage.sql, Date.now(), quotaDay(Date.now()));
     const next = this.ctx.storage.sql
-      .exec("SELECT min(started) AS oldest FROM turns WHERE answer IS NOT NULL")
+      .exec(
+        "SELECT min(started) AS oldest FROM (SELECT started FROM turns WHERE answer IS NOT NULL UNION ALL SELECT started FROM media_counts WHERE result IS NOT NULL)",
+      )
       .toArray()[0].oldest;
     if (next != null) await this.ctx.storage.setAlarm(next + 15 * 60000 + 1000);
   }
@@ -194,18 +213,57 @@ export class RevolutxAccount {
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
       const membership = await this.billing.membership();
-      if (path === "/api/account")
+      if (path === "/api/audio" || path === "/api/image")
+        return await handleMedia(
+          request,
+          path.slice(5),
+          this,
+          membership.tier,
+          quotaDay(Date.now()),
+        );
+      if (path === "/api/account") {
+        cleanMedia(this.ctx.storage.sql, Date.now(), quotaDay(Date.now()));
         return Response.json({
           ...this.ledger.usage(membership.tier),
+          tools: mediaUsage(
+            this.ctx.storage.sql,
+            membership.tier,
+            quotaDay(Date.now()),
+          ),
           billing: canBill(this.env),
           manage: Boolean(membership.customer),
           existing: Boolean(membership.existing),
           paidThrough: membership.paidThrough,
           ending: membership.ending,
         });
+      }
       if (path !== "/api/chat")
         throw new ServiceError(404, "missing", "Rota indisponível.");
-      const { id, messages } = await request.json();
+      const { id, messages, search = "auto" } = await request.json();
+      const intent = routeSearch(
+        messages.at(-1).content.split("\n\nAnexo de texto")[0],
+        search,
+      );
+      const extra = messages[0].content;
+      const verified = [
+        {
+          role: "system",
+          content:
+            responseRules +
+            " Data atual em Brasília: " +
+            new Intl.DateTimeFormat("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+            }).format(new Date()) +
+            ".",
+        },
+        {
+          role: "user",
+          content:
+            "Preferências de apresentação e contexto do usuário: " +
+            JSON.stringify(extra),
+        },
+        ...messages.slice(1),
+      ];
       const now = Date.now();
       const entry = this.ctx.storage.transactionSync(() =>
         this.ledger.reserve(id, membership.tier, now),
@@ -214,23 +272,34 @@ export class RevolutxAccount {
         "Content-Type": "text/event-stream",
         "X-Revolutx-Plan": entry.tier,
       };
-      if (entry.replay)
+      if (entry.replay) {
+        const events = [
+          ...(entry.sources.length ? [{ sources: entry.sources }] : []),
+          { response: entry.replay },
+        ];
         return new Response(
-          new Blob([sse({ response: entry.replay }), sse("[DONE]")]).stream(),
+          new Blob([...events.map(sse), sse("[DONE]")]).stream(),
           { headers },
         );
-      let upstream;
-      try {
-        upstream = await requestCompletion(entry.tier, messages, this.env);
-        if (!upstream.ok)
+      }
+      const complete = async (history) => {
+        const r = await requestCompletion(entry.tier, history, this.env);
+        if (!r.ok)
           throw new ServiceError(
-            upstream.status === 429 ? 429 : 503,
+            r.status === 429 ? 429 : 503,
             "provider",
             "O motor está ocupado ou indisponível. Sua mensagem não consumiu a cota.",
           );
-      } catch (err) {
-        this.ledger.refund(id, now);
-        throw err;
+        return r;
+      };
+      let upstream;
+      if (intent === "off") {
+        try {
+          upstream = await complete(verified);
+        } catch (e) {
+          this.ledger.refund(id, now);
+          throw e;
+        }
       }
       // Finish accounting even if the tab closes. The same message ID can recover a completed reply.
       let detached = false;
@@ -241,8 +310,30 @@ export class RevolutxAccount {
           };
           this.ctx.waitUntil(
             (async () => {
-              let answer = "";
+              let answer = "",
+                sources = [];
               try {
+                if (!upstream) {
+                  emit({ status: "searching" });
+                  sources = await research(
+                    messages.at(-1).content,
+                    intent,
+                    entry.tier,
+                    this.env,
+                  );
+                  if (!sources.length)
+                    throw new ServiceError(
+                      503,
+                      "no_sources",
+                      "A busca não encontrou fontes verificáveis para esta pergunta. Reformule a busca ou desative a pesquisa para conversar sem fontes. A mensagem não consumiu sua cota.",
+                    );
+                  emit({ sources, status: "reading" });
+                  verified.splice(verified.length - 1, 0, {
+                    role: "user",
+                    content: evidenceContext(sources),
+                  });
+                  upstream = await complete(verified);
+                }
                 for await (const text of streamParts(upstream)) {
                   answer += text;
                   if (answer.length > 128000) throw new Error("oversize");
@@ -251,12 +342,15 @@ export class RevolutxAccount {
                 if (!answer.trim()) throw new Error("empty");
                 if ((await this.ctx.storage.getAlarm()) === null)
                   await this.ctx.storage.setAlarm(now + 15 * 60000 + 1000);
-                this.ledger.finish(id, now, answer);
+                this.ledger.finish(id, now, answer, sources);
                 emit("[DONE]");
-              } catch {
+              } catch (error) {
                 this.ledger.refund(id, now);
                 emit({
-                  error: "A resposta foi interrompida. Tente novamente.",
+                  error:
+                    error instanceof ServiceError
+                      ? error.message
+                      : "A resposta foi interrompida. Tente novamente.",
                 });
               } finally {
                 if (!detached) controller.close();

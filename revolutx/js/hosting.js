@@ -3,6 +3,8 @@ import { plans } from "./plan-catalog.js";
 let backend = "",
   ready = false,
   billing = false;
+let features = {};
+export const toolReady = (key) => ready && features[key] === true;
 export const hasHostedEngine = () => ready;
 export const hasPlanBackend = () => Boolean(backend);
 export const hasBilling = () => billing;
@@ -29,25 +31,28 @@ export async function discoverWorker() {
     if (!res.ok) return;
     const status = await res.json();
     if (status.version === 3 && status.service === "revolutx-ai") {
+      features = status.tools || {};
       backend = url.origin;
       ready = status.ready === true;
       billing = status.billing === true;
     }
   } catch {}
 }
-async function api(path, { method = "GET", body, signal } = {}) {
+async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   if (!backend)
     throw new Error("O serviço de planos está indisponível neste momento.");
   const token = window.puter?.authToken;
   if (!token) throw new Error("Entre novamente para acessar seu plano.");
   const response = await fetch(backend + "/api/" + path, {
     method,
-    body: body ? JSON.stringify(body) : undefined,
+    body: blob || (body ? JSON.stringify(body) : undefined),
     redirect: "error",
     cache: "no-store",
     signal: signal || AbortSignal.timeout(25000),
     headers: {
       Authorization: "Bearer " + token,
+      ...(mediaId ? { "X-Request-Id": mediaId } : {}),
+      ...(blob ? { "Content-Type": blob.type } : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
   });
@@ -79,14 +84,35 @@ export async function billingLink(action) {
     throw new Error("O endereço de pagamento não pôde ser confirmado.");
   return destination.href;
 }
-export async function hostedReply(messages, onText, signal, onModel, id) {
+export async function mediaRequest(kind, value, id, signal) {
+  if (!toolReady(kind))
+    throw new Error("O estúdio ainda não ativou esta ferramenta.");
+  const opts = kind === "audio" ? { blob: value } : { body: { prompt: value } };
+  return (
+    await api(kind, {
+      ...opts,
+      mediaId: id,
+      method: "POST",
+      signal: signal || AbortSignal.timeout(100000),
+    })
+  ).json();
+}
+export async function hostedReply(
+  messages,
+  onText,
+  signal,
+  onModel,
+  id,
+  options = {},
+  onProgress = () => {},
+) {
   if (!ready)
     throw new Error(
       "O motor do seu plano está indisponível. Tente novamente em instantes.",
     );
   const response = await api("chat", {
     method: "POST",
-    body: { messages, id },
+    body: { messages, id, search: options.search || "auto" },
     signal,
   });
   onModel(plans[response.headers.get("X-Revolutx-Plan")]?.name || "Revolutx");
@@ -105,6 +131,9 @@ export async function hostedReply(messages, onText, signal, onModel, id) {
         if (data === "[DONE]") return;
         if (!data) continue;
         const event = JSON.parse(data);
+        if (event.status === "searching") onProgress("Pesquisando fontes…");
+        if (event.status === "reading") onProgress("Conferindo os resultados…");
+        if (Array.isArray(event.sources)) options.onSources?.(event.sources);
         if (event.error) throw new Error(event.error);
         if (event.response) onText(event.response);
       }

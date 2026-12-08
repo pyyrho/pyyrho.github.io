@@ -1,4 +1,7 @@
 const paths = {
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8"/>',
+  image:
+    '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 6-6 4 3 3-5 4 7"/>',
   home: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   chat: '<path d="M20 12a8 8 0 0 1-8 8H5l-3 2 1-6A8 8 0 1 1 20 12Z"/><path d="M7 10h9m-9 4h6"/>',
   library: '<path d="m3 5 3-1 5 15-3 1zM11 4h4v15h-4zm7 1h3v14h-3z"/>',

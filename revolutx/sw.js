@@ -1,4 +1,4 @@
-const CACHE = "revolutx-studio-shell-v3";
+const CACHE = "revolutx-studio-shell-v4";
 const prefix = new URL("./", self.location.href).pathname;
 const key = CACHE + "@" + prefix;
 const files = [
@@ -20,6 +20,8 @@ const files = [
   "./js/plan-catalog.js",
   "./js/plans.js",
   "./plans.css",
+  "./js/research.js",
+  "./js/studio-tools.js",
   "./js/free-models.js",
   "./js/rich-text.js",
   "./vendor/markdown-it.min.js",

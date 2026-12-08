@@ -2,6 +2,7 @@ import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
 
+import { audioTypes, uuidPattern } from "./media.js";
 async function identity(request) {
   const token = request.headers.get("Authorization") || "";
   if (!/^Bearer [^\s]{8,8192}$/.test(token))
@@ -33,12 +34,8 @@ async function identity(request) {
     throw new ServiceError(401, "login", "A conta não pôde ser confirmada.");
   return user.uuid.toLowerCase();
 }
-async function chatBody(request) {
-  if (
-    !request.body ||
-    !request.headers.get("Content-Type")?.startsWith("application/json")
-  )
-    throw new ServiceError(415, "format", "Envie uma conversa em JSON.");
+async function limitedBody(request, max) {
+  if (!request.body) throw new ServiceError(400, "empty", "Pedido vazio.");
   const reader = request.body.getReader(),
     chunks = [];
   let size = 0;
@@ -46,7 +43,7 @@ async function chatBody(request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > 410000) {
+    if (size > max) {
       await reader.cancel();
       throw new ServiceError(
         413,
@@ -56,10 +53,20 @@ async function chatBody(request) {
     }
     chunks.push(value);
   }
+  return new Blob(chunks);
+}
+async function chatBody(request) {
+  if (
+    !request.body ||
+    !request.headers.get("Content-Type")?.startsWith("application/json")
+  )
+    throw new ServiceError(415, "format", "Envie uma conversa em JSON.");
   let data;
   try {
-    data = JSON.parse(await new Blob(chunks).text());
-  } catch {}
+    data = JSON.parse(await (await limitedBody(request, 410000)).text());
+  } catch (e) {
+    if (e instanceof ServiceError) throw e;
+  }
   const messages = data?.messages;
   if (
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data?.id || "") ||
@@ -83,6 +90,9 @@ async function chatBody(request) {
     );
   return JSON.stringify({
     id: data.id,
+    ...(["academic", "web", "community", "off", "auto"].includes(data.search)
+      ? { search: data.search }
+      : {}),
     messages: messages.map(({ role, content }) => ({ role, content })),
   });
 }
@@ -99,7 +109,8 @@ export default {
       "Cache-Control": "no-store",
       Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, X-Request-Id",
       "Access-Control-Expose-Headers": "X-Revolutx-Plan",
     };
     let res;
@@ -115,12 +126,20 @@ export default {
           service: "revolutx-ai",
           version: 3,
           ready,
+          tools: {
+            research: true,
+            web: Boolean(env.TAVILY_API_KEY || env.SERPER_API_KEY),
+            image: Boolean(env.AI),
+            audio: Boolean(env.GROQ_API_KEY),
+          },
           billing: canBill(env),
         });
       else {
         if (
           ![
             "/api/chat",
+            "/api/image",
+            "/api/audio",
             "/api/account",
             "/api/checkout",
             "/api/portal",
@@ -153,12 +172,40 @@ export default {
             "Muitos pedidos em sequência. Aguarde um instante.",
           );
         const uuid = await identity(request);
-        const body =
-          url.pathname === "/api/chat" ? await chatBody(request) : undefined;
+        let body,
+          forwardHeaders = {};
+        if (url.pathname === "/api/chat") body = await chatBody(request);
+        if (["/api/image", "/api/audio"].includes(url.pathname)) {
+          const mediaId = request.headers.get("X-Request-Id") || "";
+          if (!uuidPattern.test(mediaId))
+            throw new ServiceError(400, "invalid", "Identificador inválido.");
+          const type = request.headers.get("Content-Type")?.split(";")[0];
+          if (
+            url.pathname === "/api/audio"
+              ? !Object.hasOwn(audioTypes, type)
+              : type !== "application/json"
+          )
+            throw new ServiceError(415, "format", "Formato incompatível.");
+          const blob = await limitedBody(
+            request,
+            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 12000,
+          );
+          if (url.pathname === "/api/image") {
+            try {
+              const value = JSON.parse(await blob.text());
+              if (typeof value?.prompt !== "string") throw Error();
+              body = JSON.stringify({ prompt: value.prompt });
+            } catch {
+              throw new ServiceError(400, "invalid", "Descrição inválida.");
+            }
+          } else body = blob;
+          forwardHeaders = { "X-Request-Id": mediaId, "Content-Type": type };
+        }
         const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("puter:" + uuid));
         res = await stub.fetch("https://account.internal" + url.pathname, {
           method,
           body,
+          headers: forwardHeaders,
         });
       }
     } catch (error) {

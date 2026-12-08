@@ -419,3 +419,165 @@ test("autenticação no servidor vincula a conta; campos do navegador não escol
   assert.equal(routed, "puter:" + uuid);
   assert.deepEqual(Object.keys(forwarded).sort(), ["id", "messages"]);
 });
+
+test("pesquisa distingue pedidos atuais, escritos, acadêmicos e relatos", async () => {
+  const { routeSearch, searchQuery, trustedUrl, relevantDates } =
+    await import("../js/research.js");
+  for (const [q, intent] of [
+    ["Qual é o preço atual?", "web"],
+    ["Procure artigos de lógica formal", "academic"],
+    ["O que o Reddit diz?", "community"],
+    ["Traduza o artigo sobre IA", "off"],
+    ["Qual o resultado de 7 + 8?", "off"],
+    ["Não pesquise a notícia", "off"],
+  ])
+    assert.equal(routeSearch(q), intent, q);
+  assert.equal(routeSearch("Preço de hoje", "off"), "off");
+  const q = searchQuery(
+    "autor alice@example.com https://example.org/?token=private gsk_token\n\nAnexo de texto (x): documento pessoal",
+  );
+  assert.doesNotMatch(q, /private|example.com|gsk_|documento/);
+  assert.match(q, /example.org/);
+  assert.equal(trustedUrl("javascript:alert(1)"), "");
+  assert.deepEqual(
+    relevantDates(
+      [{ date: "2026-12-06" }, { date: "2026-12-07" }, { date: "" }],
+      "hoje",
+      Date.parse("2026-12-08T01:00:00Z"),
+    ),
+    [{ date: "2026-12-07" }, { date: "" }],
+  );
+});
+const askResearch = (account, id, search, question) =>
+  account.fetch(
+    new Request("https://account.internal/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        id,
+        search,
+        messages: [sample[0], { role: "user", content: question }],
+      }),
+    }),
+  );
+test("pesquisa mostra atividade real, filtra domínio e recupera as mesmas fontes sem nova consulta", async (t) => {
+  const { account } = serve(storage(), { ...env, TAVILY_API_KEY: "test-only" });
+  let calls = 0,
+    history;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).includes("tavily")) {
+      calls++;
+      assert.deepEqual(JSON.parse(init.body).include_domains, [
+        "plato.stanford.edu",
+      ]);
+      return Response.json({
+        results: [
+          {
+            title: "Logic",
+            url: "https://plato.stanford.edu/entries/logic/",
+            content: "Evidence",
+          },
+          { title: "Other", url: "https://example.com", content: "No" },
+        ],
+      });
+    }
+    history = JSON.parse(init.body).messages;
+    return packet("Resposta [1]");
+  });
+  const id = crypto.randomUUID();
+  const first = await (
+    await askResearch(account, id, "academic", "Consulte a SEP sobre lógica")
+  ).text();
+  assert.ok(first.indexOf("searching") < first.indexOf("reading"));
+  assert.match(first, /plato.stanford.edu/);
+  assert.doesNotMatch(first, /example.com/);
+  assert.match(history[0].content, /Não exponha chaves/);
+  assert.ok(history.find((m) => m.content.includes("Evidence")));
+  const again = await (
+    await askResearch(account, id, "academic", "Consulte a SEP sobre lógica")
+  ).text();
+  assert.match(again, /plato.stanford.edu/);
+  assert.match(again, /Resposta/);
+  assert.equal(calls, 1);
+  assert.equal(account.ledger.usage("essential").used, 1);
+});
+test("busca indisponível avisa sem inventar resultado ou gastar mensagem", async (t) => {
+  const { account } = serve(storage(), { ...env, SERPER_API_KEY: "fixture" });
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.ok(String(url).includes("serper.dev"));
+    count++;
+    return new Response(null, { status: 429 });
+  });
+  const res = await (
+    await askResearch(
+      account,
+      crypto.randomUUID(),
+      "community",
+      "Procure o debate no Reddit",
+    )
+  ).text();
+  assert.match(res, /searching/);
+  assert.match(res, /não encontrou/);
+  assert.ok(!res.includes('"response"'));
+  assert.equal(count, 1);
+  assert.equal(account.ledger.usage("essential").used, 0);
+});
+function mediaReq(kind, id, value, mime) {
+  return new Request("https://internal/api/" + kind, {
+    method: "POST",
+    headers: { "X-Request-Id": id, "Content-Type": mime || "application/json" },
+    body: kind === "audio" ? value : JSON.stringify({ prompt: value }),
+  });
+}
+test("imagem respeita plano, preserva o contador de chat e não gera duas vezes", async () => {
+  let runs = 0;
+  const { account } = serve(storage(), {
+    ...env,
+    AI: {
+      run: async (model, opts) => {
+        runs++;
+        assert.match(model, /flux-1-schnell/);
+        assert.equal(opts.steps, 4);
+        return { image: "/9j/test" };
+      },
+    },
+  });
+  const id = crypto.randomUUID();
+  const responses = await Promise.all(
+    [id, id].map((k) => account.fetch(mediaReq("image", k, "Uma esfera"))),
+  );
+  assert.ok(responses.some((r) => r.status === 200));
+  assert.equal(runs, 1);
+  const replay = await account.fetch(mediaReq("image", id, "Uma esfera"));
+  assert.equal((await replay.json()).image, "/9j/test");
+  assert.equal(runs, 1);
+  const limit = await account.fetch(
+    mediaReq("image", crypto.randomUUID(), "Outra esfera"),
+  );
+  assert.equal((await limit.json()).code, "media_quota");
+  assert.equal(account.ledger.usage("essential").used, 0);
+});
+test("áudio preserva idioma e devolve a cota quando a transcrição falha", async (t) => {
+  const { account } = serve();
+  let n = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.ok(String(url).endsWith("/audio/transcriptions"));
+    assert.equal(opts.body.get("model"), "whisper-large-v3-turbo");
+    assert.equal(opts.body.get("file").name, "audio.webm");
+    return ++n === 1
+      ? new Response(null, { status: 429 })
+      : Response.json({ text: "Meu rascunho" });
+  });
+  const id = crypto.randomUUID();
+  const audio = () => mediaReq("audio", id, "sample", "audio/webm");
+  assert.equal((await account.fetch(audio())).status, 503);
+  assert.equal(
+    (await (await account.fetch(audio())).json()).text,
+    "Meu rascunho",
+  );
+  const data = await (
+    await account.fetch(new Request("https://internal/api/account"))
+  ).json();
+  assert.equal(data.tools.audio.used, 1);
+  assert.equal(data.used, 0);
+});

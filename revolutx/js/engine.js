@@ -1,6 +1,13 @@
 import { modes } from "./catalog.js";
 import { currentFreeModel } from "./free-models.js";
 import { hostedReply } from "./hosting.js";
+import {
+  routeSearch,
+  searchQuery,
+  publicSearch,
+  evidenceContext,
+  responseRules,
+} from "./research.js";
 let sdkPromise = null,
   worker = null;
 export async function sdk() {
@@ -35,7 +42,11 @@ export function context(messages, memories, mode, local, preferences = "") {
     "Você é Revolutx, uma assistente de IA. Responda no idioma do usuário, por padrão em português brasileiro. Seja precisa, cuidadosa e direta. " +
     (modes[mode] || modes.geral).instruction +
     " Evite travessões decorativos na prosa. Preserve operadores matemáticos, endereços e código.\n" +
-    preferences;
+    preferences +
+    "\n" +
+    (local
+      ? "Diferencie fato e hipótese. Indique incerteza. Sem consulta atual, não invente fontes ou dados recentes."
+      : responseRules);
   const remaining = local ? 5300 : 85000;
   const history = [];
   let used = 0;
@@ -43,6 +54,23 @@ export function context(messages, memories, mode, local, preferences = "") {
     if (!["user", "assistant"].includes(m.role) || !m.text) continue;
     let content =
       m.text +
+      (m.role === "assistant" && Array.isArray(m.sources)
+        ? "\nFontes recuperadas naquela resposta: " +
+          m.sources
+            .slice(0, 8)
+            .map(
+              (s, i) =>
+                "[" +
+                Number(i + 1) +
+                "] " +
+                s.title +
+                " · " +
+                s.url +
+                " · " +
+                (s.checkedAt || "data não registrada"),
+            )
+            .join("\n")
+        : "") +
       (m.file
         ? "\n\nAnexo de texto (" + m.file.name + "):\n" + m.file.text
         : "");
@@ -82,9 +110,40 @@ export async function generate(
   signal,
   onModel = () => {},
   requestId,
+  options = {},
 ) {
   if (engine === "hosted") {
-    return hostedReply(messages, onText, signal, onModel, requestId);
+    return hostedReply(
+      messages,
+      onText,
+      signal,
+      onModel,
+      requestId,
+      options,
+      onProgress,
+    );
+  }
+  const query = searchQuery(messages.at(-1).content);
+  const mode = routeSearch(query, options.search || "auto");
+  if (engine === "local" && mode !== "off" && options.search !== "auto")
+    throw Error(
+      "O modelo no aparelho funciona sem pesquisa externa. Escolha uma nuvem para pesquisar.",
+    );
+  if (engine !== "local" && mode !== "off") {
+    onProgress("Pesquisando fontes…");
+    const combined = AbortSignal.any([signal, AbortSignal.timeout(8500)]);
+    const sources = await publicSearch(query, mode, combined);
+    if (!sources.length)
+      throw Error(
+        "A busca pública não retornou fontes para este pedido. Consulte as bases na aba Pesquisa ou escolha outro modo.",
+      );
+    options.onSources?.(sources);
+    onProgress("Conferindo os resultados…");
+    messages = [
+      ...messages.slice(0, -1),
+      { role: "user", content: evidenceContext(sources) },
+      messages.at(-1),
+    ];
   }
   if (engine === "local") {
     onModel("Qwen 2.5 · neste dispositivo");
