@@ -1,3 +1,4 @@
+import { configured, routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
 import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
@@ -121,24 +122,46 @@ export default {
       if (origin) headers["Access-Control-Allow-Origin"] = origin;
       if (request.method === "OPTIONS")
         return new Response(null, { status: 204, headers });
-      const ready = Boolean((env.GROQ_API_KEY || env.AI) && env.ACCOUNTS);
-      if (url.pathname === "/api/status" && request.method === "GET")
+      const ready = Boolean(env.ACCOUNTS && routing(env, "essential").length);
+      if (url.pathname === "/api/status" && request.method === "GET") {
+        const keys = configured(env);
+        const verify = url.searchParams.get("verify") === "1";
+        if (
+          verify &&
+          !(
+            await env.LIMITER.limit({
+              key:
+                "catalog:" +
+                (request.headers.get("CF-Connecting-IP") || "unknown"),
+            })
+          ).success
+        )
+          throw new ServiceError(
+            429,
+            "busy",
+            "Aguarde um instante para verificar novamente.",
+          );
         res = Response.json({
           service: "revolutx-ai",
           version: 4,
-          groq: Boolean(env.GROQ_API_KEY),
+          ...keys,
+          preferred: {
+            essential: routing(env, "essential")[0] || null,
+            prisma: routing(env, "prisma")[0] || null,
+          },
+          ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           tools: {
             research: true,
             video: Boolean(env.AI_GATEWAY_API_KEY),
-            web: Boolean(env.TAVILY_API_KEY || env.SERPER_API_KEY),
+            web: keys.tavily || keys.serper,
             image: Boolean(env.AI),
-            audio: Boolean(env.GROQ_API_KEY || env.AI),
+            audio: Boolean(keys.groq || env.AI),
           },
           billing: canBill(env),
         });
-      else {
+      } else {
         if (
           ![
             "/api/chat",

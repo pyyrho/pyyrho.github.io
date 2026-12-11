@@ -8,16 +8,16 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 
 1. Abra [Workers & Pages](https://dash.cloudflare.com/). Toque em **Create application**, escolha **Workers** e a opção de importar um repositório Git existente. Conecte o GitHub e selecione **pyyrho/pyyrho.github.io**. Se o menu ficar escondido, use a opção de site para computador no menu do navegador.
 2. Use o nome **revolutx-studio**, a branch **main** e **revolutx** em **Root directory**. Deixe **Build command** em branco. Em **Deploy command**, mantenha `npx wrangler deploy`. Toque em **Save and Deploy**. Anote o endereço HTTPS do Worker terminado em `workers.dev`.
-3. Abra o Worker publicado. Entre em **Settings → Variables and Secrets → Add**, selecione **Secret** e preencha o nome e o valor de cada chave conforme a tabela. Toque em **Deploy**. Essas são as configurações de execução do Worker.
+3. Abra o Worker publicado em **Configurações → Variáveis de tempo de execução e segredos → Produção → Adicionar variável**. Selecione **Segredo** (Secret) e preencha o nome e o valor de cada chave conforme a tabela. Toque em **Implantar** (Deploy). As variáveis da seção **Compilação** só ficam disponíveis durante a publicação.
 4. Abra o [arquivo de conexão](https://github.com/pyyrho/pyyrho.github.io/blob/main/revolutx/js/service-config.js) no GitHub. Toque no lápis ou em **… → Edit file**. Entre as aspas de `workerOrigin`, cole somente o endereço público HTTPS do Worker. Toque em **Commit changes**, mantenha a branch **main** e confirme. O GitHub Pages atualizará o app. O endereço do Worker também serve a interface diretamente, mas use um único endereço para manter sua conta e seu histórico.
-5. Para conferir, abra o endereço do Worker seguido de `/api/status`. **ready** deve estar `true`. Abra o estúdio pelo seu endereço habitual, abra uma conversa. Pergunte “Consulte a SEP sobre lógica clássica”, abra as fontes e experimente o microfone. O funcionamento das chaves só é confirmado por uma chamada bem-sucedida.
+5. Abra o [diagnóstico de produção](https://revolutx-studio.isabellesophi77.workers.dev/api/status?verify=1). Veja a seção **Conferir as chaves** abaixo. Faça uma pergunta no chat, consulte a SEP sobre lógica clássica e experimente o microfone.
 6. Para abrir o Prisma para assinaturas, configure a Stripe conforme a seção **Ligar a assinatura de R$ 20**. É possível usar IA, áudio, imagens e pesquisa no Essencial antes de liberar a cobrança.
 
 | Nome no Worker | O que habilita | Onde obter |
 | --- | --- | --- |
-| `GROQ_API_KEY` | Chat dos dois planos e transcrição de áudio | [Groq](https://console.groq.com/keys) |
+| `GROQ_API_KEY` | GPT OSS 120B no Prisma, GPT OSS 20B como reserva do Essencial e transcrição | [Groq](https://console.groq.com/keys) |
 | `TAVILY_API_KEY` | Busca web e busca por domínio para o chat | [Tavily](https://app.tavily.com/) |
-| `PRISMA_GEMINI_API_KEY` | Opcional. Gemini 3.8 Flash com raciocínio alto para o Prisma | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `GEMINI_API_KEY` | Gemini 3.8 Flash no Essencial e como reserva no Prisma. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
 | `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
 | `STRIPE_SECRET_KEY` e `STRIPE_PRICE_ID` | Cobrança mensal quando você decidir vender o Prisma | [Stripe](https://dashboard.stripe.com/) |
 
@@ -61,7 +61,7 @@ Para desenvolvimento, abra um servidor HTTP dentro da pasta, por exemplo com `py
 
 ## Conta, Google e vídeo pelo celular
 
-O chat usa o Worker desde a primeira mensagem. Se a chave Groq estiver ausente ou for recusada por credencial inválida, o Worker usa o vínculo Workers AI. O Essencial usa Gemma 4 26B e o Prisma usa Llama 3.3 70B nessa situação. O processamento acontece no servidor. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. O acesso pelo Google tem identidade própria. Use o mesmo método nos outros aparelhos para recuperar o mesmo histórico. Contas antigas do Puter continuam separadas.
+O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, chave recusada ou cota esgotada antes da resposta, o Essencial tenta Gemini, Groq 20B e Workers AI com Gemma 4 26B, nessa ordem. O Prisma tenta Groq 120B, Gemini com raciocínio alto e Workers AI com Llama 3.3 70B. Uma solicitação pode passar por mais de um provedor e consumir no máximo uma mensagem do plano. Se a transmissão já começou, o Worker evita repetir o pedido. O processamento acontece no servidor. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. O acesso pelo Google tem identidade própria. Use o mesmo método nos outros aparelhos para recuperar o mesmo histórico. Contas antigas do Puter continuam separadas.
 
 1. Abra [Clientes no Google Auth Platform](https://console.cloud.google.com/auth/clients) e selecione um projeto. Na configuração inicial, informe **Revolutx**, seu e-mail de suporte e o público **Externo**. Em **Clientes → Criar cliente**, escolha **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione separadamente `https://pyyrho.github.io` e `https://revolutx-studio.isabellesophi77.workers.dev`. Para outra hospedagem, acrescente também a origem exata dela.
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
@@ -85,26 +85,36 @@ Em Personalização, a área Aparência reúne os temas claro, escuro e automát
 
 ## Ativar os planos Revolutx
 
-O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta. A Groq processa as mensagens da nuvem do estúdio por padrão. O Prisma também pode usar a API do Gemini. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
+O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
-| Revolutx Essencial | 10 mensagens | GPT OSS 20B, raciocínio baixo | Grátis |
-| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B ou Gemini 3.8 Flash, raciocínio alto | R$ 20 por mês |
+| Revolutx Essencial | 10 mensagens | Gemini 3.8 Flash, raciocínio baixo | Grátis |
+| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
 
 ### Ligar a IA
 
-1. Crie uma chave em [Groq Console](https://console.groq.com/keys). A cota da organização Groq é compartilhada entre os visitantes. Confira a capacidade em [Limits](https://console.groq.com/settings/limits) antes de abrir assinaturas.
+1. Crie chaves no [Google AI Studio](https://aistudio.google.com/apikey) e na [Groq](https://console.groq.com/keys). As cotas dos provedores são compartilhadas entre os visitantes. Confira os limites e custos antes de abrir assinaturas.
 2. Na pasta `revolutx`, execute `npx wrangler@4 login` e `npx wrangler@4 deploy`. O arquivo `wrangler.jsonc` já declara o armazenamento persistente. Copie o endereço HTTPS terminado em `workers.dev`.
-3. No painel da Cloudflare, abra **Workers & Pages → revolutx-studio → Settings → Variables and Secrets → Add**. Escolha **Secret**, use o nome exato `GROQ_API_KEY`, cole a chave no campo de valor e clique em **Deploy**. No terminal, a alternativa é executar `npx wrangler@4 secret put GROQ_API_KEY` e colar a chave no prompt.
+3. No painel da Cloudflare, abra **Workers & Pages → revolutx-studio → Settings → Runtime variables and secrets → Production → Add variable**. Escolha **Secret**, use o nome exato `GEMINI_API_KEY`, cole a chave no campo de valor e clique em **Deploy**. Repita com `GROQ_API_KEY`. Se você já usa `PRISMA_GEMINI_API_KEY`, mantenha esse nome. Basta uma chave para o Gemini.
 4. Em `js/service-config.js`, coloque somente o endereço público do Worker em `workerOrigin`, por exemplo `https://revolutx-studio.SEUSUBDOMINIO.workers.dev`. Publique esse arquivo no GitHub. O site no próprio endereço do Worker detecta o servidor automaticamente.
-5. Abra `/api/status` no endereço do Worker. O campo `ready` indica que a chave e o armazenamento estão configurados. Abra o estúdio e envie uma mensagem para verificar a chave e a cota da Groq.
+5. Confira os provedores em `/api/status?verify=1` e abra o estúdio para enviar uma mensagem de teste.
 
 Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOWED_ORIGINS` no Wrangler. Em `APP_URL`, use o endereço público completo em que os clientes entram, com a barra final. Rode `npx wrangler@4 deploy` após editar essas variáveis. Mantenha o mesmo endereço para entrar e voltar do pagamento.
 
-### Usar Gemini no Prisma
+### Conferir as chaves
 
-Com apenas `GROQ_API_KEY`, os dois planos já estão configurados para a Groq. Para oferecer Gemini 3.8 Flash aos assinantes, crie uma [chave no Google AI Studio](https://aistudio.google.com/apikey) e adicione o segredo `PRISMA_GEMINI_API_KEY` ao mesmo Worker. Depois de publicar o segredo, o servidor envia os novos pedidos do Prisma para o Gemini com raciocínio alto. O Essencial continua na Groq. A interface mantém os nomes Revolutx e a contagem da conta continua a mesma. Cada pedido segue para um único provedor. Confira as cotas e os custos do projeto escolhido antes de abrir as vendas.
+O campo `ready` indica se há armazenamento e pelo menos um caminho de resposta, inclusive Workers AI. Os campos `gemini`, `groq`, `serper` e `tavily` indicam se cada chave foi encontrada. A seção `preferred` mostra o provedor que o servidor tentará primeiro em cada plano.
+
+Com `?verify=1`, a seção `catalog` consulta os catálogos do Gemini e da Groq. O resultado pode ficar em cache por um minuto. `available` indica que o modelo está visível para a chave. Para confirmar uma resposta, use o chat. Uma mensagem sem pesquisa traz o provedor que respondeu no cabeçalho HTTP `X-Revolutx-Provider`.
+
+* `missing` indica que a chave está ausente ou vazia. Verifique a versão ativa em Produção.
+* `denied` indica que o serviço recusou o acesso. Confira a validade e as restrições da chave.
+* `limited` indica limite de uso. Verifique a cota do provedor.
+* `model_unavailable` indica que o modelo esperado não aparece no catálogo.
+* `unavailable` indica que a consulta falhou. Tente novamente mais tarde.
+
+Mantenha chaves fora do repositório, de capturas de tela e de mensagens. Se alguma tiver sido exposta, substitua o segredo e revogue a chave antiga no provedor.
 
 ### Ligar a assinatura de R$ 20
 

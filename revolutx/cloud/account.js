@@ -1,3 +1,4 @@
+import { externalCompletion, routing } from "./providers.js";
 import { handleProfile } from "./profile.js";
 import {
   initIdentity,
@@ -18,10 +19,6 @@ const dayMs = 86400000,
 export function quotaDay(now) {
   return Math.floor((now - offset) / dayMs);
 }
-const models = {
-  essential: { id: "openai/gpt-oss-20b", effort: "low", tokens: 1400 },
-  prisma: { id: "openai/gpt-oss-120b", effort: "high", tokens: 3600 },
-};
 async function cloudflareCompletion(tier, messages, env) {
   const name =
     tier === "prisma"
@@ -37,7 +34,7 @@ async function cloudflareCompletion(tier, messages, env) {
     const stream = await env.AI.run(name, {
       messages: conversation,
       stream: true,
-      max_tokens: models[tier].tokens,
+      max_tokens: tier === "prisma" ? 3600 : 1400,
     });
     return new Response(stream, {
       headers: { "Content-Type": "text/event-stream" },
@@ -58,39 +55,58 @@ async function cloudflareCompletion(tier, messages, env) {
   }
 }
 async function requestCompletion(tier, messages, env) {
-  const gemini = tier === "prisma" && Boolean(env.PRISMA_GEMINI_API_KEY);
-  if (!gemini && !env.GROQ_API_KEY && env.AI)
-    return cloudflareCompletion(tier, messages, env);
-  const model = models[tier];
-  const options = gemini
-    ? { model: "gemini-3.8-flash", reasoning_effort: "high", max_tokens: 4800 }
-    : {
-        model: model.id,
-        reasoning_effort: model.effort,
-        include_reasoning: false,
-        max_completion_tokens: model.tokens,
+  const providers = routing(env, tier);
+  const deadline = AbortSignal.timeout(110000);
+  for (const [index, provider] of providers.entries()) {
+    if (provider === "cloudflare")
+      return {
+        response: await cloudflareCompletion(tier, messages, env),
+        provider,
       };
-  const response = await fetch(
-    gemini
-      ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-      : "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(110000),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization:
-          "Bearer " + (gemini ? env.PRISMA_GEMINI_API_KEY : env.GROQ_API_KEY),
-      },
-      body: JSON.stringify({ ...options, messages, stream: true }),
-    },
-  );
-  if (!gemini && [401, 403].includes(response.status) && env.AI) {
-    await response.body?.cancel();
-    return cloudflareCompletion(tier, messages, env);
+    const hasNext = index + 1 < providers.length;
+    const controller = new AbortController();
+    deadline.addEventListener("abort", () => controller.abort(), {
+      once: true,
+    });
+    // Limit connection time separately from the full stream so a long answer
+    // isn't cut off by a short initial timeout.
+    const timer = hasNext
+      ? setTimeout(() => controller.abort(), tier === "prisma" ? 30000 : 12000)
+      : null;
+    let response;
+    try {
+      response = await externalCompletion(
+        provider,
+        tier,
+        messages,
+        env,
+        controller.signal,
+      );
+    } catch (error) {
+      if (!hasNext || deadline.aborted) throw error;
+      continue;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok || !hasNext) return { response, provider };
+    const retryable =
+      [401, 403, 404, 408, 429].includes(response.status) ||
+      response.status >= 500;
+    let badKey = false;
+    if (response.status === 400 && provider === "gemini") {
+      const problem = await response.json().catch(() => null);
+      badKey = problem?.error?.details?.some(
+        (d) => d.reason === "API_KEY_INVALID" || d.reason === "API_KEY_EXPIRED",
+      );
+    }
+    if (!retryable && !badKey) return { response, provider };
+    if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
   }
-  return response;
+  throw new ServiceError(
+    503,
+    "setup",
+    "Os modelos de conversa estão indisponíveis.",
+  );
 }
 const encode = new TextEncoder();
 const sse = (value) =>
@@ -279,7 +295,8 @@ export class RevolutxAccount {
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
       const membership = await this.billing.membership();
-      if (path === "/api/profile") return await handleProfile(sql,request,membership.tier);
+      if (path === "/api/profile")
+        return await handleProfile(sql, request, membership.tier);
       if (path === "/api/video")
         return await videoJob(
           sql,
@@ -358,7 +375,12 @@ export class RevolutxAccount {
         );
       }
       const complete = async (history) => {
-        const r = await requestCompletion(entry.tier, history, this.env);
+        const { response: r, provider } = await requestCompletion(
+          entry.tier,
+          history,
+          this.env,
+        );
+        if (intent === "off") headers["X-Revolutx-Provider"] = provider;
         if (!r.ok)
           throw new ServiceError(
             r.status === 429 ? 429 : 503,

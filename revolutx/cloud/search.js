@@ -1,3 +1,4 @@
+import { credential } from "./providers.js";
 import {
   crossref,
   news,
@@ -22,14 +23,14 @@ function domainsFor(query, mode) {
   return [];
 }
 async function indexed(env, q, domains, limit, signal) {
-  if (env.TAVILY_API_KEY)
+  if (credential(env, "tavily"))
     try {
       const res = await fetch("https://api.tavily.com/search", {
         method: "POST",
         signal,
         redirect: "error",
         headers: {
-          Authorization: "Bearer " + env.TAVILY_API_KEY,
+          Authorization: "Bearer " + credential(env, "tavily"),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -54,7 +55,7 @@ async function indexed(env, q, domains, limit, signal) {
         if (rows.length) return rows;
       }
     } catch {}
-  if (!env.SERPER_API_KEY || signal.aborted) return [];
+  if (!credential(env, "serper") || signal.aborted) return [];
   const scope = domains.length
     ? " (" + domains.map((d) => "site:" + d).join(" OR ") + ")"
     : "";
@@ -63,7 +64,7 @@ async function indexed(env, q, domains, limit, signal) {
     signal,
     redirect: "error",
     headers: {
-      "X-API-KEY": env.SERPER_API_KEY,
+      "X-API-KEY": credential(env, "serper"),
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ q: q + scope, gl: "br", hl: "pt-br", num: limit }),
@@ -86,7 +87,11 @@ export async function research(text, mode, tier, env) {
   const work = [indexed(env, q, domains, limit, signal)];
   if (mode === "academic" && !named.some(([r]) => r.test(q)))
     work.push(crossref(q, Math.min(4, limit), signal));
-  if (mode === "web" && !env.TAVILY_API_KEY && !env.SERPER_API_KEY)
+  if (
+    mode === "web" &&
+    !credential(env, "tavily") &&
+    !credential(env, "serper")
+  )
     work.push(news(q, limit, signal));
   const lists = (await Promise.allSettled(work)).map((v) =>
     v.status === "fulfilled" ? v.value : [],

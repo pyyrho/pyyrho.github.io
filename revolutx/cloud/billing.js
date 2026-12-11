@@ -1,3 +1,4 @@
+import { credential } from "./providers.js";
 import { monthlyCentavos } from "../js/plan-catalog.js";
 
 export class ServiceError extends Error {
@@ -23,7 +24,10 @@ function validKey(env) {
 }
 export const canBill = (env) =>
   Boolean(
-    validKey(env) && env.STRIPE_PRICE_ID && env.GROQ_API_KEY && env.APP_URL,
+    validKey(env) &&
+      env.STRIPE_PRICE_ID &&
+      credential(env, "groq") &&
+      env.APP_URL,
   );
 
 async function stripe(env, path, params = {}, key = "") {

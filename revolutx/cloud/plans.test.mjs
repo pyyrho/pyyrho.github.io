@@ -283,7 +283,7 @@ test("ao confirmar o pagamento o servidor escolhe o 120B e raciocínio alto", as
   assert.equal(sent.reasoning_effort, "high");
   assert.equal(sent.include_reasoning, false);
 });
-test("segunda chave seleciona Gemini só para Prisma e preserva a identidade pública", async (t) => {
+test("chave anterior do Gemini atende o Essencial e o Prisma usa 120B com raciocínio alto", async (t) => {
   const variables = { ...env, PRISMA_GEMINI_API_KEY: "gemini-fixture" };
   const { chat, st } = serve(storage(), variables);
   const requests = [];
@@ -309,13 +309,13 @@ test("segunda chave seleciona Gemini só para Prisma e preserva a identidade pú
   assert.equal(response.headers.get("X-Revolutx-Plan"), "prisma");
   await response.text();
   assert.deepEqual(requests, [
-    ["api.groq.com", "Bearer fixture", "openai/gpt-oss-20b", "low"],
     [
       "generativelanguage.googleapis.com",
       "Bearer gemini-fixture",
       "gemini-3.8-flash",
-      "high",
+      "low",
     ],
+    ["api.groq.com", "Bearer fixture", "openai/gpt-oss-120b", "high"],
   ]);
 });
 test("falha ao verificar cobrança interrompe geração e conserva a cota", async (t) => {
@@ -833,4 +833,136 @@ test("Google aceita identidade assinada para o cliente correto e recusa token de
     "test@example.invalid",
   );
   await assert.rejects(googleIdentity(jwt, "another"), (e) => e.status === 401);
+});
+
+test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados", async (t) => {
+  const cfg = {
+    ACCOUNTS: {},
+    LIMITER: { limit: async () => ({ success: true }) },
+    GEMINI_API_KEY: ' "nova-chave" ',
+    PRISMA_GEMINI_API_KEY: "chave-anterior",
+    GROQ_API_KEY: " ",
+    SERPER_API_KEY: "teste-web",
+  };
+  const calls = t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(
+      url,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash",
+    );
+    assert.equal(opts.headers["x-goog-api-key"], "nova-chave");
+    return Response.json({ name: "models/gemini-3.8-flash" });
+  });
+  const status = async (params = "", variables = cfg) =>
+    (
+      await worker.fetch(
+        new Request("https://app.test/api/status" + params),
+        variables,
+      )
+    ).json();
+  const normal = await status();
+  assert.equal(calls.mock.callCount(), 0);
+  assert.equal(normal.ready, true);
+  assert.equal(normal.groq, false);
+  assert.equal(normal.gemini, true);
+  assert.equal(normal.tools.web, true);
+  assert.equal(normal.tools.audio, false);
+  assert.equal(normal.preferred.essential, "gemini");
+  const data = await status("?verify=1");
+  assert.deepEqual(data.catalog, { gemini: "available", groq: "missing" });
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /nova-chave|chave-anterior|teste-web/,
+  );
+  await status("?verify=1");
+  assert.equal(calls.mock.callCount(), 1);
+  const empty = await status("", {
+    ACCOUNTS: {},
+    GOOGLE_CLIENT_ID: "id",
+    GROK_API_KEY: "other",
+  });
+  assert.equal(empty.ready, false);
+  calls.mock.mockImplementation(async () =>
+    Response.json({ error: "private-provider-message" }, { status: 401 }),
+  );
+  const denied = await status("?verify=1", {
+    ...cfg,
+    GEMINI_API_KEY: "",
+    PRISMA_GEMINI_API_KEY: "",
+    GROQ_API_KEY: "private-key",
+  });
+  assert.equal(denied.catalog.groq, "denied");
+  assert.doesNotMatch(JSON.stringify(denied), /private-/);
+});
+
+test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma vez", async (t) => {
+  const { chat, account } = serve(storage(), {
+    ...env,
+    GEMINI_API_KEY: "one",
+    GROQ_API_KEY: "Bearer two",
+  });
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push([
+      new URL(url).hostname,
+      init.headers.Authorization,
+      body.model,
+      body.reasoning_effort,
+    ]);
+    if (seen.length === 1) return new Response(null, { status: 429 });
+    return packet("Recebido");
+  });
+  const id = crypto.randomUUID();
+  const response = await chat(id);
+  assert.equal(response.headers.get("X-Revolutx-Provider"), "groq");
+  assert.match(await response.text(), /Recebido/);
+  assert.match(await (await chat(id)).text(), /Recebido/);
+  assert.equal(account.ledger.usage("essential").used, 1);
+  assert.deepEqual(seen, [
+    [
+      "generativelanguage.googleapis.com",
+      "Bearer one",
+      "gemini-3.8-flash",
+      "low",
+    ],
+    ["api.groq.com", "Bearer two", "openai/gpt-oss-20b", "low"],
+  ]);
+});
+
+test("Prisma mantém o raciocínio alto ao usar a reserva após falha na Groq", async (t) => {
+  const { chat, st, account } = serve(storage(), {
+    ...env,
+    GEMINI_API_KEY: "two",
+  });
+  await st.put("stripeCustomer:test", "cus_1");
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const u = new URL(url);
+    if (u.pathname === "/v1/subscriptions")
+      return Response.json({ data: [subscription()] });
+    if (u.pathname === "/v1/charges/ch_1") return Response.json(charge);
+    const o = JSON.parse(init.body);
+    seen.push([o.model, o.reasoning_effort]);
+    if (u.hostname === "api.groq.com") throw new Error("offline");
+    return packet("Prisma");
+  });
+  const response = await chat(crypto.randomUUID());
+  assert.equal(response.headers.get("X-Revolutx-Provider"), "gemini");
+  assert.match(await response.text(), /Prisma/);
+  assert.deepEqual(seen, [
+    ["openai/gpt-oss-120b", "high"],
+    ["gemini-3.8-flash", "high"],
+  ]);
+  assert.equal(account.ledger.usage("prisma").used, 1);
+});
+test("uma resposta parcial interrompida não é reenviada a outro provedor", async (t) => {
+  const { chat, account } = serve(storage(), { ...env, GEMINI_API_KEY: "one" });
+  const calls = t.mock.method(globalThis, "fetch", async () =>
+    packet("um texto", false),
+  );
+  const stream = await (await chat(crypto.randomUUID())).text();
+  assert.match(stream, /um texto/);
+  assert.match(stream, /"error"/);
+  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(account.ledger.usage("essential").used, 0);
 });

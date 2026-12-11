@@ -1,3 +1,4 @@
+import { credential } from "./providers.js";
 import { ServiceError } from "./billing.js";
 export const mediaLimits = {
   essential: { image: 1, audio: 4 },
@@ -121,7 +122,7 @@ export async function handleMedia(request, kind, account, tier, day) {
       result = { image };
     } else {
       let text;
-      if (env.GROQ_API_KEY) {
+      if (credential(env, "groq")) {
         const form = new FormData();
         form.append("file", audio, "audio." + audioTypes[type]);
         form.append("model", "whisper-large-v3-turbo");
@@ -131,7 +132,7 @@ export async function handleMedia(request, kind, account, tier, day) {
           {
             method: "POST",
             redirect: "error",
-            headers: { Authorization: "Bearer " + env.GROQ_API_KEY },
+            headers: { Authorization: "Bearer " + credential(env, "groq") },
             body: form,
             signal: AbortSignal.timeout(80000),
           },
