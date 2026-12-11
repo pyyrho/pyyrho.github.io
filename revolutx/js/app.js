@@ -1,7 +1,7 @@
 import { icon, mark, esc } from "./icons.js";
 import { modes, templates } from "./catalog.js";
 import * as db from "./store.js";
-import { context, generate, sdk } from "./engine.js";
+import { context, generate } from "./engine.js";
 
 import {
   settingValue,
@@ -28,7 +28,8 @@ import {
   readAloud,
   speechAvailable,
 } from "./studio-tools.js";
-import { currentFreeModel } from "./free-models.js";
+import { authForm, mountGoogle, videoForm, videoMarkup } from "./native-ui.js";
+import { enter, leave, savedSession, videoRequest } from "./hosting.js";
 import { playIntro } from "./intro.js";
 import { renderReply } from "./rich-text.js";
 import {
@@ -158,24 +159,9 @@ let page = "inicio",
   toastTimer,
   authPurpose = "",
   syncState = "ok",
-  localConsent = false,
-  draftKey = "",
-  resumeSend = false;
+  draftKey = "";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const moves = () => db.pref("motion", !reduced.matches) && !reduced.matches;
-function engine() {
-  const choice = db.pref("engine", "auto");
-  if (choice === "local") return "local";
-  if (choice === "hosted" || (choice === "auto" && hasHostedEngine()))
-    return "hosted";
-  return "cloud";
-}
-const engineLabel = () =>
-  ({
-    local: "No dispositivo",
-    cloud: "Nuvem gratuita",
-    hosted: "Nuvem do estúdio",
-  })[engine()];
 function launchIntro() {
   const frequency = settingValue("opening");
   if (!moves() || frequency === "never") return;
@@ -379,45 +365,31 @@ let imageMode = false,
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
+  const placeholder = imageMode ? "Descreva a imagem" : "Envie uma mensagem";
   return (
-    '<form class="composer" id="composer"><label class="compose-label" for="prompt">' +
-    icon("spark", 16) +
+    '<form class="composer compact-compose" id="composer"><div id="attached">' +
+    fileChip() +
+    "</div>" +
     (imageMode
-      ? "Descreva a imagem"
-      : page === "chat"
-        ? "Sua mensagem"
-        : "Console de conversa") +
-    "</label>" +
-    '<textarea id="prompt" maxlength="18000" rows="1" placeholder="' +
-    (page === "chat"
-      ? "Continue a conversa…"
-      : "Pergunte, crie ou explore uma ideia…") +
+      ? '<button class="filechip" type="button" data-act="image-mode">Imagem · Remover</button>'
+      : "") +
+    '<div class="compose-row"><button type="button" class="toolbutton" data-act="studio-tools" title="Ferramentas" aria-label="Ferramentas">' +
+    icon("plus") +
+    "</button>" +
+    '<textarea id="prompt" aria-label="Mensagem" maxlength="18000" rows="1" placeholder="' +
+    placeholder +
     '">' +
     esc(draft) +
-    '</textarea><div id="attached">' +
-    fileChip() +
-    '</div><div class="composer-foot"><div class="compose-tools"><button type="button" class="toolbutton" data-act="studio-tools" aria-label="Ferramentas de conversa">' +
-    icon("plus") +
-    '<span>Ferramentas</span></button><button type="button" class="toolbutton mic-tool" data-act="voice-tools" aria-label="Áudio e ditado">' +
+    "</textarea>" +
+    '<button type="button" class="toolbutton" data-act="voice-tools" aria-label="Áudio e ditado">' +
     icon("mic") +
-    '</button><button type="button" class="toolbutton" data-act="modes" aria-label="Alterar modo de conversa">' +
-    icon(modes[mode].icon) +
-    "Modo " +
-    esc(modes[mode].name.toLowerCase()) +
-    icon("down", 12) +
-    '</button></div><div class="send-tools"><span class="keyhint">' +
-    (settingValue("sendKey") === "modifier"
-      ? "Ctrl ou Cmd + Enter para enviar"
-      : "Enter para enviar") +
-    "</span>" +
+    "</button>" +
     (isJob
-      ? '<button type="button" class="send" data-act="stop" aria-label="Interromper resposta"><span class="stop-icon">' +
-        icon("stop") +
-        "</span></button>"
+      ? '<button type="button" class="send" data-act="stop" aria-label="Interromper resposta">' +
+        icon("stop")
       : '<button class="send" type="submit" aria-label="Enviar mensagem">' +
-        icon("send") +
-        "</button>") +
-    "</div></div></form>"
+        icon("send")) +
+    "</button></div></form>"
   );
 }
 function fileChip() {
@@ -736,10 +708,10 @@ function about() {
     ) +
     setting(
       "Onde a IA responde",
-      "Use o motor do seu plano quando disponível, conecte a nuvem gratuita ou processe as mensagens no aparelho.",
-      button("engines", "Ver motores", "sliders"),
+      "As mensagens são processadas pelo modelo do seu plano. A resposta aparece conforme o texto chega.",
+      button("go", "Ver planos", "layers", "outline", "planos"),
     ) +
-    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados pelo Puter neste endereço. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
+    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta Revolutx. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
   );
 }
 function settings() {
@@ -750,15 +722,6 @@ function settings() {
       "Gerencie sua conta, o motor de IA e os dados do estúdio.",
     ) +
     '<h2 class="group-title">Inteligência e interface</h2><div class="list">' +
-    setting(
-      "Motor de IA",
-      engine() === "local"
-        ? "Qwen 2.5 · executado neste dispositivo."
-        : engine() === "hosted"
-          ? "O estúdio seleciona o modelo de acordo com seu plano."
-          : "Modelo de conversa gratuito pela conta Puter.",
-      button("engines", "Alterar", "sliders"),
-    ) +
     setting(
       "Plano e consumo",
       "Consulte as mensagens disponíveis e gerencie sua assinatura.",
@@ -816,6 +779,7 @@ function msgView(m) {
     (m.role === "assistant" ? renderReply(m.text, m.sources) : esc(m.text)) +
     "</div>" +
     imageMarkup(m) +
+    videoMarkup(m) +
     sourceList(m.sources) +
     (m.model
       ? '<small class="model-credit">' +
@@ -865,16 +829,9 @@ function chat() {
   const t = db.own("thread", cid),
     list = cid ? msgs(cid) : [];
   return (
-    '<div class="chat-frame"><div class="chat-head"><div><span class="mini-label">Console de conversa</span><h1>' +
+    '<div class="chat-frame"><div class="chat-head"><h1>' +
     esc(t?.title || "Nova conversa") +
     "</h1></div>" +
-    button(
-      "engines",
-      engineLabel(),
-      engine() === "local" ? "memory" : "globe",
-      "subbutton",
-    ) +
-    "</div>" +
     '<div class="messages">' +
     (list.length
       ? list.map(msgView).join("")
@@ -935,6 +892,17 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && page === "planos") void refreshPlan();
 });
 function render() {
+  const previous = $(".messages"),
+    oldId = main.dataset.chat;
+  const previousTop = previous?.scrollTop || 0;
+  const atEnd =
+    !previous ||
+    previous.scrollHeight - previous.clientHeight - previousTop < 120;
+  document.body.classList.toggle(
+    "chat-screen",
+    ["nova", "chat"].includes(page),
+  );
+  main.dataset.chat = cid;
   applyPreferences();
   side();
   header();
@@ -998,7 +966,14 @@ function render() {
     };
   }
   resizePrompt();
-  if (page === "chat") void loadArt(db.scope);
+  if (page === "chat") {
+    void loadArt(db.scope);
+    const box = $(".messages");
+    if (box)
+      box.scrollTop = oldId !== cid || atEnd ? box.scrollHeight : previousTop;
+    for (const m of msgs(cid))
+      if (m.video && !m.video.url && !m.video.failed) scheduleVideo(m);
+  }
 }
 function resizePrompt() {
   const a = $("#prompt");
@@ -1033,114 +1008,27 @@ function chooser() {
       "</div>",
   );
 }
-function engines() {
-  const option = (id, title, description, ico) =>
-    '<button type="button" class="option ' +
-    (engine() === id ? "selected" : "") +
-    '" aria-pressed="' +
-    (engine() === id) +
-    '" data-act="choose-' +
-    id +
-    '">' +
-    icon(ico) +
-    "<span><strong>" +
-    title +
-    "</strong><small>" +
-    description +
-    "</small></span></button>";
-  show(
-    "Motor de inteligência",
-    '<p class="help">Escolha onde as próximas mensagens serão processadas.</p><div class="option-list">' +
-      (hasHostedEngine()
-        ? option(
-            "hosted",
-            "Nuvem do estúdio",
-            "Usa as mensagens e o modelo do seu plano Revolutx.",
-            "globe",
-          )
-        : "") +
-      option(
-        "cloud",
-        "Nuvem gratuita",
-        "Usa sua conta Puter. O estúdio confere o preço antes de cada envio e usa somente modelos gratuitos.",
-        "globe",
-      ) +
-      option(
-        "local",
-        "No dispositivo",
-        "Qwen 2.5 roda no aparelho. O primeiro download tem cerca de 520 MB.",
-        "memory",
-      ) +
-      '</div><div class="dialog-foot">' +
-      button("verify-model", "Verificar modelo disponível", "refresh") +
-      '</div><p id="model-status" class="help" role="status"></p>',
-  );
-}
-function localConfirm() {
-  show(
-    "Usar IA no dispositivo",
-    '<p class="help">O navegador vai baixar cerca de 520 MB na primeira mensagem. O modelo fica no cache quando houver espaço. As respostas são mais curtas e podem levar alguns minutos, especialmente no celular.</p><p class="modal-note">' +
-      (user
-        ? "A sincronização da conta continua ativa para o histórico."
-        : "No espaço de visitante, o histórico fica apenas neste navegador.") +
-      '</p><div class="dialog-foot">' +
-      button("close", "Agora não") +
-      button("accept-local", "Usar modelo local", "memory", "primary") +
-      "</div>",
-  );
-}
-let loginCycle = 0,
-  authBusy = false;
-async function login(purpose = "") {
-  if (user) {
-    account();
-    return;
-  }
+let authBusy = false;
+let discovering;
+async function login(purpose = "", register = false) {
+  if (user) return account();
   authPurpose = purpose;
-  const n = ++loginCycle;
-  show(
-    "Entre no Revolutx",
-    '<p class="help">Conecte sua conta Puter para acessar seu plano e sincronizar conversas, favoritos e memórias entre seus dispositivos neste endereço.</p><p class="modal-note">Os modelos gratuitos estão sujeitos à disponibilidade e aos limites do provedor. Você pode usar o modelo local sem criar conta.</p><div class="stack"><button class="primary" data-act="signin" id="auth-button" disabled>' +
-      icon("login", 16) +
-      "Preparando acesso…</button>" +
-      button("choose-local", "Usar neste dispositivo", "memory", "textlink") +
-      '</div><p id="auth-result" class="error" role="status"></p>',
-  );
-  try {
-    await sdk();
-    if (n !== loginCycle || !$("#auth-button")) return;
-    $("#auth-button").disabled = false;
-    $("#auth-button").innerHTML = icon("login", 16) + "Continuar com Puter";
-  } catch (e) {
-    if (!$("#auth-button")) return;
-    $("#auth-result").textContent = e.message;
-    $("#auth-button").disabled = false;
-    $("#auth-button").dataset.act = "login-again";
-    $("#auth-button").textContent = "Tentar conexão novamente";
-  }
+  show(register ? "Criar sua conta" : "Entrar no Revolutx", authForm(register));
+  const target = $("#google-entry");
+  await discovering;
+  await mountGoogle(target, (credential) => signin("google", { credential }));
 }
 async function switchUser(actual) {
   if (!actual?.uuid && !actual?.username)
     throw new Error("O serviço não retornou uma identidade válida.");
   user = actual;
-  safeStorage.set("rx-session", "1");
-  safeStorage.set(
-    "rx-account",
-    JSON.stringify({ uuid: actual.uuid, username: actual.username }),
-  );
   await db.useScope("user-" + (actual.uuid || actual.username));
   draftKey = "";
   changeDraft("new");
   syncState = "pending";
-  try {
-    await db.sync();
-  } catch {
-    notice(
-      "Conta conectada. A sincronização será retomada quando o serviço estiver disponível.",
-    );
-  }
+  void db.sync().catch(() => {});
 }
-async function signin() {
+async function signin(method, credentials) {
   if (authBusy) return;
   authBusy = true;
   const control = $("#auth-button");
@@ -1150,10 +1038,7 @@ async function signin() {
     pending = { draft, attachment, mode, imageMode },
     oldThread = cid;
   try {
-    if (!window.puter)
-      throw new Error("O serviço de conta ainda está carregando.");
-    await window.puter.auth.signIn();
-    const current = await window.puter.auth.getUser();
+    const current = await enter(method, credentials);
     await switchUser(current);
     dismiss();
     if (wanted) {
@@ -1172,6 +1057,9 @@ async function signin() {
       window.history.replaceState(null, "", "#nova");
       render();
       await submit();
+    } else if (authPurpose === "video") {
+      readRoute();
+      show("Criar vídeo", videoForm());
     } else if (repeat && oldThread) {
       readRoute();
       notice(
@@ -1183,14 +1071,12 @@ async function signin() {
     }
   } catch (e) {
     const hint = $("#auth-result");
-    if (hint)
-      hint.textContent =
-        "A entrada não foi concluída. Confira se o navegador permite a janela de login e tente novamente.";
+    if (hint) hint.textContent = e.message || "Não foi possível entrar agora.";
     else notice("Não foi possível concluir a entrada.");
   } finally {
     authBusy = false;
     if (control?.isConnected) control.disabled = false;
-    authPurpose = "";
+    if (user) authPurpose = "";
   }
 }
 function account() {
@@ -1216,10 +1102,9 @@ async function logout() {
       "As alterações pendentes serão retomadas no próximo acesso desta conta.",
     );
   }
-  await window.puter?.auth.signOut();
+  await leave().catch(() => {});
   user = null;
-  safeStorage.del("rx-session");
-  safeStorage.del("rx-account");
+
   await db.useScope("guest");
   draftKey = "";
   changeDraft("new");
@@ -1338,14 +1223,114 @@ function confirmDelete(what, key) {
       "</div>",
   );
 }
+const videoTimers = new Map();
+async function createVideo(form) {
+  if (!user || form.querySelector("button").disabled) return;
+  const fields = Object.fromEntries(new FormData(form)),
+    prompt = fields.prompt.trim();
+  if (!prompt) return;
+  form.querySelector("button").disabled = true;
+  const thread = cid || id(),
+    now = Date.now(),
+    request = id();
+  try {
+    if (!cid)
+      await db.write("thread", thread, {
+        title: prompt.slice(0, 66),
+        mode,
+        time: now,
+        pinned: false,
+      });
+    await db.write("msg", id(), {
+      thread,
+      role: "user",
+      text: prompt,
+      time: now,
+    });
+    await db.write("msg", request, {
+      thread,
+      role: "assistant",
+      text: "Preparando seu vídeo…",
+      time: now + 1,
+      video: { prompt, aspect: fields.aspect, submitted: false },
+    });
+    route("chat", thread);
+  } finally {
+    if (form.isConnected) form.querySelector("button").disabled = false;
+  }
+}
+function scheduleVideo(message, delay = 1000) {
+  const scope = db.scope,
+    key = scope + "/" + message.id;
+  if (!user || videoTimers.has(key) || !navigator.onLine || document.hidden)
+    return;
+  const timer = setTimeout(async () => {
+    const current = db.own("msg", message.id);
+    let retryDelay = 6000;
+    try {
+      if (
+        db.scope !== scope ||
+        !current?.video ||
+        current.video.failed ||
+        current.video.url
+      )
+        return;
+      const video = current.video;
+      const result = await videoRequest({
+        id: message.id,
+        action: video.submitted ? "status" : "start",
+        prompt: video.prompt,
+        aspect: video.aspect,
+      });
+      if (db.scope !== scope || !db.own("msg", message.id)) return;
+      if (result.status === "done" || !video.submitted) {
+        await db.write("msg", message.id, {
+          ...current,
+          text: result.url
+            ? "Seu vídeo está pronto."
+            : "Seu vídeo está em produção.",
+          video: { ...video, submitted: true, url: result.url },
+        });
+        if (cid === current.thread) render();
+      }
+    } catch (err) {
+      if (db.scope !== scope || !current || !db.own("msg", message.id)) return;
+      if (
+        ["video_failed", "video_limit", "invalid", "setup"].includes(err.code)
+      ) {
+        await db.write("msg", message.id, {
+          ...current,
+          text: err.message,
+          video: { ...current.video, failed: true },
+        });
+        if (cid === current.thread) render();
+      } else {
+        retryDelay = 18000;
+        if (cid === current.thread)
+          notice(err.message || "A consulta do vídeo será retomada.");
+      }
+    } finally {
+      videoTimers.delete(key);
+      const next = db.own("msg", message.id);
+      if (
+        db.scope === scope &&
+        cid === message.thread &&
+        next?.video &&
+        !next.video.url &&
+        !next.video.failed
+      )
+        scheduleVideo(next, retryDelay);
+    }
+  }, delay);
+  videoTimers.set(key, timer);
+}
+
 function scrollChat() {
   if (settingValue("autoScroll") === "no") return;
-  requestAnimationFrame(() =>
-    window.scrollTo({
-      top: document.documentElement.scrollHeight,
-      behavior: "instant",
-    }),
-  );
+  requestAnimationFrame(() => {
+    const box = $(".messages");
+    if (box) box.scrollTop = box.scrollHeight;
+  });
 }
 async function submit(retry = false) {
   if (job) {
@@ -1359,8 +1344,8 @@ async function submit(retry = false) {
     $("#prompt")?.focus();
     return;
   }
-  if (!navigator.onLine && engine() !== "local") {
-    notice("Conecte o aparelho à internet ou use um modelo já baixado.");
+  if (!navigator.onLine) {
+    notice("Conecte o aparelho à internet para enviar a mensagem.");
     return;
   }
   const lastTurn = retry
@@ -1382,18 +1367,8 @@ async function submit(retry = false) {
     notice("Use uma descrição de até 2048 caracteres para criar a imagem.");
     return;
   }
-  if ((engine() !== "local" || wantsImage) && !user) {
+  if (wantsImage && !user) {
     void login(retry ? "retry" : "send");
-    return;
-  }
-  if (
-    !wantsImage &&
-    engine() === "local" &&
-    !localConsent &&
-    !safeStorage.get("rx-local-accepted")
-  ) {
-    resumeSend = true;
-    localConfirm();
     return;
   }
   const request = {
@@ -1460,7 +1435,7 @@ async function submit(retry = false) {
       turns,
       db.pref("useMemory", true) ? memory() : [],
       mode,
-      engine() === "local",
+      false,
       writingPreferences(),
     );
     let raf = 0;
@@ -1468,8 +1443,9 @@ async function submit(retry = false) {
       raf = 0;
       const target = $("#live-text");
       if (!target || cid !== request.cid) return;
+      const box = $(".messages");
       const stick =
-        document.documentElement.scrollHeight - innerHeight - scrollY < 140;
+        box && box.scrollHeight - box.clientHeight - box.scrollTop < 140;
       target.textContent = request.text;
       $("#live-status").textContent = request.progress;
       $("#live-status").classList.toggle(
@@ -1480,7 +1456,7 @@ async function submit(retry = false) {
     };
     const generationStart = performance.now();
     await generate(
-      engine(),
+      "hosted",
       messages,
       (part) => {
         request.firstTextMs ??= Math.round(performance.now() - generationStart);
@@ -1559,8 +1535,7 @@ async function submit(retry = false) {
         "Não foi possível gerar a resposta",
         '<p class="help">' +
           esc(message.slice(0, 350)) +
-          '</p><p class="modal-note">A mensagem permanece no histórico. Você pode tentar novamente ou escolher outro motor.</p><div class="dialog-foot">' +
-          button("engines", "Escolher motor", "sliders") +
+          '</p><p class="modal-note">A mensagem permanece no histórico. Você pode tentar novamente.</p><div class="dialog-foot">' +
           button("close", "Voltar") +
           "</div>",
       );
@@ -1739,8 +1714,12 @@ async function dispatch(act, key = "") {
             "Pesquisa · " + searchModes[db.pref("search-mode", "auto")],
             "globe",
           ) +
+          button("modes", "Modo de resposta · " + modes[mode].name, "sliders") +
           button("file", "Anexar texto ou código", "clip") +
           button("voice-tools", "Áudio e ditado", "mic") +
+          (toolReady("video")
+            ? button("video-form", "Criar vídeo", "image")
+            : "") +
           button(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
@@ -1770,6 +1749,18 @@ async function dispatch(act, key = "") {
         notice("Pesquisa " + searchModes[key].toLowerCase() + " selecionada.");
       }
       break;
+    case "video-form":
+      if (!user) {
+        await login("video");
+        break;
+      }
+      show("Criar vídeo", videoForm());
+      break;
+    case "check-video": {
+      const message = db.own("msg", key);
+      if (message?.video) scheduleVideo(message, 0);
+      break;
+    }
     case "image-mode":
       if (!toolReady("image")) {
         show(
@@ -1822,7 +1813,6 @@ async function dispatch(act, key = "") {
       break;
     case "plan-chat":
       if (!hasHostedEngine()) break;
-      await db.savePref("engine", "hosted");
       route("nova");
       break;
     case "checkout":
@@ -1864,25 +1854,6 @@ async function dispatch(act, key = "") {
         );
       else await playIntro({ preview: true });
       break;
-    case "choose-hosted":
-      if (!hasHostedEngine()) break;
-      await db.savePref("engine", "hosted");
-      dismiss();
-      render();
-      break;
-    case "verify-model": {
-      const status = $("#model-status");
-      if (!status) break;
-      status.textContent = "Consultando o catálogo…";
-      try {
-        const model = await currentFreeModel();
-        status.textContent =
-          model.name + " está disponível com entrada e saída gratuitas.";
-      } catch (err) {
-        status.textContent = err.message || "O catálogo está indisponível.";
-      }
-      break;
-    }
     case "edit-message": {
       const m = db.own("msg", key);
       if (!m || job) break;
@@ -1976,31 +1947,6 @@ async function dispatch(act, key = "") {
     case "stop":
       job?.controller.abort();
       break;
-    case "engines":
-      engines();
-      break;
-    case "choose-local":
-      resumeSend = authPurpose === "send" || resumeSend;
-      authPurpose = "";
-      localConfirm();
-      break;
-    case "accept-local":
-      localConsent = true;
-      safeStorage.set("rx-local-accepted", "1");
-      await db.savePref("engine", "local");
-      dismiss();
-      render();
-      if (resumeSend) {
-        resumeSend = false;
-        await submit();
-      } else notice("Modelo local selecionado.");
-      break;
-    case "choose-cloud":
-      await db.savePref("engine", "cloud");
-      dismiss();
-      render();
-      notice("Motor de nuvem selecionado.");
-      break;
     case "retry":
       await submit(true);
       break;
@@ -2023,8 +1969,9 @@ async function dispatch(act, key = "") {
       }
       void login(act === "login-again" ? authPurpose : "");
       break;
-    case "signin":
-      await signin();
+    case "auth-register":
+    case "auth-login":
+      if (!authBusy) await login(authPurpose, act === "auth-register");
       break;
     case "logout":
       await logout();
@@ -2174,6 +2121,17 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    if (e.target.id === "auth-form") {
+      await signin(
+        e.target.dataset.method,
+        Object.fromEntries(new FormData(e.target)),
+      );
+      return;
+    }
+    if (e.target.id === "video-form") {
+      await createVideo(e.target);
+      return;
+    }
     if (e.target.id === "source-form") {
       await lookup(e.target);
       return;
@@ -2319,7 +2277,6 @@ modal.addEventListener("close", () => {
   dictation = null;
   voiceCycle++;
   if (!authBusy) authPurpose = "";
-  resumeSend = false;
 });
 $("#scrim").onclick = () => openMenu(false);
 window.addEventListener("hashchange", readRoute);
@@ -2359,44 +2316,40 @@ document.addEventListener("visibilitychange", () => {
       })
       .catch(() => {});
 });
+window.addEventListener("rx-session-ended", () => location.reload());
+window.addEventListener("storage", (e) => {
+  if (e.key === "rx-native-account" || e.key === null) location.reload();
+});
+function viewportHeight() {
+  const vp = window.visualViewport;
+  if (!vp || vp.scale === 1)
+    document.documentElement.style.setProperty(
+      "--chat-height",
+      (vp?.height || innerHeight) + "px",
+    );
+}
+window.visualViewport?.addEventListener("resize", viewportHeight);
+window.addEventListener("resize", viewportHeight);
 async function init() {
-  const discovering = discoverWorker();
-  await db.useScope("guest");
+  discovering = discoverWorker();
+  viewportHeight();
+  user = savedSession()?.user || null;
+  await db.useScope(user ? "user-" + user.uuid : "guest");
   mode = settingValue("defaultMode");
-  if (!safeStorage.get("rx-session")) launchIntro();
-  void discovering.then(() => {
-    if (hasPlanBackend() && !job && !$("#prompt:focus")) render();
-  });
   readRoute();
+  launchIntro();
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => {});
-  if (safeStorage.get("rx-session")) {
-    try {
-      const p = await sdk();
-      if (p.auth.isSignedIn()) {
-        await switchUser(await p.auth.getUser());
-        readRoute();
-      } else safeStorage.del("rx-session");
-    } catch {
-      if (!navigator.onLine) {
-        try {
-          const saved = JSON.parse(safeStorage.get("rx-account") || "null");
-          if (saved?.uuid || saved?.username) {
-            user = saved;
-            await db.useScope("user-" + (saved.uuid || saved.username));
-            syncState = "pending";
-            draftKey = "";
-            readRoute();
-          }
-        } catch {}
-      }
-      notice(
-        "O serviço de conta está offline. Os dados disponíveis ficam neste dispositivo.",
-      );
-    }
-    if (!cid) mode = settingValue("defaultMode");
-    launchIntro();
-  }
+  void discovering.then(() => {
+    if (!job && !$("#prompt:focus") && !modal.open) render();
+  });
+  if (user)
+    void db
+      .sync()
+      .then(() => {
+        if (!job && !modal.open && !$("#prompt:focus")) readRoute();
+      })
+      .catch(() => {});
 }
 init().catch(() => {
   main.innerHTML =

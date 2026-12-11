@@ -105,7 +105,7 @@ export function planContents(user, data = null, error = "") {
       control("refresh-plan", "Tentar novamente");
   else if (!hasPlanBackend())
     status =
-      "<p>Os planos estão em preparação. Enquanto isso, você pode conversar pela nuvem gratuita ou pelo modelo no aparelho.</p>";
+      "<p>O servidor está temporariamente indisponível. Tente novamente em instantes.</p>";
   else if (!user)
     status =
       "<p>Entre para consultar seu consumo e acessar as opções da sua conta.</p>" +

@@ -1,4 +1,4 @@
-const CACHE = "revolutx-studio-shell-v4";
+const CACHE = "revolutx-studio-shell-v5";
 const prefix = new URL("./", self.location.href).pathname;
 const key = CACHE + "@" + prefix;
 const files = [
@@ -22,7 +22,7 @@ const files = [
   "./plans.css",
   "./js/research.js",
   "./js/studio-tools.js",
-  "./js/free-models.js",
+
   "./js/rich-text.js",
   "./vendor/markdown-it.min.js",
   "./intro.css",
@@ -38,7 +38,8 @@ const files = [
   "./js/catalog.js",
   "./js/store.js",
   "./js/engine.js",
-  "./js/local-model.js",
+  "./js/native-ui.js",
+  "./chat.css",
 ];
 self.addEventListener("install", (event) =>
   event.waitUntil(

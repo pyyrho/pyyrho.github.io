@@ -1,3 +1,4 @@
+import { syncData, savedSession } from "./hosting.js";
 // Each message has its own record. A reply on another device cannot replace the thread.
 const database = new Promise((resolve, reject) => {
   const open = indexedDB.open("revolutx-studio-v1", 1);
@@ -20,7 +21,7 @@ export let scope = "guest",
 let generation = 0,
   ongoing = null,
   again = false;
-const prefix = "revolutx-v1/";
+
 export const own = (kind, id) => records.get(kind + "/" + id)?.data || null;
 export const all = (kind) =>
   [...records.values()]
@@ -63,48 +64,56 @@ export function pref(id, fallback) {
 async function transfer() {
   const active = scope,
     cycle = generation,
-    db = await database,
-    kv = window.puter?.kv;
-  if (!kv || active === "guest" || !navigator.onLine) return;
-  const current = () => cycle === generation && active === scope;
-  const entries = await kv.list(prefix + "*", true);
-  if (!current()) return;
-  const cloud = new Map();
-  for (const { key, value } of entries) {
-    if (
-      !value ||
-      typeof value.version !== "string" ||
-      !["thread", "msg", "memory", "pref", "favorite"].includes(value.kind) ||
-      key !== prefix + value.kind + "/" + value.id
-    )
-      continue;
-    cloud.set(value.kind + "/" + value.id, value);
-  }
-  for (const [key, remote] of cloud) {
-    if (!current()) return;
-    const local = records.get(key);
-    if (!local || remote.version > local.version) {
-      const row = { ...remote, key: active + "/" + key, dirty: false };
-      await run(db, "readwrite", (s) => s.put(row));
-      if (
-        current() &&
-        (!records.get(key) || records.get(key).version < row.version)
-      )
-        records.set(key, row);
-    }
-  }
-  for (const [key, item] of [...records]) {
+    db = await database;
+  if (active === "guest" || !navigator.onLine) return;
+  const current = () =>
+    cycle === generation &&
+    active === scope &&
+    active === "user-" + savedSession()?.user?.uuid;
+  const cursorKey = active + "/_sync/cursor";
+  let cursor = records.get("_sync/cursor")?.cursor || 0;
+  for (const item of [...records.values()]) {
     if (!current()) return;
     if (!item.dirty) continue;
     const { id, kind, data, version } = item;
-    if (cloud.get(key)?.version !== version)
-      await kv.set(prefix + key, { id, kind, data, version });
-    if (!current() || records.get(key)?.version !== version) continue;
-    const clean = { ...item, dirty: false };
-    await run(db, "readwrite", (s) => s.put(clean));
-    if (current() && records.get(key)?.version === version)
-      records.set(key, clean);
+    await syncData({ row: { id, kind, data, version } });
+    if (!current()) return;
+    const winner = await mergeRecord(db, { ...item, dirty: false });
+    if (current()) records.set(kind + "/" + id, winner);
   }
+  while (current()) {
+    const page = await syncData({ after: cursor });
+    for (const row of page.rows) {
+      if (!current()) return;
+      const key = row.kind + "/" + row.id;
+      const winner = await mergeRecord(db, {
+        ...row,
+        key: active + "/" + key,
+        dirty: false,
+      });
+      if (current()) records.set(key, winner);
+    }
+    if (!current() || !page.rows.length) return;
+    cursor = page.cursor;
+    const meta = { key: cursorKey, id: "cursor", kind: "_sync", cursor };
+    await run(db, "readwrite", (s) => s.put(meta));
+    if (current()) records.set("_sync/cursor", meta);
+    if (!page.more) return;
+  }
+}
+function mergeRecord(db, incoming) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("records", "readwrite"),
+      table = tx.objectStore("records");
+    const read = table.get(incoming.key);
+    let winner;
+    read.onsuccess = () => {
+      winner = read.result?.version > incoming.version ? read.result : incoming;
+      if (winner === incoming) table.put(winner);
+    };
+    tx.oncomplete = () => resolve(winner);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
 }
 export async function sync() {
   if (scope === "guest" || !navigator.onLine) return;

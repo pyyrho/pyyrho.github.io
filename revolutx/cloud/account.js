@@ -1,3 +1,10 @@
+import {
+  initIdentity,
+  authenticate,
+  checkSession,
+  syncRecords,
+} from "./identity.js";
+import { videoJob } from "./video.js";
 import { plans } from "../js/plan-catalog.js";
 import { Billing, ServiceError, canBill } from "./billing.js";
 
@@ -193,6 +200,7 @@ export class RevolutxAccount {
     this.env = env;
     this.ledger = new Ledger(ctx.storage.sql);
     initMedia(ctx.storage.sql);
+    initIdentity(ctx.storage.sql);
     this.billing = new Billing(ctx.storage, env, ctx.id.toString());
   }
   async alarm() {
@@ -208,11 +216,34 @@ export class RevolutxAccount {
   async fetch(request) {
     try {
       const path = new URL(request.url).pathname;
+      const sql = this.ctx.storage.sql;
+      if (
+        ["/api/auth/login", "/api/auth/register", "/api/auth/google"].includes(
+          path,
+        )
+      )
+        return await authenticate(sql, request, path.split("/").pop());
+      if (request.headers.has("X-Session"))
+        await checkSession(
+          sql,
+          request.headers.get("X-Session"),
+          path === "/api/auth/logout",
+        );
+      if (path === "/api/auth/logout") return Response.json({ ok: true });
+      if (path === "/api/sync") return await syncRecords(sql, request);
       if (path === "/api/checkout")
         return Response.json(await this.billing.checkout());
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
       const membership = await this.billing.membership();
+      if (path === "/api/video")
+        return await videoJob(
+          sql,
+          this.env,
+          request,
+          membership.tier,
+          quotaDay(Date.now()),
+        );
       if (path === "/api/audio" || path === "/api/image")
         return await handleMedia(
           request,

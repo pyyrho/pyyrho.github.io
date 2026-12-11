@@ -1,9 +1,43 @@
 import { workerOrigin } from "./service-config.js";
 import { plans } from "./plan-catalog.js";
-let backend = "",
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false;
-let features = {};
+let features = {},
+  googleId = "";
+export const googleClient = () => googleId;
+export function savedSession() {
+  try {
+    return JSON.parse(localStorage.getItem("rx-native-account"));
+  } catch {
+    return null;
+  }
+}
+export async function enter(action, credentials) {
+  const result = await (
+    await api("auth/" + action, { method: "POST", body: credentials })
+  ).json();
+  localStorage.setItem("rx-native-account", JSON.stringify(result));
+  return result.user;
+}
+export async function leave() {
+  try {
+    await api("auth/logout", {
+      method: "POST",
+      signal: AbortSignal.timeout(3500),
+    });
+  } finally {
+    localStorage.removeItem("rx-native-account");
+  }
+}
+export async function syncData(body) {
+  return (await api("sync", { method: "POST", body })).json();
+}
+export async function videoRequest(body) {
+  return (await api("video", { method: "POST", body })).json();
+}
+
 export const toolReady = (key) => ready && features[key] === true;
 export const hasHostedEngine = () => ready;
 export const hasPlanBackend = () => Boolean(backend);
@@ -30,7 +64,8 @@ export async function discoverWorker() {
     });
     if (!res.ok) return;
     const status = await res.json();
-    if (status.version === 3 && status.service === "revolutx-ai") {
+    if ([3, 4].includes(status.version) && status.service === "revolutx-ai") {
+      googleId = status.googleClientId || "";
       features = status.tools || {};
       backend = url.origin;
       ready = status.ready === true;
@@ -41,8 +76,7 @@ export async function discoverWorker() {
 async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   if (!backend)
     throw new Error("O serviço de planos está indisponível neste momento.");
-  const token = window.puter?.authToken;
-  if (!token) throw new Error("Entre novamente para acessar seu plano.");
+  const token = savedSession()?.token;
   const response = await fetch(backend + "/api/" + path, {
     method,
     body: blob || (body ? JSON.stringify(body) : undefined),
@@ -50,7 +84,7 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
     cache: "no-store",
     signal: signal || AbortSignal.timeout(25000),
     headers: {
-      Authorization: "Bearer " + token,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(mediaId ? { "X-Request-Id": mediaId } : {}),
       ...(blob ? { "Content-Type": blob.type } : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -58,6 +92,16 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
+    if (
+      response.status === 401 &&
+      problem.code === "login" &&
+      token &&
+      !path.startsWith("auth/") &&
+      token === savedSession()?.token
+    ) {
+      localStorage.removeItem("rx-native-account");
+      window.dispatchEvent(new Event("rx-session-ended"));
+    }
     throw Object.assign(
       new Error(problem.error || "O servidor não conseguiu concluir o pedido."),
       { code: problem.code, usage: problem.usage },
@@ -106,10 +150,6 @@ export async function hostedReply(
   options = {},
   onProgress = () => {},
 ) {
-  if (!ready)
-    throw new Error(
-      "O motor do seu plano está indisponível. Tente novamente em instantes.",
-    );
   const response = await api("chat", {
     method: "POST",
     body: { messages, id, search: options.search || "auto" },

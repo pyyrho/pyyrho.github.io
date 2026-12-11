@@ -421,8 +421,9 @@ test("autenticação no servidor vincula a conta; campos do navegador não escol
 });
 
 test("pesquisa distingue pedidos atuais, escritos, acadêmicos e relatos", async () => {
-  const { routeSearch, searchQuery, trustedUrl, relevantDates } =
-    await import("../js/research.js");
+  const { routeSearch, searchQuery, trustedUrl, relevantDates } = await import(
+    "../js/research.js"
+  );
   for (const [q, intent] of [
     ["Qual é o preço atual?", "web"],
     ["Procure artigos de lógica formal", "academic"],
@@ -582,15 +583,141 @@ test("áudio preserva idioma e devolve a cota quando a transcrição falha", asy
   assert.equal(data.used, 0);
 });
 
-test("fontes datadas em Brasília preservam a data de publicação e o intervalo solicitado", async t => {
-  const {brasiliaDate, crossref} = await import("../js/research.js");
+test("fontes datadas em Brasília preservam a data de publicação e o intervalo solicitado", async (t) => {
+  const { brasiliaDate, crossref } = await import("../js/research.js");
   assert.equal(brasiliaDate(Date.parse("2026-12-08T02:59:59Z")), "2026-12-07");
   assert.equal(brasiliaDate(Date.parse("2026-12-08T03:00:00Z")), "2026-12-08");
   const now = new Date("2026-12-08T02:00:00Z");
-  t.mock.timers.enable({apis:["Date"], now});
-  t.mock.method(globalThis,"fetch",async url => {
-    assert.equal(new URL(url).searchParams.get("filter"), "from-pub-date:2026-12-07,until-pub-date:2026-12-07");
-    return Response.json({message:{items:[]}});
+  t.mock.timers.enable({ apis: ["Date"], now });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(
+      new URL(url).searchParams.get("filter"),
+      "from-pub-date:2026-12-07,until-pub-date:2026-12-07",
+    );
+    return Response.json({ message: { items: [] } });
   });
   await crossref("artigos publicados hoje", 4, AbortSignal.timeout(1000));
+});
+
+test("visitante usa streaming pelo Worker e as sessões nativas persistem por aparelho", async (t) => {
+  const accounts = new Map();
+  const cfg = {
+    ...env,
+    LIMITER: { limit: async () => ({ success: true }) },
+    ACCOUNTS: {
+      idFromName: (id) => id,
+      get(id) {
+        if (!accounts.has(id)) accounts.set(id, serve());
+        return {
+          fetch: (url, init) =>
+            accounts.get(id).account.fetch(new Request(url, init)),
+        };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.match(String(url), /api\.groq\.com/);
+    return packet("Olá!");
+  });
+  const call = (path, token, body, method = "POST") =>
+    worker.fetch(
+      new Request("https://app.example/api/" + path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": "192.0.2.18",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        body: body && JSON.stringify(body),
+      }),
+      cfg,
+    );
+  const creds = {
+    email: "qa@example.invalid",
+    password: "Somente para teste.",
+  };
+  const guest = await call("chat", null, {
+    messages: sample,
+    id: crypto.randomUUID(),
+  });
+  assert.equal(guest.status, 200);
+  assert.match(await guest.text(), /Olá!/);
+  const registered = await call("auth/register", null, creds);
+  assert.equal(registered.status, 200);
+  const first = await registered.json();
+  assert.equal((await call("auth/register", null, creds)).status, 409);
+  assert.equal(
+    (await call("auth/login", null, { ...creds, password: "errada" })).status,
+    401,
+  );
+  const second = await (await call("auth/login", null, creds)).json();
+  assert.equal(first.user.uuid, second.user.uuid);
+  assert.notEqual(first.token, second.token);
+  assert.equal((await call("account", first.token, null, "GET")).status, 200);
+  const row = {
+    kind: "pref",
+    id: "theme",
+    version: "00aaaaaaaa-" + crypto.randomUUID(),
+    data: { id: "theme", value: "light" },
+  };
+  assert.equal((await call("sync", first.token, { row })).status, 200);
+  assert.deepEqual(
+    (await (await call("sync", second.token, {})).json()).rows[0],
+    row,
+  );
+  assert.equal((await call("auth/logout", first.token)).status, 200);
+  assert.equal((await call("account", first.token, null, "GET")).status, 401);
+  assert.equal((await call("account", second.token, null, "GET")).status, 200);
+  assert.equal((await call("video", null, {})).status, 401);
+  assert.equal(
+    (await call("auth/google", null, { credential: "invalido" })).status,
+    503,
+  );
+});
+test("vídeo usa uma operação por pedido e preserva a cota nas consultas", async (t) => {
+  const { videoJob } = await import("./video.js"),
+    sql = storage().sql,
+    cfg = { AI_GATEWAY_API_KEY: "fixture" };
+  let starts = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.endsWith("/start")) {
+      starts++;
+      assert.equal(JSON.parse(init.body).duration, 4);
+      return Response.json({ operation: { id: "real-id" } });
+    }
+    assert.deepEqual(JSON.parse(init.body).operation, { id: "real-id" });
+    return Response.json({
+      status: "completed",
+      videos: [
+        {
+          type: "url",
+          mediaType: "video/mp4",
+          url: "https://example.test/clip.mp4",
+        },
+      ],
+    });
+  });
+  const id = crypto.randomUUID(),
+    req = (action, other = id) =>
+      new Request("https://account.internal/api/video", {
+        method: "POST",
+        body: JSON.stringify({
+          id: other,
+          action,
+          prompt: "Mar",
+          aspect: "16:9",
+        }),
+      });
+  for (const action of ["start", "start", "status", "status"]) {
+    const result = await videoJob(sql, cfg, req(action), "essential", 1);
+    assert.equal(
+      (await result.json()).status,
+      action === "start" ? "pending" : "done",
+    );
+  }
+  assert.equal(starts, 1);
+  await assert.rejects(
+    videoJob(sql, cfg, req("start", crypto.randomUUID()), "essential", 1),
+    (e) => e.code === "video_limit",
+  );
 });

@@ -1,3 +1,4 @@
+import { digest, googleIdentity } from "./identity.js";
 import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
@@ -124,10 +125,12 @@ export default {
       if (url.pathname === "/api/status" && request.method === "GET")
         res = Response.json({
           service: "revolutx-ai",
-          version: 3,
+          version: 4,
+          googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           tools: {
             research: true,
+            video: Boolean(env.AI_GATEWAY_API_KEY),
             web: Boolean(env.TAVILY_API_KEY || env.SERPER_API_KEY),
             image: Boolean(env.AI),
             audio: Boolean(env.GROQ_API_KEY),
@@ -142,6 +145,12 @@ export default {
             "/api/audio",
             "/api/account",
             "/api/checkout",
+            "/api/auth/register",
+            "/api/auth/login",
+            "/api/auth/google",
+            "/api/auth/logout",
+            "/api/sync",
+            "/api/video",
             "/api/portal",
           ].includes(url.pathname)
         )
@@ -149,11 +158,7 @@ export default {
         const method = url.pathname === "/api/account" ? "GET" : "POST";
         if (request.method !== method)
           throw new ServiceError(405, "method", "Método inválido.");
-        if (
-          !ready &&
-          url.pathname !== "/api/portal" &&
-          url.pathname !== "/api/account"
-        )
+        if (!ready && url.pathname === "/api/chat")
           throw new ServiceError(
             503,
             "setup",
@@ -171,9 +176,93 @@ export default {
             "busy",
             "Muitos pedidos em sequência. Aguarde um instante.",
           );
-        const uuid = await identity(request);
-        let body,
+        let owner,
+          body,
           forwardHeaders = {};
+        const path = url.pathname,
+          authorization = request.headers.get("Authorization");
+        if (
+          [
+            "/api/auth/register",
+            "/api/auth/login",
+            "/api/auth/google",
+          ].includes(path)
+        ) {
+          let form;
+          try {
+            form = JSON.parse(await (await limitedBody(request, 16000)).text());
+          } catch {
+            throw new ServiceError(
+              400,
+              "invalid",
+              "Dados de acesso inválidos.",
+            );
+          }
+          let login;
+          if (path.endsWith("/google"))
+            login = await googleIdentity(
+              form?.credential,
+              env.GOOGLE_CLIENT_ID,
+            );
+          else {
+            const email = String(form?.email || "")
+                .trim()
+                .toLowerCase(),
+              password = form?.password;
+            if (
+              email.length > 254 ||
+              !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+              typeof password !== "string" ||
+              !password.length ||
+              password.length > 256 ||
+              (path.endsWith("/register") && password.length < 10)
+            )
+              throw new ServiceError(
+                400,
+                "invalid",
+                "Informe um e-mail válido. Para criar conta, use uma senha de 10 a 256 caracteres.",
+              );
+            login = { id: await digest("email:" + email), email, password };
+          }
+          owner = "native:" + login.id;
+          body = JSON.stringify(login);
+        } else if (authorization?.startsWith("Bearer rx1.")) {
+          const match = /^Bearer rx1\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(
+            authorization,
+          );
+          if (!match)
+            throw new ServiceError(
+              401,
+              "login",
+              "Entre novamente para continuar.",
+            );
+          owner = "native:" + match[1];
+          forwardHeaders["X-Session"] = match[2];
+        } else if (
+          path === "/api/chat" &&
+          !authorization &&
+          request.headers.get("CF-Connecting-IP")
+        ) {
+          owner =
+            "guest:" + (await digest(request.headers.get("CF-Connecting-IP")));
+        } else {
+          if (
+            path === "/api/sync" ||
+            path === "/api/video" ||
+            path.startsWith("/api/auth/")
+          )
+            throw new ServiceError(
+              401,
+              "login",
+              "Entre na sua conta Revolutx.",
+            );
+          owner = "puter:" + (await identity(request));
+        }
+        if (path === "/api/sync" || path === "/api/video")
+          body = await limitedBody(
+            request,
+            path === "/api/sync" ? 550000 : 10000,
+          );
         if (url.pathname === "/api/chat") body = await chatBody(request);
         if (["/api/image", "/api/audio"].includes(url.pathname)) {
           const mediaId = request.headers.get("X-Request-Id") || "";
@@ -199,9 +288,13 @@ export default {
               throw new ServiceError(400, "invalid", "Descrição inválida.");
             }
           } else body = blob;
-          forwardHeaders = { "X-Request-Id": mediaId, "Content-Type": type };
+          forwardHeaders = {
+            ...forwardHeaders,
+            "X-Request-Id": mediaId,
+            "Content-Type": type,
+          };
         }
-        const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("puter:" + uuid));
+        const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner));
         res = await stub.fetch("https://account.internal" + url.pathname, {
           method,
           body,

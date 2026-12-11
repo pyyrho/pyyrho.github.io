@@ -10,7 +10,7 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 2. Use o nome **revolutx-studio**, a branch **main** e **revolutx** em **Root directory**. Deixe **Build command** em branco. Em **Deploy command**, mantenha `npx wrangler deploy`. Toque em **Save and Deploy**. Anote o endereço HTTPS do Worker terminado em `workers.dev`.
 3. Abra o Worker publicado. Entre em **Settings → Variables and Secrets → Add**, selecione **Secret** e preencha o nome e o valor de cada chave conforme a tabela. Toque em **Deploy**. Essas são as configurações de execução do Worker.
 4. Abra o [arquivo de conexão](https://github.com/pyyrho/pyyrho.github.io/blob/main/revolutx/js/service-config.js) no GitHub. Toque no lápis ou em **… → Edit file**. Entre as aspas de `workerOrigin`, cole somente o endereço público HTTPS do Worker. Toque em **Commit changes**, mantenha a branch **main** e confirme. O GitHub Pages atualizará o app. O endereço do Worker também serve a interface diretamente, mas use um único endereço para manter sua conta e seu histórico.
-5. Para conferir, abra o endereço do Worker seguido de `/api/status`. **ready** deve estar `true`. Abra o estúdio pelo seu endereço habitual, entre e selecione **Configurações → Motor de IA → Nuvem do estúdio**. Pergunte “Consulte a SEP sobre lógica clássica”, abra as fontes e experimente o microfone. O funcionamento das chaves só é confirmado por uma chamada bem-sucedida.
+5. Para conferir, abra o endereço do Worker seguido de `/api/status`. **ready** deve estar `true`. Abra o estúdio pelo seu endereço habitual, abra uma conversa. Pergunte “Consulte a SEP sobre lógica clássica”, abra as fontes e experimente o microfone. O funcionamento das chaves só é confirmado por uma chamada bem-sucedida.
 6. Para abrir o Prisma para assinaturas, configure a Stripe conforme a seção **Ligar a assinatura de R$ 20**. É possível usar IA, áudio, imagens e pesquisa no Essencial antes de liberar a cobrança.
 
 | Nome no Worker | O que habilita | Onde obter |
@@ -25,7 +25,7 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 
 ## Como funcionam as respostas
 
-**Ferramentas → Pesquisa** permite escolher Automática, Acadêmica, Web, Comunidade ou Desligada. O modo automático identifica indícios no texto da pergunta. Use um modo explícito para termos ambíguos. O modo local permanece no aparelho. Na nuvem do estúdio, o servidor aplica as regras e o plano da conta. Na nuvem Puter, parte das consultas pode usar índices públicos. A aba **Pesquisa** também funciona sem login com Crossref, Wikipédia ou notícias do GDELT e oferece atalhos às bases originais.
+**Ferramentas → Pesquisa** permite escolher Automática, Acadêmica, Web, Comunidade ou Desligada. O modo automático identifica indícios no texto da pergunta. Use um modo explícito para termos ambíguos. O Worker aplica as regras de pesquisa e o limite do plano. A aba **Pesquisa** também funciona sem login com Crossref, Wikipédia ou notícias do GDELT e oferece atalhos às bases originais.
 
 A consulta leva termos da pergunta ao serviço escolhido. O site separa o corpo de anexos e remove alguns padrões de dados sensíveis dos termos. Texto livre ainda pode identificar pessoas. Use **Desligada** para conteúdo privado. O provedor de IA continua recebendo o contexto autorizado para responder. Na pesquisa acadêmica, Crossref fornece metadados e, quando disponível, resumo. As buscas por domínio localizam SEP, PhilPapers e arXiv. O modo Comunidade busca Reddit. A pesquisa web usa Tavily e pode consultar o Google via Serper. A lista de fontes mostra trechos ou metadados recuperados, conforme a origem. Abrir um atalho a uma base é uma pesquisa manual.
 
@@ -59,16 +59,17 @@ Para importar no Netlify, escolha este repositório e a branch `main`. Use `revo
 
 Para desenvolvimento, abra um servidor HTTP dentro da pasta, por exemplo com `python -m http.server 8000`. A instalação e o carregamento offline exigem HTTPS ou localhost.
 
-## Conta e motores
+## Conta, Google e vídeo pelo celular
 
-**Nuvem gratuita** usa a conta Puter do visitante. Antes de enviar uma mensagem, o Revolutx consulta o catálogo e escolhe uma variante de conversa com preço zero confirmado para entrada e saída. A primeira opção é Gemma 4 31B. Se não houver um modelo gratuito disponível ou se o provedor atingir a cota, o estúdio informa o motivo e permite escolher o motor local. A área Configurações contém a consulta de disponibilidade.
+O chat usa o Worker desde a primeira mensagem. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. O acesso pelo Google tem identidade própria. Use o mesmo método nos outros aparelhos para recuperar o mesmo histórico. Contas antigas do Puter continuam separadas.
 
-- **No dispositivo** usa Qwen2.5-0.5B-Instruct quantizado com Transformers.js em WebAssembly. O primeiro uso precisa de conexão e aproximadamente 520 MB de download, além de memória livre para executar o modelo. O visitante escolhe quando baixar. Navegadores podem remover arquivos do cache para liberar espaço.
-- A conta e o armazenamento em nuvem são específicos da origem. Mantenha o mesmo endereço para sincronizar entre dispositivos. O acesso pelo GitHub Pages e pelo Netlify pode criar espaços separados.
+1. Abra [Clientes no Google Auth Platform](https://console.cloud.google.com/auth/clients) e selecione um projeto. Na configuração inicial, informe **Revolutx**, seu e-mail de suporte e o público **Externo**. Em **Clientes → Criar cliente**, escolha **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione separadamente `https://pyyrho.github.io` e `https://revolutx-studio.isabellesophi77.workers.dev`. Para outra hospedagem, acrescente também a origem exata dela.
+2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
+3. Para vídeo, abra [AI Gateway da Vercel](https://vercel.com/ai-gateway), selecione sua equipe e crie uma chave em **API Keys**. No mesmo painel do Worker, adicione `AI_GATEWAY_API_KEY` como **Secret** e implante. A opção **Criar vídeo** aparece no menu **+**. O vídeo usa Wan 2.7, formato horizontal ou vertical e quatro segundos de duração. A franquia da Vercel pertence à equipe. Consulte os créditos antes de ativar para o público. O Essencial permite um pedido por dia e o Prisma permite dois. A disponibilidade depende do saldo e os links de reprodução podem expirar.
 
 ## Histórico, privacidade e instalação
 
-Cada mensagem, memória e favorito é um registro independente no IndexedDB. Ao entrar, os registros da conta também são sincronizados no armazenamento KV do Puter. O histórico de visitante permanece separado. A sincronização recupera alterações pendentes quando o serviço volta. A busca percorre as mensagens, além dos títulos.
+Cada mensagem, memória e favorito é um registro independente no IndexedDB. Ao entrar, os registros da conta também são sincronizados no banco privado da conta no Worker. O histórico de visitante permanece separado. A sincronização recupera alterações pendentes quando o serviço volta. A busca percorre as mensagens, além dos títulos.
 
 Só entram no contexto as lembranças ativas com a opção geral ligada. Salvar uma resposta como memória exige confirmação do texto. Anexos suportados são arquivos de texto de até 48 KB. A seleção do modelo determina quanto do histórico e do anexo cabe na entrada.
 
@@ -80,7 +81,7 @@ Em Personalização, a área Aparência reúne os temas claro, escuro e automát
 
 ## Ativar os planos Revolutx
 
-O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta Puter verificada. A Groq processa as mensagens da nuvem do estúdio por padrão. O Prisma também pode usar a API do Gemini. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
+O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta. A Groq processa as mensagens da nuvem do estúdio por padrão. O Prisma também pode usar a API do Gemini. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
@@ -93,7 +94,7 @@ O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare W
 2. Na pasta `revolutx`, execute `npx wrangler@4 login` e `npx wrangler@4 deploy`. O arquivo `wrangler.jsonc` já declara o armazenamento persistente. Copie o endereço HTTPS terminado em `workers.dev`.
 3. No painel da Cloudflare, abra **Workers & Pages → revolutx-studio → Settings → Variables and Secrets → Add**. Escolha **Secret**, use o nome exato `GROQ_API_KEY`, cole a chave no campo de valor e clique em **Deploy**. No terminal, a alternativa é executar `npx wrangler@4 secret put GROQ_API_KEY` e colar a chave no prompt.
 4. Em `js/service-config.js`, coloque somente o endereço público do Worker em `workerOrigin`, por exemplo `https://revolutx-studio.SEUSUBDOMINIO.workers.dev`. Publique esse arquivo no GitHub. O site no próprio endereço do Worker detecta o servidor automaticamente.
-5. Abra `/api/status` no endereço do Worker. O campo `ready` indica que a chave e o armazenamento estão configurados. Faça login no estúdio, escolha **Nuvem do estúdio** em **Configurações → Motor de IA** e envie uma mensagem para verificar a chave e a cota da Groq.
+5. Abra `/api/status` no endereço do Worker. O campo `ready` indica que a chave e o armazenamento estão configurados. Abra o estúdio e envie uma mensagem para verificar a chave e a cota da Groq.
 
 Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOWED_ORIGINS` no Wrangler. Em `APP_URL`, use o endereço público completo em que os clientes entram, com a barra final. Rode `npx wrangler@4 deploy` após editar essas variáveis. Mantenha o mesmo endereço para entrar e voltar do pagamento.
 
@@ -112,9 +113,9 @@ Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 d
 
 ### Contagem e confirmação de acesso
 
-A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 60 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio. Os modos Puter gratuito e local têm condições próprias.
+A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 60 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio.
 
-Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Puter.
+Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Revolutx.
 
 A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha no provedor de IA preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
 

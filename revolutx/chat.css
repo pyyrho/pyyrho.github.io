@@ -1,0 +1,152 @@
+.chat-screen {
+  overflow: hidden;
+}
+.chat-screen .shell {
+  height: 100dvh;
+  height: var(--chat-height, 100dvh);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-screen #topbar {
+  flex: none;
+}
+.chat-screen #main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: 1020px;
+  min-height: 0;
+  padding-block: 0 max(12px, env(safe-area-inset-bottom));
+}
+.chat-screen .view,
+.chat-screen .chat-frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.chat-head {
+  flex: none;
+  padding: 12px 2px;
+}
+.chat-head h1 {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1rem;
+}
+.chat-screen .messages {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 16px 4px;
+}
+.messages > .msg {
+  flex: none;
+}
+.messages .empty-start {
+  margin: auto;
+  min-height: 0;
+}
+.chat-screen .chat-frame > .composer {
+  position: static;
+  flex: none;
+  margin: 0;
+  box-shadow: none;
+}
+.chat-screen .chat-frame > .actions {
+  flex: none;
+  padding-block: 5px;
+}
+form.compact-compose {
+  padding: 5px 7px;
+  border-radius: 24px;
+}
+.compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+.compact-compose .toolbutton,
+.compact-compose .send {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+}
+.compact-compose textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 150px;
+  margin: 0;
+  padding: 9px 3px;
+  line-height: 22px;
+  font-size: 16px;
+}
+.compact-compose #attached:empty {
+  display: none;
+}
+.native-form {
+  display: grid;
+  gap: 14px;
+}
+.native-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+.native-form input,
+.native-form select,
+.native-form textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  padding: 10px;
+}
+.native-form .primary {
+  min-height: 42px;
+}
+#google-entry:not(:empty) {
+  margin: 12px 0;
+}
+.generated-video {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  border-radius: 12px;
+}
+@media (max-width: 735px) {
+  .chat-screen #main {
+    padding-inline: 12px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .chat-screen #topbar {
+    height: 52px;
+  }
+  .compact-compose .toolbutton,
+  .compact-compose .send {
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+  }
+  .chat-screen .msg.user {
+    max-width: 88%;
+  }
+  .msg-actions .icon {
+    min-height: 32px;
+  }
+}
