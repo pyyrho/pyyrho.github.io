@@ -121,11 +121,12 @@ export default {
       if (origin) headers["Access-Control-Allow-Origin"] = origin;
       if (request.method === "OPTIONS")
         return new Response(null, { status: 204, headers });
-      const ready = Boolean(env.GROQ_API_KEY && env.ACCOUNTS);
+      const ready = Boolean((env.GROQ_API_KEY || env.AI) && env.ACCOUNTS);
       if (url.pathname === "/api/status" && request.method === "GET")
         res = Response.json({
           service: "revolutx-ai",
           version: 4,
+          groq: Boolean(env.GROQ_API_KEY),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           tools: {
@@ -133,7 +134,7 @@ export default {
             video: Boolean(env.AI_GATEWAY_API_KEY),
             web: Boolean(env.TAVILY_API_KEY || env.SERPER_API_KEY),
             image: Boolean(env.AI),
-            audio: Boolean(env.GROQ_API_KEY),
+            audio: Boolean(env.GROQ_API_KEY || env.AI),
           },
           billing: canBill(env),
         });

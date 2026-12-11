@@ -21,8 +21,24 @@ const models = {
   essential: { id: "openai/gpt-oss-20b", effort: "low", tokens: 1400 },
   prisma: { id: "openai/gpt-oss-120b", effort: "high", tokens: 3600 },
 };
-function requestCompletion(tier, messages, env) {
+async function cloudflareCompletion(tier, messages, env) {
+  const name =
+    tier === "prisma"
+      ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      : "@cf/meta/llama-3.1-8b-instruct-fp8";
+  const stream = await env.AI.run(
+    name,
+    { messages, stream: true, max_tokens: models[tier].tokens },
+    { signal: AbortSignal.timeout(90000) },
+  );
+  return new Response(stream, {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+async function requestCompletion(tier, messages, env) {
   const gemini = tier === "prisma" && Boolean(env.PRISMA_GEMINI_API_KEY);
+  if (!gemini && !env.GROQ_API_KEY && env.AI)
+    return cloudflareCompletion(tier, messages, env);
   const model = models[tier];
   const options = gemini
     ? { model: "gemini-3.8-flash", reasoning_effort: "high", max_tokens: 4800 }
@@ -32,7 +48,7 @@ function requestCompletion(tier, messages, env) {
         include_reasoning: false,
         max_completion_tokens: model.tokens,
       };
-  return fetch(
+  const response = await fetch(
     gemini
       ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
       : "https://api.groq.com/openai/v1/chat/completions",
@@ -48,6 +64,11 @@ function requestCompletion(tier, messages, env) {
       body: JSON.stringify({ ...options, messages, stream: true }),
     },
   );
+  if (!gemini && [401, 403].includes(response.status) && env.AI) {
+    await response.body?.cancel();
+    return cloudflareCompletion(tier, messages, env);
+  }
+  return response;
 }
 const encode = new TextEncoder();
 const sse = (value) =>
@@ -184,7 +205,7 @@ async function* streamParts(response) {
         if (raw === "[DONE]") return;
         const part = JSON.parse(raw);
         if (part.error) throw new Error("provider");
-        const text = part.choices?.[0]?.delta?.content;
+        const text = part.choices?.[0]?.delta?.content ?? part.response;
         if (typeof text === "string" && text) yield text;
       }
       if (done) throw new Error("incomplete");

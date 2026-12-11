@@ -721,3 +721,24 @@ test("vídeo usa uma operação por pedido e preserva a cota nas consultas", asy
     (e) => e.code === "video_limit",
   );
 });
+test("chat continua no servidor quando a implantação não recebe a chave Groq", async () => {
+  let model;
+  const cfg = {
+    ...env,
+    GROQ_API_KEY: "",
+    AI: {
+      run: async (name, opts) => {
+        model = name;
+        assert.equal(opts.stream, true);
+        return new Response(
+          'data: {"response":"Olá pelo servidor!"}\n\ndata: [DONE]\n\n',
+        ).body;
+      },
+    },
+  };
+  const a = serve(storage(), cfg),
+    response = await a.chat(crypto.randomUUID());
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Olá pelo servidor!/);
+  assert.match(model, /llama-3.1-8b/);
+});

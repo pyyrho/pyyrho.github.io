@@ -9,5 +9,9 @@
   "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "RevolutxAccount" }] },
   "migrations": [{ "tag": "plans-v1", "new_sqlite_classes": ["RevolutxAccount"] }],
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "101", "simple": { "limit": 30, "period": 60 } }],
-  "vars": { "ALLOWED_ORIGINS": "https://pyyrho.github.io", "APP_URL": "https://pyyrho.github.io/revolutx/" }
+  "vars": {
+    "ALLOWED_ORIGINS": "https://pyyrho.github.io",
+    "APP_URL": "https://pyyrho.github.io/revolutx/",
+    "GOOGLE_CLIENT_ID": "819346170269-09h031f8o0tsenlf85qj9vq64nsl4g6r.apps.googleusercontent.com"
+  }
 }

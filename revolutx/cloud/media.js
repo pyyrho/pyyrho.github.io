@@ -120,22 +120,38 @@ export async function handleMedia(request, kind, account, tier, day) {
         throw Error();
       result = { image };
     } else {
-      const form = new FormData();
-      form.append("file", audio, "audio." + audioTypes[type]);
-      form.append("model", "whisper-large-v3-turbo");
-      form.append("response_format", "json");
-      const res = await fetch(
-        "https://api.groq.com/openai/v1/audio/transcriptions",
-        {
-          method: "POST",
-          redirect: "error",
-          headers: { Authorization: "Bearer " + env.GROQ_API_KEY },
-          body: form,
-          signal: AbortSignal.timeout(80000),
-        },
-      );
-      if (!res.ok) throw Error();
-      const { text } = await res.json();
+      let text;
+      if (env.GROQ_API_KEY) {
+        const form = new FormData();
+        form.append("file", audio, "audio." + audioTypes[type]);
+        form.append("model", "whisper-large-v3-turbo");
+        form.append("response_format", "json");
+        const res = await fetch(
+          "https://api.groq.com/openai/v1/audio/transcriptions",
+          {
+            method: "POST",
+            redirect: "error",
+            headers: { Authorization: "Bearer " + env.GROQ_API_KEY },
+            body: form,
+            signal: AbortSignal.timeout(80000),
+          },
+        );
+        if (!res.ok) throw Error();
+        text = (await res.json()).text;
+      } else {
+        const bytes = new Uint8Array(await audio.arrayBuffer());
+        const parts = [];
+        for (let i = 0; i < bytes.length; i += 12288)
+          parts.push(
+            btoa(String.fromCharCode(...bytes.subarray(i, i + 12288))),
+          );
+        const result = await env.AI.run(
+          "@cf/openai/whisper-large-v3-turbo",
+          { audio: parts.join(""), task: "transcribe" },
+          { signal: AbortSignal.timeout(80000) },
+        );
+        text = result.text;
+      }
       if (typeof text !== "string" || !text.trim() || text.length > 18000)
         throw Error();
       result = { text: text.trim() };
