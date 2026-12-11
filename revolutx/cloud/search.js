@@ -78,6 +78,52 @@ async function indexed(env, q, domains, limit, signal) {
     via: "Google via Serper",
   }));
 }
+// Search indexes often return an archive record and several footnotes for
+// the same SEP article. Fetch the introduction from a fixed host, never from
+// an arbitrary link returned by search, and only cite it if we read it.
+function sepEntry(row) {
+  const u = new URL(row.url);
+  if (u.origin !== "https://plato.stanford.edu") return;
+  const slug =
+    u.pathname === "/cgi-bin/encyclopedia/archinfo.cgi"
+      ? u.searchParams.get("entry")
+      : u.pathname.match(
+          /^\/(?:archives\/\w+\/)?entries\/([\w-]+)\/(?:notes\.html)?$/,
+        )?.[1];
+  if (slug && /^[a-z0-9-]{1,100}$/.test(slug)) return slug;
+}
+
+async function preferEntry(rows, signal) {
+  const slug = rows.map(sepEntry).find(Boolean);
+  if (!slug) return rows;
+  const url = "https://plato.stanford.edu/entries/" + slug + "/";
+  if (rows[0]?.url === url && rows[0].excerpt) return rows;
+  const res = await fetch(url, { signal, redirect: "manual" });
+  if (!res.ok || !res.headers.get("Content-Type")?.includes("text/html"))
+    return rows;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let html = "";
+  try {
+    while (html.length < 64000) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      html += value.slice(0, 64000 - html.length);
+      if (/id=["']preamble["'][^>]*>[\s\S]*?<\/div>/i.test(html)) break;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const title = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
+  const excerpt = html.match(
+    /id=["']preamble["'][^>]*>([\s\S]*?)<\/div>/i,
+  )?.[1];
+  if (!title || !excerpt) return rows;
+  return [
+    { url, title, excerpt, via: "SEP" },
+    ...rows.filter((row) => sepEntry(row) !== slug),
+  ];
+}
+
 export async function research(text, mode, tier, env) {
   const q = searchQuery(text);
   if (!q) return [];
@@ -105,6 +151,11 @@ export async function research(text, mode, tier, env) {
         return false;
       }
     });
+  if (
+    domains.includes("plato.stanford.edu") &&
+    !/\b(notas?|arquivos?|archives?|rodapé)\b/i.test(q)
+  )
+    lists[0] = await preferEntry(lists[0], signal).catch(() => lists[0]);
   const mixed = [];
   for (let n = 0; n < limit; n++)
     for (const list of lists) if (list[n]) mixed.push(list[n]);

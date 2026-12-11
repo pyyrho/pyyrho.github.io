@@ -25,7 +25,8 @@ export function credential(env, service) {
   return "";
 }
 
-const gemini = "gemini-3.8-flash";
+const gemini = "gemini-3.5-flash-lite";
+const geminiReasoning = "gemini-3.8-flash";
 const groqLarge = "openai/gpt-oss-120b";
 const groqSmall = "openai/gpt-oss-20b";
 const googleBase = "https://generativelanguage.googleapis.com/v1beta";
@@ -61,7 +62,10 @@ export function externalCompletion(provider, tier, messages, env, signal) {
       contents.at(-1).parts.push({ text: message.content });
     }
     return fetch(
-      googleBase + "/models/" + gemini + ":streamGenerateContent?alt=sse",
+      googleBase +
+        "/models/" +
+        (paid ? geminiReasoning : gemini) +
+        ":streamGenerateContent?alt=sse",
       {
         ...options,
         body: JSON.stringify({
@@ -69,7 +73,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
           contents,
           generationConfig: {
             maxOutputTokens: paid ? 4800 : 2048,
-            thinkingConfig: { thinkingLevel: paid ? "high" : "low" },
+            thinkingConfig: { thinkingLevel: paid ? "high" : "minimal" },
           },
         }),
       },

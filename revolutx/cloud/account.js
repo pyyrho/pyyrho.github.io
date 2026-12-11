@@ -73,7 +73,7 @@ async function requestCompletion(tier, messages, env) {
     // Limit connection time separately from the full stream so a long answer
     // isn't cut off by a short initial timeout.
     const timer = hasNext
-      ? setTimeout(() => controller.abort(), tier === "prisma" ? 30000 : 12000)
+      ? setTimeout(() => controller.abort(), tier === "prisma" ? 30000 : 6000)
       : null;
     let response;
     try {

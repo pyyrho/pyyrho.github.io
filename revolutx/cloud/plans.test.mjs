@@ -313,8 +313,8 @@ test("chave anterior do Gemini atende o Essencial e o Prisma usa 120B com racioc
     [
       "generativelanguage.googleapis.com",
       "gemini-fixture",
-      "gemini-3.8-flash",
-      "low",
+      "gemini-3.5-flash-lite",
+      "minimal",
     ],
     ["api.groq.com", "Bearer fixture", "openai/gpt-oss-120b", "high"],
   ]);
@@ -848,10 +848,10 @@ test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados"
   const calls = t.mock.method(globalThis, "fetch", async (url, opts) => {
     assert.equal(
       url,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",
     );
     assert.equal(opts.headers["x-goog-api-key"], "nova-chave");
-    return Response.json({ name: "models/gemini-3.8-flash" });
+    return Response.json({ name: "models/gemini-3.5-flash-lite" });
   });
   const status = async (params = "", variables = cfg) =>
     (
@@ -922,7 +922,12 @@ test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma 
   assert.match(await (await chat(id)).text(), /Recebido/);
   assert.equal(account.ledger.usage("essential").used, 1);
   assert.deepEqual(seen, [
-    ["generativelanguage.googleapis.com", "one", "gemini-3.8-flash", "low"],
+    [
+      "generativelanguage.googleapis.com",
+      "one",
+      "gemini-3.5-flash-lite",
+      "minimal",
+    ],
     ["api.groq.com", "Bearer two", "openai/gpt-oss-20b", "low"],
   ]);
 });
@@ -1023,11 +1028,56 @@ test("SSE nativo do Gemini reúne trechos visíveis e termina sem marcador da Gr
   assert.doesNotMatch(stream, /oculto/);
   assert.equal(observed.length, 1);
   const [target, headers, body] = observed[0];
-  assert.match(target, /gemini-3\.8-flash:streamGenerateContent\?alt=sse$/);
+  assert.match(
+    target,
+    /gemini-3\.5-flash-lite:streamGenerateContent\?alt=sse$/,
+  );
   assert.equal(headers["x-goog-api-key"], "test-only");
   assert.equal(headers.Authorization, undefined);
   assert.ok(body.systemInstruction.parts[0].text);
   assert.equal(body.contents[0].role, "user");
   assert.equal(body.contents[0].parts.length, 2);
   assert.equal(account.ledger.usage("essential").used, 1);
+});
+
+test("pesquisa na SEP lê o verbete quando o índice só encontra notas e arquivos", async (t) => {
+  const { research } = await import("./search.js");
+  const root = "https://plato.stanford.edu";
+  const notes = root + "/entries/logic-classical/notes.html";
+  const entry = root + "/entries/logic-classical/";
+  const archive =
+    root + "/cgi-bin/encyclopedia/archinfo.cgi?entry=logic-classical";
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.includes("tavily"))
+      return Response.json({
+        results: [notes, archive].map((url) => ({
+          url,
+          title: "Record",
+          content: "metadata",
+        })),
+      });
+    requests.push([url, init.headers, init.redirect]);
+    return new Response(
+      '<h1>Classical Logic</h1><div id="preamble"><p>Introductory evidence.</p></div>',
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  });
+  const cfg = { TAVILY_API_KEY: "fixture" };
+  const results = await research(
+    "O que é lógica clássica segundo a SEP?",
+    "academic",
+    "essential",
+    cfg,
+  );
+  assert.deepEqual(requests, [[entry, undefined, "manual"]]);
+  assert.deepEqual(
+    results.map((r) => [r.url, r.excerpt]),
+    [[entry, "Introductory evidence."]],
+  );
+  assert.equal(
+    (await research("Notas da SEP", "academic", "essential", cfg))[0].url,
+    notes,
+  );
+  assert.equal(requests.length, 1);
 });

@@ -17,7 +17,7 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 | --- | --- | --- |
 | `GROQ_API_KEY` | GPT OSS 120B no Prisma, GPT OSS 20B como reserva do Essencial e transcrição | [Groq](https://console.groq.com/keys) |
 | `TAVILY_API_KEY` | Busca web e busca por domínio para o chat | [Tavily](https://app.tavily.com/) |
-| `GEMINI_API_KEY` | Gemini 3.8 Flash no Essencial e como reserva no Prisma. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `GEMINI_API_KEY` | Gemini 3.5 Flash Lite no Essencial e Gemini 3.8 Flash como reserva no Prisma. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
 | `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
 | `STRIPE_SECRET_KEY` e `STRIPE_PRICE_ID` | Cobrança mensal quando você decidir vender o Prisma | [Stripe](https://dashboard.stripe.com/) |
 
@@ -89,7 +89,7 @@ O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare W
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
-| Revolutx Essencial | 10 mensagens | Gemini 3.8 Flash, raciocínio baixo | Grátis |
+| Revolutx Essencial | 10 mensagens | Gemini 3.5 Flash Lite, respostas rápidas | Grátis |
 | Revolutx Prisma | 60 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
 
 ### Ligar a IA
@@ -106,7 +106,7 @@ Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOW
 
 O campo `ready` indica se há armazenamento e pelo menos um caminho de resposta, inclusive Workers AI. Os campos `gemini`, `groq`, `serper` e `tavily` indicam se cada chave foi encontrada. A seção `preferred` mostra o provedor que o servidor tentará primeiro em cada plano.
 
-Com `?verify=1`, a seção `catalog` consulta os catálogos do Gemini e da Groq. O resultado pode ficar em cache por um minuto. `available` indica que o modelo está visível para a chave. Para confirmar uma resposta, use o chat. Uma mensagem sem pesquisa traz o provedor que respondeu no cabeçalho HTTP `X-Revolutx-Provider`.
+Com `?verify=1`, a seção `catalog` consulta os catálogos do Gemini e da Groq. O resultado pode ficar em cache por um minuto. `available` indica que o modelo está visível para a chave. Para confirmar uma resposta, use o chat. Uma mensagem sem pesquisa traz o provedor que respondeu no cabeçalho HTTP `X-Revolutx-Provider`. Se houve troca, `X-Revolutx-Fallback` identifica o motivo pelo código HTTP, por `timeout` (demora) ou `network` (falha de conexão).
 
 * `missing` indica que a chave está ausente ou vazia. Verifique a versão ativa em Produção.
 * `denied` indica que o serviço recusou o acesso. Confira a validade e as restrições da chave.
