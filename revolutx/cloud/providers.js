@@ -44,6 +44,8 @@ export function routing(env, tier) {
   return choices;
 }
 
+// This Worker uses the June 2026 compatibility date. Manual mode keeps
+// credentials on the original host. Handle 3xx as failures via Response.ok.
 export function externalCompletion(provider, tier, messages, env, signal) {
   const google = provider === "gemini";
   const paid = tier === "prisma";
@@ -58,7 +60,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
     (google ? googleBase + "/openai" : groqBase) + "/chat/completions",
     {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + credential(env, provider),
@@ -87,7 +89,7 @@ async function catalog(env, provider) {
         headers: google
           ? { "x-goog-api-key": key }
           : { Authorization: "Bearer " + key },
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(6000),
       },
     );

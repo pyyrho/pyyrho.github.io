@@ -28,7 +28,7 @@ async function indexed(env, q, domains, limit, signal) {
       const res = await fetch("https://api.tavily.com/search", {
         method: "POST",
         signal,
-        redirect: "error",
+        redirect: "manual",
         headers: {
           Authorization: "Bearer " + credential(env, "tavily"),
           "Content-Type": "application/json",
@@ -62,7 +62,7 @@ async function indexed(env, q, domains, limit, signal) {
   const r = await fetch("https://google.serper.dev/search", {
     method: "POST",
     signal,
-    redirect: "error",
+    redirect: "manual",
     headers: {
       "X-API-KEY": credential(env, "serper"),
       "Content-Type": "application/json",

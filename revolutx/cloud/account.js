@@ -90,8 +90,9 @@ async function requestCompletion(tier, messages, env) {
     }
     if (response.ok || !hasNext) return { response, provider };
     const retryable =
-      [401, 403, 404, 408, 429].includes(response.status) ||
-      response.status >= 500;
+      [301, 302, 303, 307, 308, 401, 403, 404, 408, 429].includes(
+        response.status,
+      ) || response.status >= 500;
     let badKey = false;
     if (response.status === 400 && provider === "gemini") {
       const problem = await response.json().catch(() => null);

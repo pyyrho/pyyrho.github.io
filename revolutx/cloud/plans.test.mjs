@@ -966,3 +966,28 @@ test("uma resposta parcial interrompida não é reenviada a outro provedor", asy
   assert.equal(calls.mock.callCount(), 1);
   assert.equal(account.ledger.usage("essential").used, 0);
 });
+
+test("redirecionamentos não recebem a chave e a reserva usa a própria credencial", async (t) => {
+  const { chat } = serve(storage(), {
+    ...env,
+    GEMINI_API_KEY: "a",
+    GROQ_API_KEY: "b",
+  });
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    seen.push([
+      new URL(url).hostname,
+      init.redirect,
+      init.headers.Authorization,
+    ]);
+    return seen.length === 1
+      ? Response.redirect("https://elsewhere.invalid/", 307)
+      : packet("Recebido");
+  });
+  const res = await chat(crypto.randomUUID());
+  assert.match(await res.text(), /Recebido/);
+  assert.deepEqual(seen, [
+    ["generativelanguage.googleapis.com", "manual", "Bearer a"],
+    ["api.groq.com", "manual", "Bearer b"],
+  ]);
+});

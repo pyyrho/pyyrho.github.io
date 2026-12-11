@@ -131,7 +131,7 @@ export async function handleMedia(request, kind, account, tier, day) {
           "https://api.groq.com/openai/v1/audio/transcriptions",
           {
             method: "POST",
-            redirect: "error",
+            redirect: "manual",
             headers: { Authorization: "Bearer " + credential(env, "groq") },
             body: form,
             signal: AbortSignal.timeout(80000),

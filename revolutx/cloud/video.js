@@ -5,7 +5,7 @@ async function gateway(env, action, body) {
     "https://ai-gateway.vercel.sh/v4/ai/video-model/" + action,
     {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(18000),
       headers: {
         Authorization: "Bearer " + env.AI_GATEWAY_API_KEY,

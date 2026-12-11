@@ -40,7 +40,7 @@ async function stripe(env, path, params = {}, key = "") {
       (!post && fields.size ? "?" + fields : ""),
     {
       method: post ? "POST" : "GET",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(7000),
       headers: {
         Authorization: "Bearer " + env.STRIPE_SECRET_KEY,

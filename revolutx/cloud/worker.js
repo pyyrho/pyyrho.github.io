@@ -15,7 +15,7 @@ async function identity(request) {
     );
   const res = await fetch("https://api.puter.com/whoami", {
     headers: { Authorization: token },
-    redirect: "error",
+    redirect: "manual",
     cache: "no-store",
     signal: AbortSignal.timeout(7000),
   });
