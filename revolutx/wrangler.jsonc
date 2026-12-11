@@ -3,6 +3,7 @@
   "name": "revolutx-studio",
   "main": "cloud/worker.js",
   "keep_vars": true,
+  "build": { "command": "node cloud/bind-build-secrets.mjs" },
   "compatibility_date": "2026-06-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "ai":{"binding":"AI"},
