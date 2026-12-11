@@ -95,7 +95,17 @@ export function interpret(messages, mode = "auto", format = "natural") {
     "Não use travessões decorativos. Preserve código, URLs, símbolos, intervalos e sinais de menos. Explique siglas quando necessário. Dê exemplos só quando ajudarem a esclarecer a resposta. Use contexto recente para resolver referências, sem recuperar temas abandonados.",
     "Em lógica e matemática diferencie premissas, conclusão e prova. Confira a validade de cada inferência, hipóteses, contraexemplos e casos extremos. Se o pedido for uma demonstração, apresente a justificativa verificável, sem expor raciocínio privado.",
   ];
+  if (
+    /\b(?:logica|logico|validade|inferencias?|semantica|tautologia|deducao|premissas?|proposicoes|proposicao|quantificadores?|silogismo|sintaxe|implicacao|contradicao|argumento valido)\b|[∀∃⊢⊨∧∨]/.test(
+      q,
+    )
+  ) {
+    hints.push(
+      "Em lógica formal, especifique o sistema quando fizer diferença. Distinga o que é demonstrável pelas regras do que decorre semanticamente. A verdade de uma sentença é avaliada numa interpretação ou valoração e não exige observação empírica. Um argumento é válido quando não há interpretação que torne todas as premissas verdadeiras e a conclusão falsa. Uma única interpretação contrária basta para refutar a validade. Preserve o escopo da negação e a ordem dos quantificadores. Aplique só as distinções relevantes ao pedido, em linguagem adequada ao nível da pessoa.",
+    );
+  }
   const asks =
+    /[?？]/.test(q) ||
     /\b(?:por que|pq|oq|o que|qual|quais|quando|onde|quem|como|explique|explica|calcule|compare|resolva|analise|prove|demonstre|quanto|defina|me diga|liste|mostre|ajude|ajuda|me ensine|preciso)\b/.test(
       q,
     );
@@ -112,7 +122,7 @@ export function interpret(messages, mode = "auto", format = "natural") {
   )
     hints.push(
       asks || intent !== "off"
-        ? "Há humor e uma pergunta concreta. Responda à pergunta com rigor, mesmo com risadas."
+        ? "Há humor e uma pergunta concreta. Comece pela resposta e mantenha o rigor, sem repetir a risada ou explicar a brincadeira. Respeite a extensão pedida."
         : "Se for apenas uma brincadeira, retribua de leve, em uma frase, sem explicar a piada nem ridicularizar a pessoa.",
     );
   if (/\b(?:prefere|acha|recomenda|opiniao|melhor|favorit[oa])\b/.test(q))

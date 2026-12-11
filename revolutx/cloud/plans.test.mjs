@@ -1174,6 +1174,9 @@ test("risada não apaga uma pergunta séria, e conversa casual não aciona a bus
   );
   assert.equal(question.intent, "off");
   assert.match(question.guidance, /pergunta concreta/);
+  assert.match(question.guidance, /sem repetir a risada/);
+  assert.match(question.guidance, /interpretação ou valoração/);
+  assert.doesNotMatch(joke.guidance, /interpretação ou valoração/);
   assert.match(question.guidance, /parágrafos curtos/);
   assert.match(interpret(sample, "auto", "prose").guidance, /sem títulos/);
   assert.match(
