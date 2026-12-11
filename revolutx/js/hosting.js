@@ -3,7 +3,8 @@ import { plans } from "./plan-catalog.js";
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 let backend = local ? location.origin : workerOrigin,
   ready = false,
-  billing = false;
+  billing = false,
+  billingApex = false;
 let features = {},
   googleId = publicGoogleClient;
 export const googleClient = () => googleId;
@@ -41,7 +42,8 @@ export async function videoRequest(body) {
 export const toolReady = (key) => ready && features[key] === true;
 export const hasHostedEngine = () => ready;
 export const hasPlanBackend = () => Boolean(backend);
-export const hasBilling = () => billing;
+export const hasBilling = (tier = "prisma") =>
+  tier === "apex" ? billingApex : billing;
 export async function discoverWorker() {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const address =
@@ -70,6 +72,7 @@ export async function discoverWorker() {
       backend = url.origin;
       ready = status.ready === true;
       billing = status.billing === true;
+      billingApex = status.billingApex === true;
     }
   } catch {}
 }
@@ -117,10 +120,15 @@ export async function profileRequest(fields) {
 export async function accountInfo() {
   return (await api("account")).json();
 }
-export async function billingLink(action) {
+export async function billingLink(action, tier) {
   if (!["checkout", "portal"].includes(action))
     throw new Error("Operação inválida.");
-  const { url } = await (await api(action, { method: "POST" })).json();
+  const { url } = await (
+    await api(action, {
+      method: "POST",
+      body: action === "checkout" ? { tier } : undefined,
+    })
+  ).json();
   const destination = new URL(url);
   if (
     destination.protocol !== "https:" ||
@@ -157,7 +165,12 @@ export async function hostedReply(
 ) {
   const response = await api("chat", {
     method: "POST",
-    body: { messages, id, search: options.search || "auto" },
+    body: {
+      messages,
+      id,
+      format: options.format,
+      search: options.search || "auto",
+    },
     signal,
   });
   onModel(plans[response.headers.get("X-Revolutx-Plan")]?.name || "Revolutx");

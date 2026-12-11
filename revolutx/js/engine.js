@@ -1,6 +1,6 @@
 import { modes } from "./catalog.js";
 import { hostedReply } from "./hosting.js";
-import { responseRules } from "./research.js";
+
 export function context(messages, memories, mode, local, preferences = "") {
   const system =
     "Você é Revolutx, uma assistente de IA. Responda no idioma do usuário, por padrão em português brasileiro. Seja precisa, cuidadosa e direta. " +
@@ -10,7 +10,7 @@ export function context(messages, memories, mode, local, preferences = "") {
     "\n" +
     (local
       ? "Diferencie fato e hipótese. Indique incerteza. Sem consulta atual, não invente fontes ou dados recentes."
-      : responseRules);
+      : "Considere a preferência de organização do usuário e a prioridade do pedido atual.");
   const remaining = local ? 5300 : 85000;
   const history = [];
   let used = 0;

@@ -26,12 +26,17 @@ export function credential(env, service) {
 }
 
 const gemini = "gemini-3.5-flash-lite";
+const apexModel = "gemini-4-hydrogen";
 const geminiReasoning = "gemini-3.8-flash";
 const groqLarge = "openai/gpt-oss-120b";
 const groqSmall = "openai/gpt-oss-20b";
 const googleBase = "https://generativelanguage.googleapis.com/v1beta";
 const groqBase = "https://api.groq.com/openai/v1";
-const order = { essential: ["gemini", "groq"], prisma: ["groq", "gemini"] };
+const order = {
+  essential: ["gemini", "groq"],
+  prisma: ["groq", "gemini"],
+  apex: ["gemini", "groq"],
+};
 
 export function configured(env) {
   return Object.fromEntries(
@@ -48,13 +53,21 @@ export function routing(env, tier) {
 // This Worker uses the June 2026 compatibility date. Manual mode keeps
 // credentials on the original host. Handle 3xx as failures via Response.ok.
 export function externalCompletion(provider, tier, messages, env, signal) {
-  const paid = tier === "prisma";
+  const paid = tier !== "essential";
   const key = credential(env, provider);
   const headers = { "Content-Type": "application/json" };
   const options = { method: "POST", signal, redirect: "manual", headers };
   if (provider === "gemini") {
     headers["x-goog-api-key"] = key;
     const [system, ...turns] = messages;
+    const complex =
+      tier === "apex" &&
+      /\b(demonstre|prova|prove|teorema|matematica|logica|deducao|axioma|integral|calcule|resolva|equacao|demonstracao|contraexemplo|algoritmo|inducao|derivada|geometria|analise formal|calculo|algebra|corolario|probabilidade|matriz|logaritmo|conjectura|limite|conjunto|predicados|combinatoria|demonstrar|demonstracoes|inferencias?)\b|[∫∑√∀∃⇒⊢∧∨¬⇔≡∞]|\\(?:frac|sum|int|lim|forall|exists)\b/i.test(
+        turns
+          .at(-1)
+          .content.normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, ""),
+      );
     const contents = [];
     for (const message of turns) {
       const role = message.role === "assistant" ? "model" : "user";
@@ -64,7 +77,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
     return fetch(
       googleBase +
         "/models/" +
-        (paid ? geminiReasoning : gemini) +
+        (tier === "apex" ? apexModel : paid ? geminiReasoning : gemini) +
         ":streamGenerateContent?alt=sse",
       {
         ...options,
@@ -72,8 +85,10 @@ export function externalCompletion(provider, tier, messages, env, signal) {
           systemInstruction: { parts: [{ text: system.content }] },
           contents,
           generationConfig: {
-            maxOutputTokens: paid ? 4800 : 2048,
-            thinkingConfig: { thinkingLevel: paid ? "high" : "minimal" },
+            maxOutputTokens: tier === "apex" ? 16384 : paid ? 4800 : 2048,
+            thinkingConfig: {
+              thinkingLevel: complex ? "xhigh" : paid ? "high" : "minimal",
+            },
           },
         }),
       },
@@ -85,7 +100,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
     body: JSON.stringify({
       model: paid ? groqLarge : groqSmall,
       include_reasoning: false,
-      max_completion_tokens: paid ? 4800 : 1400,
+      max_completion_tokens: tier === "apex" ? 8192 : paid ? 4800 : 1400,
       reasoning_effort: paid ? "high" : "low",
       messages,
       stream: true,
@@ -95,13 +110,13 @@ export function externalCompletion(provider, tier, messages, env, signal) {
 
 // Explicit status checks only read model catalogs. Never relay upstream bodies,
 // provider error messages, headers or key fragments to the caller.
-async function catalog(env, provider) {
+async function catalog(env, provider, model = gemini) {
   const key = credential(env, provider);
   if (!key) return "missing";
   const google = provider === "gemini";
   try {
     const res = await fetch(
-      google ? googleBase + "/models/" + gemini : groqBase + "/models",
+      google ? googleBase + "/models/" + model : groqBase + "/models",
       {
         headers: google
           ? { "x-goog-api-key": key }
@@ -116,7 +131,7 @@ async function catalog(env, provider) {
     if (!res.ok) return "unavailable";
     const body = await res.json();
     const ok = google
-      ? body?.name === "models/" + gemini
+      ? body?.name === "models/" + model
       : body?.data?.some((m) => m.id === groqLarge && m.active !== false);
     return ok ? "available" : "model_unavailable";
   } catch {
@@ -131,7 +146,8 @@ export async function verifyProviders(env) {
   const result = await Promise.all([
     catalog(env, "gemini"),
     catalog(env, "groq"),
-  ]).then(([gemini, groq]) => ({ gemini, groq }));
+    catalog(env, "gemini", apexModel),
+  ]).then(([gemini, groq, apex]) => ({ gemini, groq, apex }));
   catalogCache.set(env, { until: Date.now() + 60000, result });
   return result;
 }

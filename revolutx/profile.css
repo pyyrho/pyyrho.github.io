@@ -384,3 +384,26 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.google-profile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.google-profile span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.google-profile strong {
+  font-size: 0.87rem;
+}
+.google-profile .textlink {
+  padding-inline: 0;
+  text-align: left;
+}

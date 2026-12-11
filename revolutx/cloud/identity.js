@@ -1,3 +1,5 @@
+import { googlePhoto } from "../js/profile-options.js";
+import { syncGoogleProfile } from "./profile.js";
 import { ServiceError } from "./billing.js";
 const utf8 = new TextEncoder();
 const hex = (bytes) =>
@@ -69,7 +71,18 @@ export async function googleIdentity(jwt, client) {
       !data.email
     )
       throw Error();
-    return { id: await digest("google:" + data.sub), email: data.email };
+    return {
+      id: await digest("google:" + data.sub),
+      email: data.email,
+      name:
+        typeof data.name === "string"
+          ? data.name
+              .replace(/[\u0000-\u001f]/g, " ")
+              .trim()
+              .slice(0, 48)
+          : "",
+      picture: googlePhoto(data.picture),
+    };
   } catch {
     throw denied();
   }
@@ -110,7 +123,7 @@ export function initIdentity(sql) {
   );
 }
 export async function authenticate(sql, request, action) {
-  const { email, password, id } = await request.json();
+  const { email, password, id, name, picture } = await request.json();
   const profile = () =>
     sql.exec("SELECT * FROM profile WHERE singleton=1").toArray()[0];
   let person = profile();
@@ -150,6 +163,14 @@ export async function authenticate(sql, request, action) {
     sql.exec("INSERT INTO profile VALUES(1,?,?,?)", email, salt, verifier);
   } else if (!person)
     sql.exec("INSERT INTO profile VALUES(1,?,NULL,NULL)", email);
+  if (action === "google") {
+    sql.exec("UPDATE profile SET email=? WHERE singleton=1", email);
+    syncGoogleProfile(sql, {
+      email,
+      name: name || "",
+      photo: googlePhoto(picture),
+    });
+  }
   const secret = random();
   sql.exec(
     "INSERT INTO sessions VALUES(?,?)",

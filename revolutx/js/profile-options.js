@@ -23,3 +23,19 @@ export const emptyProfile = Object.freeze({
   finish: "silver",
   version: 0,
 });
+
+export function googlePhoto(value) {
+  if (typeof value !== "string" || !value || value.length > 1500) return "";
+  try {
+    const u = new URL(value);
+    if (
+      u.protocol === "https:" &&
+      /^lh\d+\.googleusercontent\.com$/.test(u.hostname) &&
+      !u.username &&
+      !u.password &&
+      !u.port
+    )
+      return u.href;
+  } catch {}
+  return "";
+}

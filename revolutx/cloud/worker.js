@@ -92,6 +92,9 @@ async function chatBody(request) {
     );
   return JSON.stringify({
     id: data.id,
+    ...(["natural", "prose", "structured"].includes(data.format)
+      ? { format: data.format }
+      : {}),
     ...(["academic", "web", "community", "off", "auto"].includes(data.search)
       ? { search: data.search }
       : {}),
@@ -148,6 +151,7 @@ export default {
           preferred: {
             essential: routing(env, "essential")[0] || null,
             prisma: routing(env, "prisma")[0] || null,
+            apex: routing(env, "apex")[0] || null,
           },
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
@@ -160,6 +164,7 @@ export default {
             audio: Boolean(keys.groq || env.AI),
           },
           billing: canBill(env),
+          billingApex: canBill(env, "apex"),
         });
       } else {
         if (
@@ -287,6 +292,25 @@ export default {
               "Entre na sua conta Revolutx.",
             );
           owner = "puter:" + (await identity(request));
+        }
+        if (path === "/api/checkout") {
+          let tier = "prisma";
+          if (request.body) {
+            try {
+              tier = JSON.parse(
+                await (await limitedBody(request, 512)).text(),
+              ).tier;
+            } catch {
+              throw new ServiceError(
+                400,
+                "invalid",
+                "Escolha um plano válido.",
+              );
+            }
+          }
+          if (tier !== "prisma" && tier !== "apex")
+            throw new ServiceError(400, "invalid", "Escolha um plano válido.");
+          body = JSON.stringify({ tier });
         }
         if (path === "/api/sync" || path === "/api/video")
           body = await limitedBody(

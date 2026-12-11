@@ -180,6 +180,7 @@ function dismiss() {
   if (modal.open) modal.close();
 }
 function show(title, body, focus = "") {
+  endQuick();
   const already = modal.open;
   $("#dialog-body").innerHTML =
     '<div class="dialog-head"><h2 id="dialog-title">' +
@@ -223,6 +224,7 @@ function setDraft(v) {
   safeStorage.set("rx-draft:" + db.scope + ":" + draftKey, v);
 }
 function readRoute() {
+  endQuick();
   const [raw, arg] = location.hash.slice(1).split("/");
   page = Object.hasOwn(pages, raw)
     ? raw
@@ -379,7 +381,7 @@ function composer() {
     '">' +
     esc(draft) +
     "</textarea>" +
-    '<button type="button" class="toolbutton" data-act="voice-tools" aria-label="Áudio e ditado">' +
+    '<button type="button" class="toolbutton" data-act="quick-voice" aria-label="Gravar áudio" title="Gravar áudio">' +
     icon("mic") +
     "</button>" +
     (isJob
@@ -781,18 +783,6 @@ function msgView(m) {
     imageMarkup(m) +
     videoMarkup(m) +
     sourceList(m.sources) +
-    (m.model
-      ? '<small class="model-credit">' +
-        esc(m.model) +
-        (Number.isFinite(m.firstTextMs)
-          ? " · primeiro texto em " +
-            (m.firstTextMs / 1000).toLocaleString("pt-BR", {
-              maximumFractionDigits: 1,
-            }) +
-            " s"
-          : "") +
-        "</small>"
-      : "") +
     (m.file
       ? '<span class="filechip">' +
         icon("file", 13) +
@@ -879,7 +869,9 @@ async function refreshPlan() {
       region.innerHTML = planContents(owner, data);
       usageTimer = setTimeout(
         refreshPlan,
-        Math.max(1000, data.resetsAt - Date.now() + 500),
+        Number.isFinite(data.resetsAt) && data.resetsAt > Date.now()
+          ? Math.min(86401000, data.resetsAt - Date.now() + 500)
+          : 60000,
       );
     }
   } catch (e) {
@@ -945,6 +937,7 @@ function render() {
       : "") +
     views[page]() +
     "</div>";
+  if (quick) drawVoice();
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
@@ -1334,6 +1327,7 @@ function scrollChat() {
   });
 }
 async function submit(retry = false) {
+  if (quick) return;
   if (job) {
     notice("Há uma resposta em andamento.");
     return;
@@ -1479,10 +1473,12 @@ async function submit(retry = false) {
       request.controller.signal,
       (name) => {
         request.model = name;
-        if (name !== "Revolutx Prisma") $("#live .live-companion")?.remove();
+        if (!["Revolutx Prisma", "Revolutx Ápice"].includes(name))
+          $("#live .live-companion")?.remove();
       },
       turnId,
       {
+        format: settingValue("format"),
         search: turns.at(-1)?.search || db.pref("search-mode", "auto"),
         onSources: (rows) => {
           request.sources = uniqueSources(rows, 8);
@@ -1515,20 +1511,20 @@ async function submit(retry = false) {
       });
     if (request.controller.signal.aborted) notice("Geração interrompida.");
     else if (e.code === "quota") {
-      const offer = e.usage?.tier === "essential";
+      const offer = e.usage?.tier !== "apex";
       show(
         "Limite diário atingido",
         '<p class="help">Você usou as ' +
           Number(e.usage.limit) +
           " mensagens do seu plano. A cota renova à meia-noite de Brasília e sua conversa fica salva.</p>" +
           (offer
-            ? '<p class="modal-note">Com o Revolutx Prisma você pode continuar com uma cota maior e um modelo de maior capacidade.</p>'
+            ? '<p class="modal-note">Veja os planos com mais mensagens e recursos de raciocínio.</p>'
             : "") +
           '<div class="dialog-foot">' +
           button("close", "Voltar") +
           button(
             "go",
-            offer ? "Conhecer o Prisma" : "Ver meu uso",
+            offer ? "Comparar planos" : "Ver meu uso",
             "layers",
             "primary",
             "planos",
@@ -1632,6 +1628,156 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 let dictation = null;
+// A single session owns the microphone, transcription and original draft.
+let quick = null;
+function drawVoice() {
+  const form = $("#composer");
+  if (!form) return;
+  form.classList.toggle("listening", Boolean(quick));
+  if (!quick) {
+    $("#quick-voice")?.remove();
+    return;
+  }
+  if (!$("#quick-voice")) {
+    const row = document.createElement("div");
+    row.id = "quick-voice";
+    row.innerHTML =
+      '<button type="button" class="toolbutton" data-act="cancel-quick" aria-label="Cancelar gravação">' +
+      icon("close") +
+      '</button><span class="quick-label" role="status"></span><span class="quick-bars" aria-hidden="true">' +
+      "<b></b>".repeat(9) +
+      '</span><time></time><button type="button" class="send" data-act="finish-quick" aria-label="Concluir e transcrever">' +
+      icon("check") +
+      "</button>";
+    form.append(row);
+  }
+  const row = $("#quick-voice");
+  const active = quick.state === "Gravando" || quick.state === "Ouvindo";
+  row.classList.toggle("active", active);
+  row.querySelector(".quick-label").textContent = quick.state;
+  row.querySelector(".send").disabled = !active;
+  row.querySelector("time").hidden = !active;
+  updateVoiceTime();
+}
+function updateVoiceTime() {
+  const time = $("#quick-voice time");
+  if (!time || !quick?.start) return;
+  const elapsed = Math.floor((performance.now() - quick.start) / 1000);
+  time.textContent =
+    Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0");
+}
+function endQuick(message = "") {
+  const active = quick;
+  if (!active) return;
+  quick = null;
+  clearInterval(active.timer);
+  clearTimeout(active.limit);
+  active.abort.abort();
+  closeVoice();
+  active.speech?.abort();
+  drawVoice();
+  if (message) notice(message);
+}
+function finishQuick() {
+  if (!quick || !quick.start || quick.state === "Transcrevendo…") return;
+  quick.state = "Transcrevendo…";
+  drawVoice();
+  if (quick.speech) quick.speech.stop();
+  else stopVoice();
+}
+async function quickVoice() {
+  if (quick || audioPending || dictation) return;
+  const cloud = user && recordingAvailable() && toolReady("audio");
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!cloud && !Speech) {
+    notice(
+      user
+        ? "Microfone indisponível. Confira a permissão ou use o menu de ferramentas."
+        : "Entre na conta para gravar áudio neste navegador.",
+    );
+    return;
+  }
+  $("#prompt")?.blur();
+  const active = (quick = {
+    state: "Abrindo microfone…",
+    abort: new AbortController(),
+    scope: db.scope,
+    draft: draftKey,
+  });
+  drawVoice();
+  const valid = () =>
+    quick === active && draftKey === active.draft && active.scope === db.scope;
+  const started = (label) => {
+    if (!valid()) return;
+    active.start = performance.now();
+    active.state = label;
+    active.timer = setInterval(updateVoiceTime, 500);
+    drawVoice();
+  };
+  const fail = (message) => {
+    if (quick === active) endQuick(message);
+  };
+  const done = (text) => {
+    if (!valid()) return;
+    endQuick();
+    if (text?.trim()) mergeTranscript(text);
+    else notice("Não ouvi sua fala. Tente gravar de novo.");
+  };
+  if (cloud) {
+    await startVoice(
+      async (file) => {
+        if (!valid()) return;
+        if (!file.size || file.size > 6 * 1024 * 1024)
+          return fail("Grave novamente um trecho mais curto, de até 6 MB.");
+        active.state = "Transcrevendo…";
+        drawVoice();
+        clearTimeout(active.limit);
+        active.limit = setTimeout(
+          () => fail("A transcrição demorou demais. Tente novamente."),
+          90000,
+        );
+        try {
+          const result = await mediaRequest(
+            "audio",
+            file,
+            id(),
+            active.abort.signal,
+          );
+          done(result.text);
+        } catch (e) {
+          fail(e.message);
+        }
+      },
+      (message, recording) => (recording ? started("Gravando") : fail(message)),
+    );
+  } else {
+    try {
+      const speech = (active.speech = new Speech());
+      speech.lang = "pt-BR";
+      speech.continuous = true;
+      speech.interimResults = true;
+      let text = "";
+      speech.onstart = () => started("Ouvindo");
+      speech.onresult = (e) => {
+        text = Array.from(e.results, (row) => row[0].transcript).join(" ");
+      };
+      speech.onerror = () =>
+        fail("Confira a permissão do microfone e tente novamente.");
+      speech.onend = () => done(text);
+      active.limit = setTimeout(() => {
+        if (valid()) finishQuick();
+      }, 90000);
+      speech.start();
+    } catch {
+      fail("Não foi possível iniciar o ditado neste navegador.");
+    }
+  }
+}
+window.addEventListener("pagehide", () => endQuick());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && quick && quick.state !== "Transcrevendo…") endQuick();
+});
+
 function voiceDialog() {
   const available = toolReady("audio");
   const recognition =
@@ -1812,7 +1958,7 @@ async function dispatch(act, key = "") {
       if (!toolReady("image")) {
         show(
           "Criar imagem",
-          '<p class="help">A criação de imagens será liberada quando o estúdio ativar o servidor. No Essencial há uma imagem por dia. No Prisma são cinco.</p>',
+          '<p class="help">A criação de imagens será liberada quando o estúdio ativar o servidor. No Essencial há uma imagem por dia. No Prisma e no Ápice são cinco.</p>',
         );
         break;
       }
@@ -1820,6 +1966,15 @@ async function dispatch(act, key = "") {
       dismiss();
       render();
       $("#prompt")?.focus();
+      break;
+    case "quick-voice":
+      await quickVoice();
+      break;
+    case "finish-quick":
+      finishQuick();
+      break;
+    case "cancel-quick":
+      endQuick();
       break;
     case "voice-tools":
       voiceDialog();
@@ -1867,10 +2022,15 @@ async function dispatch(act, key = "") {
       if (!user || openingPayment) break;
       openingPayment = true;
       const owner = user;
-      const control = main.querySelector('[data-act="' + act + '"]');
+      const control = main.querySelector(
+        '[data-act="' +
+          act +
+          '"]' +
+          (act === "checkout" ? '[data-id="' + key + '"]' : ""),
+      );
       if (control) control.disabled = true;
       try {
-        const destination = await billingLink(act);
+        const destination = await billingLink(act, key);
         if (user === owner && page === "planos") location.assign(destination);
       } catch (e) {
         notice(e.message);
@@ -2264,7 +2424,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     searchDialog();
   }
-  if (e.key === "Escape") openMenu(false);
+  if (e.key === "Escape") {
+    endQuick();
+    openMenu(false);
+  }
   if (
     e.key === "Enter" &&
     !e.shiftKey &&
@@ -2319,7 +2482,7 @@ modal.addEventListener("click", (e) => {
   }
 });
 modal.addEventListener("close", () => {
-  closeVoice();
+  if (!quick) closeVoice();
   dictation?.abort();
   dictation = null;
   voiceCycle++;
@@ -2399,7 +2562,7 @@ async function init() {
     void db
       .sync()
       .then(() => {
-        if (!job && !modal.open && !$("#prompt:focus")) readRoute();
+        if (!job && !quick && !modal.open && !$("#prompt:focus")) readRoute();
       })
       .catch(() => {});
 }

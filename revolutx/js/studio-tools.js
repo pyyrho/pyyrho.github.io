@@ -247,11 +247,20 @@ export async function startVoice(onBlob, status) {
       stream.getTracks().forEach((t) => t.stop());
       if (recorderSession === session) recorderSession = null;
       if (!session.discard)
-        onBlob(new Blob(chunks, { type: rec.mimeType.split(";")[0] }));
+        onBlob(
+          new Blob(chunks, {
+            type: (
+              rec.mimeType ||
+              chunks[0]?.type ||
+              type ||
+              "audio/webm"
+            ).split(";")[0],
+          }),
+        );
     };
     rec.start(500);
     timer = setTimeout(session.stop, 90000);
-    status("Gravando… Toque em Concluir quando terminar.");
+    status("Gravando… Toque em Concluir quando terminar.", true);
   } catch {
     stream?.getTracks().forEach((t) => t.stop());
     if (recorderSession === session) recorderSession = null;

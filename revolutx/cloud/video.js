@@ -93,7 +93,7 @@ export async function videoJob(sql, env, request, tier, day) {
       day,
     )
     .toArray()[0].n;
-  if (used >= (tier === "prisma" ? 2 : 1))
+  if (used >= (tier === "essential" ? 1 : 2))
     throw new ServiceError(
       429,
       "video_limit",

@@ -1,5 +1,5 @@
 import { credential } from "./providers.js";
-import { monthlyCentavos } from "../js/plan-catalog.js";
+import { plans, isPaid } from "../js/plan-catalog.js";
 
 export class ServiceError extends Error {
   constructor(status, code, message) {
@@ -22,11 +22,16 @@ function validKey(env) {
     env.STRIPE_SECRET_KEY || "",
   );
 }
-export const canBill = (env) =>
+function priceId(env, tier) {
+  return tier === "apex" ? env.STRIPE_APEX_PRICE_ID : env.STRIPE_PRICE_ID;
+}
+export const canBill = (env, tier = "prisma") =>
   Boolean(
-    validKey(env) &&
-      env.STRIPE_PRICE_ID &&
-      credential(env, "groq") &&
+    isPaid(tier) &&
+      validKey(env) &&
+      priceId(env, tier) &&
+      env.STRIPE_PRICE_ID !== env.STRIPE_APEX_PRICE_ID &&
+      credential(env, tier === "apex" ? "gemini" : "groq") &&
       env.APP_URL,
   );
 
@@ -58,11 +63,13 @@ async function stripe(env, path, params = {}, key = "") {
   if (!res.ok) throw unavailable();
   return res.json();
 }
-function matchesPrice(price, env) {
+function matchesPrice(price, env, tier) {
   return (
-    price?.id === env.STRIPE_PRICE_ID &&
+    isPaid(tier) &&
+    price?.id &&
+    price.id === priceId(env, tier) &&
     price.currency === "brl" &&
-    price.unit_amount === monthlyCentavos &&
+    price.unit_amount === plans[tier].monthly &&
     price.recurring?.interval === "month" &&
     price.recurring.interval_count === 1 &&
     price.recurring.usage_type === "licensed"
@@ -81,7 +88,11 @@ export class Billing {
     const customer = await this.storage.get(this.customerKey);
     if (!customer) return { tier: "essential", customer: null };
     const env = this.env;
-    if (!env.STRIPE_PRICE_ID || !env.STRIPE_SECRET_KEY) throw unavailable();
+    if (
+      (!env.STRIPE_PRICE_ID && !env.STRIPE_APEX_PRICE_ID) ||
+      !env.STRIPE_SECRET_KEY
+    )
+      throw unavailable();
     const result = await stripe(env, "subscriptions", {
       customer,
       status: "all",
@@ -99,17 +110,19 @@ export class Billing {
       existing = true;
       const invoice = sub.latest_invoice,
         item = sub.items.data[0];
+      const tier =
+        item?.price?.id === env.STRIPE_APEX_PRICE_ID ? "apex" : "prisma";
       const eligible =
         sub.status === "active" &&
         sub.items.data.length === 1 &&
         item.quantity === 1 &&
-        matchesPrice(item.price, env) &&
+        matchesPrice(item.price, env, tier) &&
         sub.current_period_end > Date.now() / 1000 &&
         invoice?.status === "paid" &&
         invoice.customer === customer &&
         invoice.subscription === sub.id &&
         invoice.currency === "brl" &&
-        invoice.amount_paid >= monthlyCentavos &&
+        invoice.amount_paid >= plans[tier].monthly &&
         invoice.charge;
       if (eligible) {
         const charge = await stripe(
@@ -123,7 +136,7 @@ export class Billing {
           charge.customer === customer
         ) {
           return {
-            tier: "prisma",
+            tier,
             customer,
             existing: true,
             paidThrough: sub.current_period_end * 1000,
@@ -135,15 +148,15 @@ export class Billing {
     if (result.has_more) throw unavailable();
     return { tier: "essential", customer, existing };
   }
-  async checkout() {
+  async checkout(tier = "prisma") {
     // Serialize creation within the account and persist the attempt before calling Stripe.
-    const next = this.queue.then(() => this.openCheckout());
+    const next = this.queue.then(() => this.openCheckout(tier));
     this.queue = next.catch(() => {});
     return next;
   }
-  async openCheckout() {
+  async openCheckout(tier) {
     const env = this.env;
-    if (!canBill(env)) throw unavailable();
+    if (!canBill(env, tier)) throw unavailable();
     const membership = await this.membership();
     if (membership.existing)
       throw new ServiceError(
@@ -153,9 +166,9 @@ export class Billing {
       );
     const price = await stripe(
       env,
-      "prices/" + encodeURIComponent(env.STRIPE_PRICE_ID),
+      "prices/" + encodeURIComponent(priceId(env, tier)),
     );
-    if (!price.active || !matchesPrice(price, env)) throw unavailable();
+    if (!price.active || !matchesPrice(price, env, tier)) throw unavailable();
     let customer = membership.customer;
     if (!customer) {
       const created = await stripe(
@@ -173,7 +186,23 @@ export class Billing {
         env,
         "checkout/sessions/" + encodeURIComponent(attempt.session),
       );
-      if (prior.status === "open" && prior.url) return { url: prior.url };
+      if (prior.status === "open" && prior.url) {
+        if (
+          (attempt.tier || "prisma") === tier &&
+          (!attempt.price || attempt.price === price.id)
+        )
+          return { url: prior.url };
+        // A second live checkout could produce two subscriptions.
+        const expired = await stripe(
+          env,
+          "checkout/sessions/" +
+            encodeURIComponent(attempt.session) +
+            "/expire",
+          {},
+          "rx:expire:" + attempt.key,
+        );
+        if (expired.status !== "expired") throw unavailable();
+      }
       if (prior.status === "complete") {
         const subscription =
           prior.subscription &&
@@ -193,8 +222,25 @@ export class Billing {
       }
       attempt = null;
     }
+    if (
+      attempt &&
+      ((attempt.tier || "prisma") !== tier ||
+        (attempt.price && attempt.price !== price.id))
+    )
+      throw new ServiceError(
+        409,
+        "pending",
+        "Abra novamente o pagamento do " +
+          plans[attempt.tier || "prisma"].name +
+          " para verificar a tentativa interrompida antes de mudar de plano.",
+      );
     if (!attempt) {
-      attempt = { key: crypto.randomUUID(), at: Date.now() };
+      attempt = {
+        key: crypto.randomUUID(),
+        at: Date.now(),
+        tier,
+        price: price.id,
+      };
       await this.storage.put(this.attemptKey, attempt);
     }
     const session = await stripe(

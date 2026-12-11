@@ -7,11 +7,12 @@ import {
   syncRecords,
 } from "./identity.js";
 import { videoJob } from "./video.js";
-import { plans } from "../js/plan-catalog.js";
+import { plans, isPaid } from "../js/plan-catalog.js";
 import { Billing, ServiceError, canBill } from "./billing.js";
 
 import { research } from "./search.js";
-import { routeSearch, responseRules, evidenceContext } from "../js/research.js";
+import { interpret } from "./conversation.js";
+import { responseRules, evidenceContext } from "../js/research.js";
 import { initMedia, cleanMedia, handleMedia, mediaUsage } from "./media.js";
 const dayMs = 86400000,
   offset = 3 * 3600000,
@@ -20,10 +21,9 @@ export function quotaDay(now) {
   return Math.floor((now - offset) / dayMs);
 }
 async function cloudflareCompletion(tier, messages, env) {
-  const name =
-    tier === "prisma"
-      ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-      : "@cf/google/gemma-4-26b-a4b-it";
+  const name = isPaid(tier)
+    ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    : "@cf/google/gemma-4-26b-a4b-it";
   const conversation = [];
   for (const message of messages) {
     const last = conversation.at(-1);
@@ -34,7 +34,7 @@ async function cloudflareCompletion(tier, messages, env) {
     const stream = await env.AI.run(name, {
       messages: conversation,
       stream: true,
-      max_tokens: tier === "prisma" ? 3600 : 1400,
+      max_tokens: isPaid(tier) ? 3600 : 1400,
     });
     return new Response(stream, {
       headers: { "Content-Type": "text/event-stream" },
@@ -73,7 +73,10 @@ async function requestCompletion(tier, messages, env) {
     // Limit connection time separately from the full stream so a long answer
     // isn't cut off by a short initial timeout.
     const timer = hasNext
-      ? setTimeout(() => controller.abort(), tier === "prisma" ? 30000 : 6000)
+      ? setTimeout(
+          () => controller.abort(),
+          tier === "apex" ? 55000 : isPaid(tier) ? 30000 : 6000,
+        )
       : null;
     let response;
     try {
@@ -318,7 +321,9 @@ export class RevolutxAccount {
       if (path === "/api/auth/logout") return Response.json({ ok: true });
       if (path === "/api/sync") return await syncRecords(sql, request);
       if (path === "/api/checkout")
-        return Response.json(await this.billing.checkout());
+        return Response.json(
+          await this.billing.checkout((await request.json()).tier),
+        );
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
       const membership = await this.billing.membership();
@@ -350,6 +355,7 @@ export class RevolutxAccount {
             quotaDay(Date.now()),
           ),
           billing: canBill(this.env),
+          billingApex: canBill(this.env, "apex"),
           manage: Boolean(membership.customer),
           existing: Boolean(membership.existing),
           paidThrough: membership.paidThrough,
@@ -358,19 +364,23 @@ export class RevolutxAccount {
       }
       if (path !== "/api/chat")
         throw new ServiceError(404, "missing", "Rota indisponível.");
-      const { id, messages, search = "auto" } = await request.json();
-      const intent = routeSearch(
-        messages.at(-1).content.split("\n\nAnexo de texto")[0],
-        search,
-      );
+      const { id, messages, search = "auto", format } = await request.json();
+      const { intent, query, guidance } = interpret(messages, search, format);
       const extra = messages[0].content;
       const verified = [
         {
           role: "system",
           content:
             responseRules +
-            " Data atual em Brasília: " +
+            "\n" +
+            guidance +
+            (intent === "off"
+              ? "\nNão houve pesquisa externa neste pedido. Não alegue consulta. Para fatos atuais sem confirmação, indique a limitação."
+              : "") +
+            "\nData e hora de Brasília (não infira a localização da pessoa): " +
             new Intl.DateTimeFormat("pt-BR", {
+              dateStyle: "short",
+              timeStyle: "short",
               timeZone: "America/Sao_Paulo",
             }).format(new Date()) +
             ".",
@@ -443,12 +453,7 @@ export class RevolutxAccount {
               try {
                 if (!upstream) {
                   emit({ status: "searching" });
-                  sources = await research(
-                    messages.at(-1).content,
-                    intent,
-                    entry.tier,
-                    this.env,
-                  );
+                  sources = await research(query, intent, entry.tier, this.env);
                   if (!sources.length)
                     throw new ServiceError(
                       503,

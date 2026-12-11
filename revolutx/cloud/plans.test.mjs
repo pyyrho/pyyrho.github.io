@@ -122,7 +122,7 @@ test("uma conta não ganha mensagens ao recarregar, trocar de motor ou assinar",
   const st = storage(),
     l = new Ledger(st.sql),
     now = Date.now();
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 30; i++) {
     const id = crypto.randomUUID();
     st.transactionSync(() => l.reserve(id, "essential", now));
     l.finish(id, now, "ok");
@@ -133,38 +133,39 @@ test("uma conta não ganha mensagens ao recarregar, trocar de motor ou assinar",
       st.transactionSync(() => restarted.reserve("excess", "essential", now)),
     { code: "quota" },
   );
-  assert.equal(restarted.usage("prisma", now).remaining, 50);
-  assert.equal(new Ledger(storage().sql).usage("essential", now).remaining, 10);
+  assert.equal(restarted.usage("prisma", now).remaining, 60);
+  assert.equal(restarted.usage("apex", now).remaining, 150);
+  assert.equal(new Ledger(storage().sql).usage("essential", now).remaining, 30);
 });
 test("virada da cota em Brasília e recuperação de reserva órfã", () => {
   const dayEnd = Date.UTC(2026, 9, 6, 2, 59, 59, 999),
     l = new Ledger(storage().sql);
   assert.equal(quotaDay(dayEnd) + 1, quotaDay(dayEnd + 1));
   l.reserve("a", "essential", dayEnd);
-  assert.equal(l.usage("essential", dayEnd).remaining, 9);
-  assert.equal(l.usage("essential", dayEnd + 1).remaining, 10);
+  assert.equal(l.usage("essential", dayEnd).remaining, 29);
+  assert.equal(l.usage("essential", dayEnd + 1).remaining, 30);
   l.reserve("b", "essential", dayEnd + 1);
-  assert.equal(l.usage("essential", dayEnd + 136000).remaining, 10);
+  assert.equal(l.usage("essential", dayEnd + 136000).remaining, 30);
 });
 test("pedidos concorrentes respeitam o teto e o mesmo envio é cobrado só uma vez", async (t) => {
   const { st, chat, jobs } = serve(),
-    ids = Array.from({ length: 12 }, () => crypto.randomUUID());
+    ids = Array.from({ length: 32 }, () => crypto.randomUUID());
   const upstream = t.mock.method(globalThis, "fetch", async () =>
     packet("resultado"),
   );
   const responses = await Promise.all(ids.map(chat));
   await Promise.all(jobs);
-  assert.equal(responses.filter((r) => r.status === 200).length, 10);
+  assert.equal(responses.filter((r) => r.status === 200).length, 30);
   assert.equal(responses.filter((r) => r.status === 429).length, 2);
   assert.equal(
     (await responses.find((r) => r.status === 429).json()).code,
     "quota",
   );
-  assert.equal(upstream.mock.callCount(), 10);
+  assert.equal(upstream.mock.callCount(), 30);
   const resumed = serve(st);
   const replay = await resumed.chat(ids[0]);
   assert.match(await replay.text(), /resultado/);
-  assert.equal(upstream.mock.callCount(), 10);
+  assert.equal(upstream.mock.callCount(), 30);
   assert.equal(
     JSON.parse(upstream.mock.calls[0].arguments[1].body).model,
     "openai/gpt-oss-20b",
@@ -743,7 +744,7 @@ test("chat continua no servidor quando a implantação não recebe a chave Groq"
   assert.match(await response.text(), /Olá pelo servidor!/);
   assert.match(model, /gemma-4-26b/);
 });
-test("perfil persiste e o servidor reserva os mascotes ao Prisma", async () => {
+test("perfil persiste e o servidor reserva os mascotes aos planos pagos", async () => {
   const { handleProfile } = await import("./profile.js");
   const sql = storage().sql,
     read = (tier = "essential") =>
@@ -821,6 +822,8 @@ test("Google aceita identidade assinada para o cliente correto e recusa token de
       iat: now,
       email_verified: true,
       sub: "google-subject",
+      name: "Alice Souza",
+      picture: "https://lh3.googleusercontent.com/a/portrait",
       email: "test@example.invalid",
     });
   const signature = await crypto.subtle.sign(
@@ -834,6 +837,73 @@ test("Google aceita identidade assinada para o cliente correto e recusa token de
     "test@example.invalid",
   );
   await assert.rejects(googleIdentity(jwt, "another"), (e) => e.status === 401);
+  const identity = await googleIdentity(jwt, "allowed");
+  assert.equal(identity.name, "Alice Souza");
+  assert.equal(
+    identity.picture,
+    "https://lh3.googleusercontent.com/a/portrait",
+  );
+  const { initIdentity, authenticate } = await import("./identity.js");
+  const { handleProfile } = await import("./profile.js");
+  const { sql } = storage();
+  initIdentity(sql);
+  const login = (data) =>
+    authenticate(
+      sql,
+      new Request("https://account.internal/google", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+      "google",
+    );
+  await login(identity);
+  const current = async () =>
+    (
+      await handleProfile(
+        sql,
+        new Request("https://account.internal/api/profile"),
+        "essential",
+      )
+    ).json();
+  const save = (data) =>
+    handleProfile(
+      sql,
+      new Request("https://account.internal/api/profile", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+      "essential",
+    );
+  const first = await current();
+  assert.equal(first.profile.photo, identity.picture);
+  assert.equal(first.google.email, identity.email);
+  assert.equal(first.profile.name, identity.name);
+  await assert.rejects(
+    save({
+      ...first.profile,
+      photo: "https://lh3.googleusercontent.com/not-verified",
+    }),
+    { code: "profile" },
+  );
+  await save({ ...first.profile, name: "Lia", photo: "", portrait: "cat" });
+  await login({
+    ...identity,
+    name: "Alice Dias",
+    picture: identity.picture + "2",
+  });
+  const custom = await current();
+  assert.equal(custom.profile.name, "Lia");
+  assert.equal(custom.profile.photo, "");
+  assert.equal(custom.profile.portrait, "cat");
+  await save({
+    ...custom.profile,
+    name: custom.google.name,
+    photo: custom.google.photo,
+    portrait: "person",
+  });
+  await login(identity);
+  assert.equal((await current()).profile.photo, identity.picture);
+  assert.equal((await current()).profile.name, identity.name);
 });
 
 test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados", async (t) => {
@@ -846,12 +916,15 @@ test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados"
     SERPER_API_KEY: "teste-web",
   };
   const calls = t.mock.method(globalThis, "fetch", async (url, opts) => {
-    assert.equal(
-      url,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",
+    assert.ok(
+      ["gemini-3.5-flash-lite", "gemini-4-hydrogen"].some(
+        (model) =>
+          url ===
+          "https://generativelanguage.googleapis.com/v1beta/models/" + model,
+      ),
     );
     assert.equal(opts.headers["x-goog-api-key"], "nova-chave");
-    return Response.json({ name: "models/gemini-3.5-flash-lite" });
+    return Response.json({ name: "models/" + url.split("/").at(-1) });
   });
   const status = async (params = "", variables = cfg) =>
     (
@@ -869,13 +942,17 @@ test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados"
   assert.equal(normal.tools.audio, false);
   assert.equal(normal.preferred.essential, "gemini");
   const data = await status("?verify=1");
-  assert.deepEqual(data.catalog, { gemini: "available", groq: "missing" });
+  assert.deepEqual(data.catalog, {
+    gemini: "available",
+    groq: "missing",
+    apex: "available",
+  });
   assert.doesNotMatch(
     JSON.stringify(data),
     /nova-chave|chave-anterior|teste-web/,
   );
   await status("?verify=1");
-  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(calls.mock.callCount(), 2);
   const empty = await status("", {
     ACCOUNTS: {},
     GOOGLE_CLIENT_ID: "id",
@@ -1080,4 +1157,194 @@ test("pesquisa na SEP lê o verbete quando o índice só encontra notas e arquiv
     notes,
   );
   assert.equal(requests.length, 1);
+});
+
+import { interpret } from "./conversation.js";
+import { searchOptions } from "./search.js";
+
+function conversation(...turns) {
+  return [sample[0], ...turns.map((content) => ({ role: "user", content }))];
+}
+test("risada não apaga uma pergunta séria, e conversa casual não aciona a busca", () => {
+  const joke = interpret(conversation("kkkkkk boa"));
+  assert.equal(joke.intent, "off");
+  assert.match(joke.guidance, /brincadeira/);
+  const question = interpret(
+    conversation("kkk como funciona a dedução em lógica?"),
+  );
+  assert.equal(question.intent, "off");
+  assert.match(question.guidance, /pergunta concreta/);
+  assert.match(question.guidance, /parágrafos curtos/);
+  assert.match(interpret(sample, "auto", "prose").guidance, /sem títulos/);
+  assert.match(
+    interpret(sample, "auto", "structured").guidance,
+    /tópicos curtos/,
+  );
+});
+test("recupera a obra para conferir o capítulo certo sem resgatar um assunto abandonado", () => {
+  const title = "O que acha da obra Como pensar como um filósofo?";
+  const question = interpret(
+    conversation(title, "Qual é o primeiro capítulo?", "E o segundo?"),
+  );
+  assert.equal(question.intent, "web");
+  assert.match(question.query, /Como pensar como um filósofo/);
+  assert.match(question.query, /sumário/);
+  assert.match(question.guidance, /capítulo 2/);
+  assert.doesNotMatch(
+    interpret(conversation(title, "Qual é a capital do Peru?", "E o segundo?"))
+      .query,
+    /filósofo/,
+  );
+  assert.equal(
+    interpret(conversation("A obra no prédio ficou linda.")).intent,
+    "off",
+  );
+  assert.equal(
+    interpret(conversation("Traduza o livro Fábulas para o inglês.")).intent,
+    "off",
+  );
+  assert.equal(
+    interpret(conversation("Qual o melhor livro de lógica?")).intent,
+    "web",
+  );
+  assert.equal(
+    interpret(conversation("Qual o melhor livro de lógica? Sem pesquisar."))
+      .intent,
+    "off",
+  );
+});
+test("roteia pesquisa acadêmica, comunidade e datas, preservando as escolhas de privacidade", () => {
+  assert.equal(
+    interpret(conversation("Pesquise a lógica modal na SEP.")).intent,
+    "academic",
+  );
+  assert.equal(
+    interpret(conversation("O que dizem no Reddit?")).intent,
+    "community",
+  );
+  assert.equal(interpret(conversation("Qual a data de hoje?")).intent, "off");
+  assert.equal(
+    interpret(conversation("O que dizem no Reddit?"), "off").intent,
+    "off",
+  );
+  assert.equal(
+    interpret(conversation("Não pesquise notícias"), "web").intent,
+    "off",
+  );
+  const question = interpret(
+    conversation("Quem é o maior enxadrista?", "E da atualidade?"),
+  );
+  assert.equal(question.intent, "web");
+  assert.match(question.query, /enxadrista/);
+  assert.doesNotMatch(
+    interpret(conversation("Quem é contato@example.invalid?", "E hoje?")).query,
+    /contato/,
+  );
+  assert.deepEqual(searchOptions("Notícias de hoje"), {
+    topic: "news",
+    time_range: "day",
+  });
+  assert.deepEqual(searchOptions("Estudos desta semana"), {
+    topic: "general",
+    time_range: "week",
+  });
+});
+const fullEnv = {
+  ...env,
+  STRIPE_APEX_PRICE_ID: "price_apex",
+  GEMINI_API_KEY: "fixture",
+};
+const highPrice = {
+  ...price,
+  id: fullEnv.STRIPE_APEX_PRICE_ID,
+  unit_amount: 5000,
+};
+test("Ápice exige o preço e a fatura de R$ 50 antes de liberar a cota e o raciocínio", async (t) => {
+  const { account, st, jobs } = serve(storage(), fullEnv);
+  await st.put("stripeCustomer:test", "cus_1");
+  const sub = subscription();
+  sub.items.data[0].price = highPrice;
+  let sent;
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const u = new URL(raw);
+    if (u.pathname === "/v1/subscriptions")
+      return Response.json({ data: [sub] });
+    if (u.pathname === "/v1/charges/ch_1") return Response.json(charge);
+    sent = { path: u.pathname, body: JSON.parse(opts.body) };
+    return packet("resposta");
+  });
+  const read = async () =>
+    (
+      await account.fetch(new Request("https://account.internal/api/account"))
+    ).json();
+  assert.equal((await read()).tier, "essential");
+  sub.latest_invoice.amount_paid = 5000;
+  assert.equal((await read()).limit, 180);
+  const result = await account.fetch(
+    new Request("https://account.internal/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        format: "prose",
+        messages: conversation("Demonstre que há infinitos primos."),
+      }),
+    }),
+  );
+  assert.equal(result.headers.get("X-Revolutx-Plan"), "apex");
+  assert.match(await result.text(), /resposta/);
+  await Promise.all(jobs);
+  assert.equal((await read()).used, 1);
+  assert.match(sent.path, /gemini-4-hydrogen/);
+  assert.equal(
+    sent.body.generationConfig.thinkingConfig.thinkingLevel,
+    "xhigh",
+  );
+  assert.equal(sent.body.generationConfig.maxOutputTokens, 16384);
+  assert.match(sent.body.systemInstruction.parts[0].text, /sem títulos/);
+  sub.items.data[0].price = { ...highPrice, unit_amount: 2000 };
+  assert.equal((await read()).tier, "essential");
+  assert.equal((await read()).used, 1);
+});
+test("trocar a escolha do plano no checkout invalida a sessão anterior", async (t) => {
+  const st = storage(),
+    billing = new Billing(st, fullEnv, "owner");
+  await st.put("stripeCustomer:test", "cus_1");
+  const history = [];
+  assert.ok(!canBill(env, "apex"));
+  assert.ok(canBill(fullEnv, "apex"));
+  assert.ok(!canBill({ ...fullEnv, STRIPE_APEX_PRICE_ID: price.id }, "apex"));
+  await assert.rejects(billing.checkout("inventado"), {
+    code: "billing_unavailable",
+  });
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const p = new URL(raw).pathname;
+    if (p === "/v1/prices/price_prisma") return Response.json(price);
+    if (p === "/v1/prices/price_apex") return Response.json(highPrice);
+    if (p === "/v1/subscriptions") return Response.json({ data: [] });
+    if (p === "/v1/checkout/sessions") {
+      const id = opts.body.get("line_items[0][price]");
+      history.push(id);
+      return Response.json({
+        id,
+        url: "https://checkout.stripe.com/c/pay/" + id,
+      });
+    }
+    if (p.endsWith("/expire")) {
+      history.push("expired");
+      return Response.json({ status: "expired" });
+    }
+    if (p.endsWith("/price_prisma"))
+      return Response.json({
+        status: "open",
+        url: "https://checkout.stripe.com/c/pay/price_prisma",
+      });
+    throw Error(p);
+  });
+  const [a, b] = await Promise.all([
+    billing.checkout("prisma"),
+    billing.checkout("apex"),
+  ]);
+  assert.notEqual(a.url, b.url);
+  assert.deepEqual(history, ["price_prisma", "expired", "price_apex"]);
+  assert.equal((await billing.membership()).tier, "essential");
 });

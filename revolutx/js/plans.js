@@ -1,24 +1,27 @@
 import { esc, icon } from "./icons.js";
-import { plans, monthlyCentavos } from "./plan-catalog.js";
+import { plans, isPaid } from "./plan-catalog.js";
 import { hasHostedEngine, hasBilling, hasPlanBackend } from "./hosting.js";
-const price = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-  maximumFractionDigits: 0,
-  minimumFractionDigits: 0,
-}).format(monthlyCentavos / 100);
+const price = (tier) =>
+  new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+  }).format(plans[tier].monthly / 100);
 const calendar = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
   month: "long",
   year: "numeric",
   timeZone: "America/Sao_Paulo",
 });
-function control(action, label, primary = false, disabled = false) {
+function control(action, label, primary = false, disabled = false, tier = "") {
   return (
     '<button type="button" class="' +
     (primary ? "primary" : "outline") +
     '" data-act="' +
     action +
+    '" data-id="' +
+    tier +
     '" ' +
     (disabled ? "disabled" : "") +
     ">" +
@@ -29,12 +32,12 @@ function control(action, label, primary = false, disabled = false) {
 }
 function card(tier, description, features, action, active) {
   const plan = plans[tier],
-    plus = tier === "prisma";
+    plus = isPaid(tier);
   return (
     '<article class="plan-card ' +
     tier +
     '"><header><span class="plan-symbol">' +
-    icon(plus ? "layers" : "wave", 27) +
+    icon(tier === "apex" ? "spark" : plus ? "layers" : "wave", 27) +
     "</span>" +
     (active
       ? '<small class="plan-current">' + icon("check", 14) + "Seu plano</small>"
@@ -44,7 +47,7 @@ function card(tier, description, features, action, active) {
     "</h2><p>" +
     description +
     '</p><div class="plan-price">' +
-    (plus ? price : "Grátis") +
+    (plus ? price(tier) : "Grátis") +
     (plus ? "<small> por mês</small>" : "") +
     "</div><ul>" +
     [plan.daily + " mensagens por dia", ...features]
@@ -57,11 +60,9 @@ function card(tier, description, features, action, active) {
 }
 export function planContents(user, data = null, error = "") {
   const ready = hasHostedEngine(),
-    billing = hasBilling(),
-    premium = data?.tier === "prisma";
+    premium = isPaid(data?.tier);
   let status = "",
-    freeAction = "",
-    paidAction = "";
+    freeAction = "";
   if (data) {
     status =
       '<div class="usage-head"><div><small>Uso de hoje</small><strong>' +
@@ -111,30 +112,28 @@ export function planContents(user, data = null, error = "") {
       "<p>Entre para consultar seu consumo e acessar as opções da sua conta.</p>" +
       control("login", "Entrar na conta");
   else status = '<p role="status">Consultando sua conta…</p>';
-  if (ready && (data || !user))
+  if (premium) freeAction = control("portal", "Gerenciar assinatura");
+  else if (ready && (data || !user))
     freeAction = control(
       user ? "plan-chat" : "login",
       user ? "Conversar no meu plano" : "Entrar para conversar",
     );
   else if (!ready) freeAction = control("new", "Abrir conversa");
-  if (premium)
-    paidAction = control(
-      ready ? "plan-chat" : "portal",
-      ready ? "Conversar com Prisma" : "Gerenciar assinatura",
-      true,
-    );
-  else if (!billing)
-    paidAction = control("checkout", "Assinaturas em preparação", true, true);
-  else if (!user) paidAction = control("login", "Entrar para assinar", true);
-  else if (data?.existing)
-    paidAction = control("portal", "Consultar assinatura", true);
-  else
-    paidAction = control(
+  function subscribe(tier) {
+    if (data?.tier === tier)
+      return control("plan-chat", "Conversar no meu plano", true);
+    if (data?.existing) return control("portal", "Gerenciar assinatura");
+    if (!hasBilling(tier))
+      return control("checkout", "Assinaturas em preparação", true, true, tier);
+    if (!user) return control("login", "Entrar para assinar", true);
+    return control(
       "checkout",
-      "Assinar por " + price + "/mês",
+      "Assinar por " + price(tier) + "/mês",
       true,
       !data,
+      tier,
     );
+  }
   const returning = location.hash === "#planos/retorno";
   return (
     (returning && !premium
@@ -157,8 +156,21 @@ export function planContents(user, data = null, error = "") {
         "Modelo de maior capacidade",
         "Mascotes 3D personalizáveis",
       ],
-      paidAction,
-      premium,
+      subscribe("prisma"),
+      data?.tier === "prisma",
+    ) +
+    card(
+      "apex",
+      "Para investigar problemas de lógica, conferir demonstrações e trabalhar com matemática avançada.",
+      [
+        "Raciocínio aprofundado",
+        "Respostas mais longas",
+        "Pesquisa com até 8 fontes",
+        "5 imagens e 20 transcrições por dia",
+        "Mascotes 3D personalizáveis",
+      ],
+      subscribe("apex"),
+      data?.tier === "apex",
     ) +
     '</div><section class="plan-usage" aria-label="Estado da conta">' +
     status +

@@ -8,6 +8,7 @@ export const defaults = {
   density: "comfortable",
   width: "standard",
   tone: "adaptive",
+  format: "natural",
   detail: "balanced",
   defaultMode: "geral",
   opening: "always",
@@ -29,6 +30,7 @@ const choices = {
   font: { normal: "Padrão", large: "Grande", larger: "Maior" },
   density: { comfortable: "Confortável", compact: "Compacta" },
   width: { standard: "Padrão", wide: "Ampla" },
+  format: { natural: "Natural", prose: "Texto corrido", structured: "Tópicos" },
   tone: {
     adaptive: "Adaptável",
     direct: "Direto",
@@ -219,7 +221,12 @@ export function preferencesPage(section, motion) {
     panels =
       group(
         "Estilo das respostas",
-        row("tone", "Tom", "Orienta a linguagem usada na conversa.") +
+        row(
+          "format",
+          "Organização",
+          "No modo natural, as respostas usam parágrafos curtos e listas só quando ajudam.",
+        ) +
+          row("tone", "Tom", "Orienta a linguagem usada na conversa.") +
           row("detail", "Extensão", "Define o nível de detalhe preferido.") +
           row(
             "defaultMode",

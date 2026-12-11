@@ -1,18 +1,31 @@
 import { esc, icon } from "./icons.js";
 import {
   emptyProfile,
+  googlePhoto,
   portraits,
   companions,
   finishes,
 } from "./profile-options.js";
+import { isPaid, plans } from "./plan-catalog.js";
 import { profileRequest } from "./hosting.js";
 
-let owner = "",
+let google = null,
+  owner = "",
   info = { ...emptyProfile },
   tier = "essential",
   loading;
+document.addEventListener(
+  "error",
+  (event) => {
+    const img = event.target;
+    if (img?.matches?.(".rx-avatar img"))
+      img.parentElement.innerHTML = icon("user", 21);
+  },
+  true,
+);
 const cachedKey = (id) => "rx-portrait:" + id;
 function safePhoto(value) {
+  if (googlePhoto(value)) return googlePhoto(value);
   return typeof value === "string" &&
     value.length <= 100000 &&
     /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(value)
@@ -27,7 +40,7 @@ export function avatar(data = info) {
     (Object.hasOwn(portraits, data.portrait) ? data.portrait : "person") +
     '" aria-hidden="true">' +
     (photo
-      ? '<img src="' + photo + '" alt="">'
+      ? '<img referrerpolicy="no-referrer" src="' + esc(photo) + '" alt="">'
       : data.portrait === "person"
         ? icon("user", 21)
         : '<i class="avatar-head"><b></b></i>') +
@@ -46,8 +59,8 @@ export function petModel(type, finish) {
 }
 export function livePet(request) {
   if (
-    tier !== "prisma" ||
-    (request?.model && request.model !== "Revolutx Prisma") ||
+    !isPaid(tier) ||
+    (request?.model && request.model !== plans[tier].name) ||
     !info.pet ||
     info.pet === "off"
   )
@@ -63,7 +76,8 @@ export function livePet(request) {
 function accept(data, id) {
   if (owner !== id) return;
   info = { ...emptyProfile, ...data.profile };
-  tier = data.tier === "prisma" ? "prisma" : "essential";
+  tier = isPaid(data.tier) ? data.tier : "essential";
+  google = data.google || null;
   try {
     localStorage.setItem(
       cachedKey(id),
@@ -78,6 +92,7 @@ function accept(data, id) {
 }
 export function bindProfile(id = "") {
   owner = id;
+  google = null;
   tier = "essential";
   info = { ...emptyProfile };
   loading = null;
@@ -171,7 +186,7 @@ export async function editProfile(show, dismiss, notice) {
   if (!view.isConnected || id !== owner) return;
   let draft = { ...info },
     photoRead = 0;
-  const paid = tier === "prisma";
+  const paid = isPaid(tier);
   show(
     "Meu perfil",
     '<form id="rx-profile" class="native-form"><div class="profile-picture"><span id="portrait-preview">' +
@@ -179,6 +194,15 @@ export async function editProfile(show, dismiss, notice) {
       '</span><label class="outline upload-photo">Escolher foto<input type="file" name="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="textlink" id="remove-photo" ' +
       (!draft.photo ? "hidden" : "") +
       ">Remover foto</button></div>" +
+      (google
+        ? '<div class="google-profile"><div><strong>Conta Google</strong><span>' +
+          esc(google.email) +
+          "</span></div>" +
+          (google.photo || google.name
+            ? '<button type="button" class="textlink" id="reset-google">Usar perfil do Google</button>'
+            : "") +
+          "</div>"
+        : "") +
       '<label>Nome de exibição<input name="name" autocomplete="nickname" maxlength="48" value="' +
       esc(draft.name) +
       '" placeholder="Como quer aparecer?"></label>' +
@@ -189,12 +213,12 @@ export async function editProfile(show, dismiss, notice) {
       options(portraits, draft.portrait) +
       "</select></label>" +
       (paid
-        ? '<fieldset class="pet-controls"><legend>Mascote do Prisma</legend><div id="pet-preview"></div><label>Companheiro<select name="pet">' +
+        ? '<fieldset class="pet-controls"><legend>Mascote da conversa</legend><div id="pet-preview"></div><label>Companheiro<select name="pet">' +
           options(companions, draft.pet) +
           '</select></label><label>Acabamento<select name="finish">' +
           options(finishes, draft.finish) +
           "</select></label></fieldset>"
-        : '<p class="profile-note">O plano Prisma inclui mascotes animados para acompanhar as respostas.</p>') +
+        : '<p class="profile-note">Os planos Prisma e Ápice incluem mascotes animados para acompanhar as respostas.</p>') +
       '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot"><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
   );
   const form = document.querySelector("#rx-profile"),
@@ -233,6 +257,20 @@ export async function editProfile(show, dismiss, notice) {
     save.disabled = false;
     preview();
   };
+  const restore = form.querySelector("#reset-google");
+  if (restore)
+    restore.onclick = () => {
+      photoRead++;
+      if (google.name) f.name.value = google.name;
+      if (google.photo) {
+        draft.photo = google.photo;
+        draft.portrait = f.portrait.value = "person";
+        f.file.value = "";
+      }
+      save.disabled = false;
+      result.textContent = "Confira a prévia e salve seu perfil.";
+      preview();
+    };
   f.file.onchange = async () => {
     const file = f.file.files[0];
     if (!file) return;

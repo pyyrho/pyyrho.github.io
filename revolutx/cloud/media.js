@@ -1,9 +1,12 @@
+import { plans, isPaid } from "../js/plan-catalog.js";
 import { credential } from "./providers.js";
 import { ServiceError } from "./billing.js";
-export const mediaLimits = {
-  essential: { image: 1, audio: 4 },
-  prisma: { image: 5, audio: 20 },
-};
+export const mediaLimits = Object.fromEntries(
+  Object.entries(plans).map(([tier, { image, audio }]) => [
+    tier,
+    { image, audio },
+  ]),
+);
 export const audioTypes = {
   "audio/webm": "webm",
   "audio/ogg": "ogg",
@@ -110,7 +113,7 @@ export async function handleMedia(request, kind, account, tier, day) {
     if (kind === "image") {
       const { image } = await env.AI.run(
         "@cf/black-forest-labs/flux-1-schnell",
-        { prompt: prompt.trim(), steps: tier === "prisma" ? 8 : 4 },
+        { prompt: prompt.trim(), steps: isPaid(tier) ? 8 : 4 },
         { signal: AbortSignal.timeout(90000) },
       );
       if (

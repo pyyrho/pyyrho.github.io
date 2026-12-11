@@ -4,9 +4,10 @@ import {
   finishes,
   emptyProfile,
 } from "../js/profile-options.js";
+import { isPaid } from "../js/plan-catalog.js";
 import { ServiceError } from "./billing.js";
 const invalid = (text) => new ServiceError(400, "profile", text);
-export async function handleProfile(sql, request, tier) {
+function profiles(sql) {
   sql.exec(
     "CREATE TABLE IF NOT EXISTS studio_profile (id INTEGER PRIMARY KEY, value TEXT NOT NULL)",
   );
@@ -16,12 +17,44 @@ export async function handleProfile(sql, request, tier) {
       .toArray()[0];
     return row ? JSON.parse(row.value) : { ...emptyProfile };
   };
+  const google = sql
+    .exec("SELECT value FROM studio_profile WHERE id=2")
+    .toArray()[0];
+  const store = (id, value) =>
+    sql.exec(
+      "INSERT OR REPLACE INTO studio_profile VALUES(?,?)",
+      id,
+      JSON.stringify(value),
+    );
+  return { read, store, google: google ? JSON.parse(google.value) : null };
+}
+// Google claims come exclusively from a verified ID token. Keep overrides per field.
+export function syncGoogleProfile(sql, google) {
+  const { read, store, google: prior } = profiles(sql);
+  const current = read();
+  const automaticName = prior ? current.name === prior.name : !current.name;
+  const automaticPhoto = prior
+    ? current.photo === prior.photo && current.portrait === "person"
+    : !current.photo && current.portrait === "person";
+  const name = automaticName && google.name ? google.name : current.name;
+  const photo = automaticPhoto && google.photo ? google.photo : current.photo;
+  if (current.name !== name || current.photo !== photo)
+    store(1, { ...current, name, photo, version: current.version + 1 });
+  store(2, {
+    ...google,
+    name: google.name || prior?.name || "",
+    photo: google.photo || prior?.photo || "",
+  });
+}
+export async function handleProfile(sql, request, tier) {
+  const { read, store, google } = profiles(sql);
   const result = (data) =>
     Response.json({
+      google,
       profile: {
         ...data,
-        pet: tier === "prisma" ? data.pet : "off",
-        finish: tier === "prisma" ? data.finish : "silver",
+        pet: isPaid(tier) ? data.pet : "off",
+        finish: isPaid(tier) ? data.finish : "silver",
       },
       tier,
     });
@@ -71,28 +104,26 @@ export async function handleProfile(sql, request, tier) {
   if (
     typeof photo !== "string" ||
     (photo &&
+      photo !== google?.photo &&
       (photo.length > 100000 ||
         !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo)))
   )
     throw invalid("A foto precisa ser uma imagem válida.");
-  if (tier !== "prisma" && (pet !== "off" || finish !== "silver"))
+  if (!isPaid(tier) && (pet !== "off" || finish !== "silver"))
     throw new ServiceError(
       403,
       "prisma",
-      "A personalização de mascotes faz parte do Prisma.",
+      "Os planos Prisma e Ápice incluem mascotes.",
     );
   const next = {
     name: name.trim(),
     birth,
     portrait,
     photo,
-    pet: tier === "prisma" ? pet : current.pet,
-    finish: tier === "prisma" ? finish : current.finish,
+    pet: isPaid(tier) ? pet : current.pet,
+    finish: isPaid(tier) ? finish : current.finish,
     version: current.version + 1,
   };
-  sql.exec(
-    "INSERT OR REPLACE INTO studio_profile VALUES(1,?)",
-    JSON.stringify(next),
-  );
+  store(1, next);
   return result(next);
 }

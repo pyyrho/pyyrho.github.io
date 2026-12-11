@@ -150,3 +150,125 @@ form.compact-compose {
     min-height: 32px;
   }
 }
+
+/* Reserve the display typeface for the interface. Body text scales with reading preferences. */
+.msg.assistant .msg-text {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 1.055rem;
+  font-weight: 460;
+  line-height: 1.56;
+  letter-spacing: 0.001em;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.msg.assistant .msg-text strong {
+  font-weight: 730;
+}
+.msg.assistant .msg-text > p {
+  margin: 0 0 1.08em;
+}
+.msg.assistant .msg-text > :last-child {
+  margin-bottom: 0;
+}
+.msg.assistant .msg-text :is(ol, ul) {
+  padding-inline-start: 1.25em;
+}
+.msg.assistant .msg-text li + li {
+  margin-top: 0.45em;
+}
+.msg.assistant .msg-text li p {
+  margin: 0.28em 0;
+}
+.msg.assistant .msg-text :is(pre, code) {
+  text-wrap: wrap;
+  letter-spacing: normal;
+}
+.msg.assistant .msg-text pre {
+  white-space: pre;
+  text-wrap: nowrap;
+}
+.msg.assistant .msg-text pre code {
+  text-wrap: inherit;
+}
+.compact-compose.listening > :not(#quick-voice) {
+  display: none;
+}
+#quick-voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+#quick-voice .quick-label {
+  font-size: 0.93rem;
+  font-weight: 650;
+  flex-shrink: 1;
+}
+#quick-voice time {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+#quick-voice .send:disabled {
+  opacity: 0.35;
+}
+.quick-bars {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 27px;
+  overflow: hidden;
+}
+.quick-bars b {
+  width: 3px;
+  height: 5px;
+  border-radius: 9px;
+  background: currentColor;
+}
+.active .quick-bars b {
+  height: 18px;
+  animation: quick-pulse 0.76s ease-in-out infinite alternate;
+}
+.quick-bars b:nth-child(2n) {
+  animation-delay: -0.45s;
+  height: 12px;
+}
+.quick-bars b:nth-child(3n) {
+  animation-delay: -0.25s;
+  height: 22px;
+}
+.quick-bars b:nth-child(4n) {
+  animation-delay: -0.7s;
+}
+@keyframes quick-pulse {
+  from {
+    transform: scaleY(0.24);
+  }
+  to {
+    transform: scaleY(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .active .quick-bars b {
+    animation: none;
+  }
+}
+@media (max-width: 420px) {
+  #quick-voice {
+    gap: 6px;
+  }
+  .msg.assistant {
+    max-width: 100%;
+  }
+}
+
+body:has(.compact-compose) #toast {
+  top: calc(64px + env(safe-area-inset-top));
+  bottom: auto;
+}

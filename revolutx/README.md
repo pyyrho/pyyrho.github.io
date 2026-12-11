@@ -11,15 +11,15 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 3. Abra o Worker publicado em **Configurações → Variáveis de tempo de execução e segredos → Produção → Adicionar variável**. Selecione **Segredo** (Secret) e preencha o nome e o valor de cada chave conforme a tabela. Toque em **Implantar** (Deploy). As variáveis da seção **Compilação** só ficam disponíveis durante a publicação.
 4. Abra o [arquivo de conexão](https://github.com/pyyrho/pyyrho.github.io/blob/main/revolutx/js/service-config.js) no GitHub. Toque no lápis ou em **… → Edit file**. Entre as aspas de `workerOrigin`, cole somente o endereço público HTTPS do Worker. Toque em **Commit changes**, mantenha a branch **main** e confirme. O GitHub Pages atualizará o app. O endereço do Worker também serve a interface diretamente, mas use um único endereço para manter sua conta e seu histórico.
 5. Abra o [diagnóstico de produção](https://revolutx-studio.isabellesophi77.workers.dev/api/status?verify=1). Veja a seção **Conferir as chaves** abaixo. Faça uma pergunta no chat, consulte a SEP sobre lógica clássica e experimente o microfone.
-6. Para abrir o Prisma para assinaturas, configure a Stripe conforme a seção **Ligar a assinatura de R$ 20**. É possível usar IA, áudio, imagens e pesquisa no Essencial antes de liberar a cobrança.
+6. Para abrir os planos pagos, configure a Stripe conforme a seção **Configurar as assinaturas**. É possível usar IA, áudio, imagens e pesquisa no Essencial antes de liberar a cobrança.
 
 | Nome no Worker | O que habilita | Onde obter |
 | --- | --- | --- |
 | `GROQ_API_KEY` | GPT OSS 120B no Prisma, GPT OSS 20B como reserva do Essencial e transcrição | [Groq](https://console.groq.com/keys) |
 | `TAVILY_API_KEY` | Busca web e busca por domínio para o chat | [Tavily](https://app.tavily.com/) |
-| `GEMINI_API_KEY` | Gemini 3.5 Flash Lite no Essencial e Gemini 3.8 Flash como reserva no Prisma. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `GEMINI_API_KEY` | Gemini 3.5 Flash Lite no Essencial, Gemini 3.8 Flash como reserva no Prisma e Gemini 4 Hydrogen no Ápice. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
 | `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
-| `STRIPE_SECRET_KEY` e `STRIPE_PRICE_ID` | Cobrança mensal quando você decidir vender o Prisma | [Stripe](https://dashboard.stripe.com/) |
+| `STRIPE_SECRET_KEY` e preços `STRIPE_PRICE_ID` e `STRIPE_APEX_PRICE_ID` | Cobrança do Prisma e do Ápice | [Stripe](https://dashboard.stripe.com/) |
 
 **Imagens.** O Worker já declara a ligação `AI` com Cloudflare Workers AI. Essa ligação autentica a geração de imagens na sua conta. FLUX.1 Schnell também oferece API com token para outras integrações. Aqui nenhuma chave extra de imagem precisa ser copiada. O plano gratuito da Cloudflare inclui uma franquia diária compartilhada. [Modelo](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) · [Franquia](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
@@ -42,12 +42,12 @@ A política de resposta e os testes cobrem os seguintes critérios.
 9. Exibir atividade durante a busca real. Se a pesquisa do servidor falhar sem fontes, informar a falha e devolver a vaga.
 10. Manter referências e seus links junto à resposta para consulta posterior. A seleção e a interpretação do modelo continuam sujeitas a erro.
 
-| Por conta e por dia | Essencial | Prisma |
-| --- | ---: | ---: |
-| Mensagens da nuvem do estúdio | 10 | 60 |
-| Resultados por pesquisa no chat | Até 4 | Até 8 |
-| Imagens | 1 | 5 |
-| Transcrições | 4 | 20 |
+| Por conta e por dia | Essencial | Prisma | Ápice |
+| --- | ---: | ---: | ---: |
+| Mensagens da nuvem do estúdio | 30 | 90 | 180 |
+| Resultados por pesquisa no chat | Até 4 | Até 8 | Até 8 |
+| Imagens | 1 | 5 | 5 |
+| Transcrições | 4 | 20 | 20 |
 
 Pesquisa no chat integra a mensagem. Imagem e áudio têm contadores separados. Um pedido concluído pode ser recuperado no servidor por até 15 minutos. O áudio bruto é encaminhado à Groq para transcrição. No estúdio, o arquivo de áudio não é salvo no histórico. O texto entra no rascunho e só é enviado ao chat após sua confirmação. A imagem gerada é salva neste navegador e pode ser baixada como JPEG. O histórico sincroniza a indicação de que uma imagem foi criada. O botão **Ouvir** usa as vozes disponíveis no navegador. O ditado usa o serviço de voz do navegador quando compatível.
 
@@ -67,7 +67,7 @@ O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, cha
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
 3. Para vídeo, abra [AI Gateway da Vercel](https://vercel.com/ai-gateway), selecione sua equipe e crie uma chave em **API Keys**. No mesmo painel do Worker, adicione `AI_GATEWAY_API_KEY` como **Secret** e implante. A opção **Criar vídeo** aparece no menu **+**. O vídeo usa Wan 2.7, formato horizontal ou vertical e quatro segundos de duração. A franquia da Vercel pertence à equipe. Consulte os créditos antes de ativar para o público. O Essencial permite um pedido por dia e o Prisma permite dois. A disponibilidade depende do saldo e os links de reprodução podem expirar.
 
-No Android compatível, **Continuar com Google** usa o seletor de contas do navegador. O acesso em tela inteira fica em **Problemas com o Google?**. O botão de perfil no topo abre os controles de nome, foto, avatar e data de nascimento. A data fica no perfil privado e não entra no contexto da conversa. O Prisma também oferece três mascotes durante a resposta, três acabamentos e a opção de desativar.
+No Android compatível, **Continuar com Google** usa o seletor de contas do navegador. O acesso em tela inteira fica em **Problemas com o Google?**. O botão de perfil no topo abre os controles de nome, foto, avatar e data de nascimento. A data fica no perfil privado e não entra no contexto da conversa. O Google fornece o nome e a foto no próximo login quando disponíveis. Editar o perfil preserva as escolhas pessoais. Em **Meu perfil**, use **Usar perfil do Google** para restaurar os dados da conta. Prisma e Ápice também oferecem três mascotes durante a resposta, três acabamentos e a opção de desativar.
 
 A abertura animada aparece no primeiro quadro da página e respeita movimento reduzido. A tela inicial do sistema operacional pode exibir o ícone estático antes da página. O estúdio oculta a instalação quando detecta o aplicativo instalado ou aberto em modo independente.
 
@@ -89,8 +89,13 @@ O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare W
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
-| Revolutx Essencial | 10 mensagens | Gemini 3.5 Flash Lite, respostas rápidas | Grátis |
-| Revolutx Prisma | 60 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
+| Revolutx Essencial | 30 mensagens | Gemini 3.5 Flash Lite, respostas rápidas | Grátis |
+| Revolutx Prisma | 90 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
+| Revolutx Ápice | 180 mensagens no total | Gemini 4 Hydrogen, raciocínio alto e extra em problemas formais | R$ 50 por mês |
+
+O Ápice usa a mesma chave Google e recorre ao GPT OSS 120B pela Groq em caso de indisponibilidade, com Workers AI como última reserva. O catálogo do modelo aparece como `apex` em `/api/status?verify=1`. A cota de cada conta é independente dos limites compartilhados dos provedores.
+
+Em **Personalização → Conversa → Organização**, escolha Natural, Texto corrido ou Tópicos. O microfone da conversa inicia a gravação e a confirmação transcreve para o rascunho. O botão de ferramentas mantém a opção de enviar arquivos e ditar pelo navegador.
 
 ### Ligar a IA
 
@@ -116,18 +121,18 @@ Com `?verify=1`, a seção `catalog` consulta os catálogos do Gemini e da Groq.
 
 Mantenha chaves fora do repositório, de capturas de tela e de mensagens. Se alguma tiver sido exposta, substitua o segredo e revogue a chave antiga no provedor.
 
-### Ligar a assinatura de R$ 20
+### Configurar as assinaturas
 
-1. Na [Stripe](https://dashboard.stripe.com/products), crie o produto **Revolutx Prisma** com um único preço recorrente fixo de **BRL 20,00 a cada mês**. Copie o identificador do preço, que começa com `price_`.
-2. Nas mesmas configurações do Worker, adicione `STRIPE_SECRET_KEY` com a chave de servidor da Stripe e `STRIPE_PRICE_ID` com o identificador do preço. O ambiente público exige credenciais de produção. O Worker confere moeda, valor, periodicidade e quantidade. Salve e publique os segredos.
-3. Ative o [portal do cliente](https://dashboard.stripe.com/settings/billing/portal). Habilite o gerenciamento de pagamento e o cancelamento ao final do período. Mantenha mudanças de produto, descontos e quantidade desativados para esse plano único.
-4. Abra **Planos e uso** no site. O botão Prisma direciona o cliente ao checkout hospedado pela Stripe. A assinatura fica ativa depois que o servidor verifica o pagamento. O portal permite consultar cobranças e cancelar a renovação.
+1. Na [Stripe](https://dashboard.stripe.com/products), crie o produto **Revolutx Prisma** com um único preço recorrente fixo de **BRL 20,00 a cada mês**. Crie outro preço mensal de **BRL 50,00** para o **Revolutx Ápice**. Copie o identificador de cada preço, que começa com `price_`.
+2. Nas mesmas configurações do Worker, adicione `STRIPE_SECRET_KEY` com a chave de servidor da Stripe e `STRIPE_PRICE_ID` para o valor de R$ 20. Adicione `STRIPE_APEX_PRICE_ID` para o valor de R$ 50. O ambiente público exige credenciais de produção. O Worker confere moeda, valor, periodicidade e quantidade. Salve e publique os segredos.
+3. Ative o [portal do cliente](https://dashboard.stripe.com/settings/billing/portal). Habilite o gerenciamento de pagamento e o cancelamento ao final do período. Mantenha mudanças de produto, descontos e quantidade desativados para os dois planos.
+4. Abra **Planos e uso** no site. O botão do plano escolhido direciona o cliente ao checkout hospedado pela Stripe. A assinatura fica ativa depois que o servidor verifica o pagamento. O portal permite consultar cobranças e cancelar a renovação.
 
-Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 dev`, preços e chaves de teste e o portal Stripe em modo de teste. Em um arquivo local `.dev.vars`, defina `STRIPE_MODE=test`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `GROQ_API_KEY` e `APP_URL=http://localhost:8787/`. Acesse o site em `localhost:8787`. Faça o teste no mesmo domínio desde o login e use um [cartão de teste da Stripe](https://docs.stripe.com/testing). Os identificadores de clientes e sessões de teste ficam separados dos de produção. Guarde os segredos somente no painel do servidor ou no arquivo local ignorado pelo Git.
+Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 dev`, preços e chaves de teste e o portal Stripe em modo de teste. Em um arquivo local `.dev.vars`, defina `STRIPE_MODE=test`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_APEX_PRICE_ID`, `GEMINI_API_KEY`, `GROQ_API_KEY` e `APP_URL=http://localhost:8787/`. Acesse o site em `localhost:8787`. Faça o teste no mesmo domínio desde o login e use um [cartão de teste da Stripe](https://docs.stripe.com/testing). Os identificadores de clientes e sessões de teste ficam separados dos de produção. Guarde os segredos somente no painel do servidor ou no arquivo local ignorado pelo Git.
 
 ### Contagem e confirmação de acesso
 
-A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 60 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio.
+A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 90 ou 180 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio.
 
 Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Revolutx.
 

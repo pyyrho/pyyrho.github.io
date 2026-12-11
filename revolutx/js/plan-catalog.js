@@ -1,6 +1,28 @@
-// Public product terms. The Worker imports the same values and enforces them.
+// Shared product terms. Only the Worker decides a user's actual tier.
 export const plans = Object.freeze({
-  essential: { name: "Revolutx Essencial", daily: 10 },
-  prisma: { name: "Revolutx Prisma", daily: 60 },
+  essential: {
+    name: "Revolutx Essencial",
+    daily: 30,
+    monthly: 0,
+    image: 1,
+    audio: 4,
+    sources: 4,
+  },
+  prisma: {
+    name: "Revolutx Prisma",
+    daily: 90,
+    monthly: 2000,
+    image: 5,
+    audio: 20,
+    sources: 8,
+  },
+  apex: {
+    name: "Revolutx Ápice",
+    daily: 180,
+    monthly: 5000,
+    image: 5,
+    audio: 20,
+    sources: 8,
+  },
 });
-export const monthlyCentavos = 2000;
+export const isPaid = (tier) => tier === "prisma" || tier === "apex";

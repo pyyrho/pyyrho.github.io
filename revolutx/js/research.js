@@ -12,29 +12,57 @@ const normalize = (text) =>
     .toLowerCase();
 export function routeSearch(text, mode = "auto") {
   if (!Object.hasOwn(searchModes, mode)) mode = "auto";
-  const q = normalize(text);
+  const q = normalize(text).trim();
   if (
-    /\b(sem (?:pesquisa|pesquisar|busca|internet)|nao (?:pesquise|busque|procure))\b/.test(
+    /\b(?:nao|sem)\s+(?:(?:precis[ao]|quero|precisar|precisamos|faca)\s+(?:de\s+)?)?(?:pesquis\w*|busc\w*|fontes?|links?|consult\w*|internet|procure)\b/.test(
       q,
     )
   )
     return "off";
   if (mode !== "auto") return mode;
-  if (
-    /^(?:agora |hoje )?(?:reescreva|traduza|corrija o texto|invente|escreva um poema|estou (?:triste|feliz|cansad))/.test(
+  const explicit =
+    /\b(pesquise|pesquisar|pesquisa (?:sobre|isso|pra|ai)|busque|procure|verifique|cheque|cite|consulte|com fontes?|traga referencias|me mande o link|busca pra mim|encontre|acha pra mim)\b/.test(
       q,
-    )
+    );
+  if (
+    !explicit &&
+    (/^(?:agora |hoje )?(?:reescreva|traduza|corrija o texto|invente|escreva um poema|estou (?:triste|feliz|cansad))/.test(
+      q,
+    ) ||
+      /^(?:(?:oi|ola)[, ]+)?(?:que horas sao|qual (?:e )?a (?:hora|data)(?: de hoje)?|que dia e hoje|data de hoje)[ ?!.]*$/.test(
+        q,
+      ))
   )
     return "off";
-  if (/\b(reddit|subreddit)\b/.test(q)) return "community";
-  if (
-    /\b(filoso\w*|philpapers|arxiv|sep|crossref|doi|papers?|preprints?|bibliograf\w*|academic\w*|cientific\w*|logica (formal|matematica)|artigos?|meta.analis\w*)\b/.test(
+  if (/\b(?:reddit|subreddit)\b/.test(q)) return "community";
+  const scholarly =
+    /\b(?:filoso\w*|logica|artigos?|cientific\w*|estudos?|academ\w*|teorema|literatura|revisao sistematica)\b/.test(
       q,
-    )
+    );
+  if (
+    /\b(?:sep|philpapers|arxiv|crossref|doi|papers?|preprints?|bibliograf\w*|meta.analise\w*)\b/.test(
+      q,
+    ) ||
+    (scholarly &&
+      (explicit ||
+        /\b(?:em profundidade|revisao de literatura|estudos recentes|artigos? (?:sobre|de)|evidencias|referencias|fontes)\b/.test(
+          q,
+        )))
   )
     return "academic";
   if (
-    /\b(hoje|ontem|agora|atual|atuais|atualizad\w*|recent\w*|noticia\w*|ultimo\w*|mais nov\w*|cotacao|preco|previsao|clima|placar|eleic\w*|versao|presidente|ceo|pesquis\w*|procure|busqu\w*|verifi\w*|fontes?|referencias?|consult\w*|links?|lei|legislacao|dosagem|contraindicacao|sintomas|bula|vigente\w*|lancamento\w*|current|latest|today|20[2-9]\d)\b/.test(
+    explicit ||
+    /\b(?:noticias?|atualmente|atual|atuais|atualizad\w*|recent\w*|mais nov\w*|cotacao|preco|previsao|clima|placar|eleic\w*|presidente|governador|prefeito|ceo|fontes? confiaveis|referencias|links?|lei|legislacao|dosagem|contraindicacao|sintomas|bula|vigente\w*|lancamento\w*|current|latest|today|ainda (?:existe|funciona|esta em atividade))\b/.test(
+      q,
+    )
+  )
+    return "web";
+  if (
+    /\b(?:hoje|ontem|agora|[dn]?esta semana|[dn]?este mes|[dn]?este ano|ultim[oa]s?|versao|20[2-9]\d)\b/.test(
+      q,
+    ) &&
+    !/\b(?:serie|piada|ficcao|personagem|zoeira|meme)\b/.test(q) &&
+    !/^(?:agora |hoje )?(?:explica|calcule|resolva|prove|continue|vamos|mostre como|melhore)\b/.test(
       q,
     )
   )
@@ -59,7 +87,7 @@ export function searchQuery(text) {
       }
     })
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, " ")
-    .replace(/\b(?:gsk_|sk-|sk_live_|AIza|ghp_|tvly-|Bearer\s+)\S+/gi, " ")
+    .replace(/\b(?:gsk_|sk-|sk_live_|AIza|AQ\.|ghp_|tvly-|Bearer\s+)\S+/gi, " ")
     .replace(/\b(?:\d[ ()+.\-]?){9,}\d\b/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -83,7 +111,10 @@ export function trustedUrl(raw) {
   }
 }
 const brasiliaCalendar = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
 });
 export const brasiliaDate = (now = Date.now()) => brasiliaCalendar.format(now);
 export function freshnessWindow(query, now = Date.now()) {
@@ -93,6 +124,11 @@ export function freshnessWindow(query, now = Date.now()) {
     days = 86400000;
   if (/\bhoje\b/.test(q)) return { from: start, to: now };
   if (/\bontem\b/.test(q)) return { from: start - days, to: start - 1 };
+  if (/\bultimas 24 horas\b/.test(q)) return { from: now - days, to: now };
+  if (/\b[dn]?esta semana\b/.test(q))
+    return { from: start - new Date(start).getUTCDay() * days, to: now };
+  if (/\b[dn]?este mes\b/.test(q))
+    return { from: start - (new Date(start).getUTCDate() - 1) * days, to: now };
   const n = q.match(/ultimos? (\d{1,3}) dias?/);
   if (n)
     return {
@@ -168,8 +204,13 @@ export async function crossref(query, limit, signal) {
   u.searchParams.set("rows", String(limit));
   const range = freshnessWindow(query);
   if (range) {
-    u.searchParams.set("filter", "from-pub-date:" + brasiliaDate(range.from) +
-      ",until-pub-date:" + brasiliaDate(range.to));
+    u.searchParams.set(
+      "filter",
+      "from-pub-date:" +
+        brasiliaDate(range.from) +
+        ",until-pub-date:" +
+        brasiliaDate(range.to),
+    );
   }
   u.searchParams.set(
     "select",

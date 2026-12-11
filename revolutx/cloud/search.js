@@ -1,3 +1,4 @@
+import { plans } from "../js/plan-catalog.js";
 import { credential } from "./providers.js";
 import {
   crossref,
@@ -22,6 +23,25 @@ function domainsFor(query, mode) {
       : ["arxiv.org", "pubmed.ncbi.nlm.nih.gov", "scielo.br", "doi.org"];
   return [];
 }
+export function searchOptions(text) {
+  const q = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const news = /\b(noticias?|manchetes?|acontecimentos?|aconteceu)\b/.test(q);
+  let range;
+  if (/\b(hoje|ultimas 24 horas)\b/.test(q)) range = "day";
+  else if (
+    /\b(ontem|[dn]?esta semana|ultima semana|ultimos (?:7|sete) dias)\b/.test(q)
+  )
+    range = "week";
+  else if (/\b([dn]?este mes|ultimo mes|ultimos 30 dias)\b/.test(q))
+    range = "month";
+  return {
+    topic: news ? "news" : "general",
+    ...(range ? { time_range: range } : {}),
+  };
+}
 async function indexed(env, q, domains, limit, signal) {
   if (credential(env, "tavily"))
     try {
@@ -39,9 +59,7 @@ async function indexed(env, q, domains, limit, signal) {
           search_depth: "basic",
           include_answer: false,
           ...(domains.length ? { include_domains: domains } : {}),
-          ...(/\b(hoje|ontem|esta semana)\b/i.test(q)
-            ? { time_range: "week" }
-            : {}),
+          ...searchOptions(q),
         }),
       });
       if (res.ok) {
@@ -127,7 +145,7 @@ async function preferEntry(rows, signal) {
 export async function research(text, mode, tier, env) {
   const q = searchQuery(text);
   if (!q) return [];
-  const limit = tier === "prisma" ? 8 : 4,
+  const limit = plans[tier].sources,
     domains = domainsFor(q, mode),
     signal = AbortSignal.timeout(8500);
   const work = [indexed(env, q, domains, limit, signal)];
