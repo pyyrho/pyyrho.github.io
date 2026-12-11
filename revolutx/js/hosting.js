@@ -1,11 +1,11 @@
-import { workerOrigin } from "./service-config.js";
+import { workerOrigin, publicGoogleClient } from "./service-config.js";
 import { plans } from "./plan-catalog.js";
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false;
 let features = {},
-  googleId = "";
+  googleId = publicGoogleClient;
 export const googleClient = () => googleId;
 export function savedSession() {
   try {
@@ -60,7 +60,7 @@ export async function discoverWorker() {
     const res = await fetch(url.origin + "/api/status", {
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) return;
     const status = await res.json();

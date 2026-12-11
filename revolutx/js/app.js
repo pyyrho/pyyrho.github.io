@@ -1,3 +1,4 @@
+import { googleClient } from "./hosting.js";
 import {
   displayName,
   avatar,
@@ -1016,7 +1017,7 @@ async function login(purpose = "", register = false) {
   authPurpose = purpose;
   show(register ? "Criar sua conta" : "Entrar no Revolutx", authForm(register));
   const target = $("#google-entry");
-  await discovering;
+  if (!googleClient()) await discovering;
   await mountGoogle(target, (credential) => signin("google", { credential }));
 }
 async function switchUser(actual) {

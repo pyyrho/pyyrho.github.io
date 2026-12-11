@@ -9,7 +9,8 @@ try {
 if (route?.startsWith("#")) back.hash = route;
 document.querySelector("#go-back").href = back.href;
 const status = document.querySelector("#login-status");
-await discoverWorker();
+const discovery = discoverWorker();
+if (!googleClient()) await discovery;
 if (!googleClient())
   status.textContent =
     "O Google está indisponível. Volte para entrar com e-mail.";
