@@ -365,7 +365,11 @@ export class RevolutxAccount {
       if (path !== "/api/chat")
         throw new ServiceError(404, "missing", "Rota indisponível.");
       const { id, messages, search = "auto", format } = await request.json();
-      const { intent, query, guidance } = interpret(messages, search, format);
+      const { intent, query, guidance, criteria } = interpret(
+        messages,
+        search,
+        format,
+      );
       const extra = messages[0].content;
       const verified = [
         {
@@ -391,7 +395,8 @@ export class RevolutxAccount {
             "Preferências de apresentação e contexto do usuário: " +
             JSON.stringify(extra),
         },
-        ...messages.slice(1),
+        ...messages.slice(1, -1),
+        { role: "user", content: messages.at(-1).content + criteria },
       ];
       const now = Date.now();
       const entry = this.ctx.storage.transactionSync(() =>

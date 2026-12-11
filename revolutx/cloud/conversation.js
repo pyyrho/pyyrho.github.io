@@ -88,6 +88,27 @@ export function interpret(messages, mode = "auto", format = "natural") {
   let query = text,
     intent = routeSearch(text, mode);
   const allowed = mode !== "off" && routeSearch(text, "web") !== "off";
+  const focus = [];
+  // Keep short task-specific criteria beside the question when the conversation
+  // or retrieved evidence is long. Never add them to the stored text or search.
+  if (
+    /\b(?:logica|logico|semantica|argumentos?|proposicoes|proposicao|silogismo)\b/.test(
+      q,
+    ) &&
+    /\b(?:verdade|verdadeiro|verdadeira|validade|validos?|validas?|tautologia|satisfatibilidade)\b/.test(
+      q,
+    )
+  )
+    focus.push(
+      "Na lógica formal, defina verdade em termos de uma interpretação ou valoração. Explicite se vale em uma ou em todas.",
+    );
+  if (
+    /\b(?:livros?|obras?)\b/.test(q) &&
+    /\b(?:indica|indicacao|recomenda|melhor|recomende|indique|sugira)\b/.test(q)
+  )
+    focus.push(
+      "Dê uma recomendação pessoal com um critério concreto de leitura. Uma opinião individual não estabelece consenso ou superioridade. Confira o título e a autoria.",
+    );
   const hints = [
     "Você é Revolutx. Resolva primeiro o pedido central. Acompanhe o registro, idioma e profundidade da conversa. Comece pela resposta ou pela escolha, dê um motivo concreto e evite introduções automáticas, elogios, moral da história e perguntas finais de rotina.",
     "A preferência de formato vale salvo pedido explícito diferente. " +
@@ -119,12 +140,17 @@ export function interpret(messages, mode = "auto", format = "natural") {
     );
   else if (
     /\b(?:zoeira|zoando|meme|larp|bait|piada|troll)\b|k{3,}|😂|🤣/.test(q)
-  )
+  ) {
+    if (asks || intent !== "off")
+      focus.push(
+        "Comece diretamente pela resposta, sem saudações nem risadas.",
+      );
     hints.push(
       asks || intent !== "off"
         ? "Há humor e uma pergunta concreta. Comece pela resposta e mantenha o rigor, sem repetir a risada ou explicar a brincadeira. Respeite a extensão pedida."
         : "Se for apenas uma brincadeira, retribua de leve, em uma frase, sem explicar a piada nem ridicularizar a pessoa.",
     );
+  }
   if (/\b(?:prefere|acha|recomenda|opiniao|melhor|favorit[oa])\b/.test(q))
     hints.push(
       "Quando houver várias possibilidades, escolha uma e explique o critério. Sem catálogos genéricos de alternativas.",
@@ -219,7 +245,7 @@ export function interpret(messages, mode = "auto", format = "natural") {
     } else if (
       mode === "auto" &&
       /\b(?:livros?|obras?)\b/.test(q) &&
-      /\b(?:recomende|indique|melhor|acha pra mim|sugira|procura|busca|qual|quais)\b/.test(
+      /\b(?:recomenda|recomende|indica|indicacao|indique|melhor|acha pra mim|sugira|sugere|procura|busca|qual|quais)\b/.test(
         q,
       ) &&
       !/construcao|obras? de arte|mao de obra/.test(q)
@@ -227,10 +253,23 @@ export function interpret(messages, mode = "auto", format = "natural") {
       intent = "web";
       query =
         text.replace(
-          /^(?:me |vc pode )?(?:recomende|indique|sugira|procura|busca|acha)(?: pra mim)?\s+/i,
+          /^(?:me |vc pode )?(?:recomenda|recomende|indica|indique|sugere|sugira|procura|busca|acha)(?: pra mim)?\s+/i,
           "",
         ) + " autor editora";
     }
   }
-  return { intent, query: searchQuery(query), guidance: hints.join("\n") };
+  const literal =
+    /^(?:traduza|transcreva|reescreva|repita|reproduza|corrija o texto)\b/.test(
+      q,
+    );
+  const criteria =
+    !literal && focus.length
+      ? "\n\n[Critérios para esta resposta] " + focus.join(" ")
+      : "";
+  return {
+    intent,
+    query: searchQuery(query),
+    guidance: hints.join("\n"),
+    criteria,
+  };
 }

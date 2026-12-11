@@ -1351,3 +1351,37 @@ test("trocar a escolha do plano no checkout invalida a sessão anterior", async 
   assert.deepEqual(history, ["price_prisma", "expired", "price_apex"]);
   assert.equal((await billing.membership()).tier, "essential");
 });
+
+test("critérios relevantes acompanham o pedido ao modelo sem contaminar o histórico nem a consulta", async (t) => {
+  const question = "kkkk como distinguir validade de verdade na lógica?";
+  const messages = conversation(question);
+  const { account, jobs } = serve();
+  let prompt;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    prompt = JSON.parse(options.body).messages.at(-1).content;
+    return packet("exemplo");
+  });
+  const r = await account.fetch(
+    new Request("https://account.internal/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ id: crypto.randomUUID(), messages }),
+    }),
+  );
+  await r.text();
+  await Promise.all(jobs);
+  assert.ok(prompt.startsWith(question));
+  assert.match(prompt, /interpretação ou valoração/);
+  assert.match(prompt, /sem saudações nem risadas/);
+  assert.equal(interpret(messages).query, question);
+  assert.equal(interpret(conversation("Traduza: " + question)).criteria, "");
+  assert.equal(interpret(sample).criteria, "");
+  const book = interpret(
+    conversation("Qual o melhor livro de lógica para iniciantes?"),
+  );
+  assert.equal(
+    interpret(conversation("Me indica um livro de lógica")).intent,
+    "web",
+  );
+  assert.match(book.criteria, /opinião individual/);
+  assert.doesNotMatch(book.query, /Critérios/);
+});
