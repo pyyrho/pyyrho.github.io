@@ -145,6 +145,7 @@ export default {
             "/api/image",
             "/api/audio",
             "/api/account",
+            "/api/profile",
             "/api/checkout",
             "/api/auth/register",
             "/api/auth/login",
@@ -156,7 +157,11 @@ export default {
           ].includes(url.pathname)
         )
           throw new ServiceError(404, "missing", "Rota indisponível.");
-        const method = url.pathname === "/api/account" ? "GET" : "POST";
+        const method =
+          url.pathname === "/api/account" ||
+          (url.pathname === "/api/profile" && request.method === "GET")
+            ? "GET"
+            : "POST";
         if (request.method !== method)
           throw new ServiceError(405, "method", "Método inválido.");
         if (!ready && url.pathname === "/api/chat")
@@ -248,6 +253,7 @@ export default {
             "guest:" + (await digest(request.headers.get("CF-Connecting-IP")));
         } else {
           if (
+            path === "/api/profile" ||
             path === "/api/sync" ||
             path === "/api/video" ||
             path.startsWith("/api/auth/")
@@ -264,6 +270,8 @@ export default {
             request,
             path === "/api/sync" ? 550000 : 10000,
           );
+        if (path === "/api/profile" && method === "POST")
+          body = await limitedBody(request, 105000);
         if (url.pathname === "/api/chat") body = await chatBody(request);
         if (["/api/image", "/api/audio"].includes(url.pathname)) {
           const mediaId = request.headers.get("X-Request-Id") || "";

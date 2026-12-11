@@ -75,6 +75,8 @@ export function applyPreferences() {
       "rx-appearance",
       JSON.stringify({
         theme,
+        opening: settingValue("opening"),
+        motion: pref("motion", true),
         accent: root.dataset.accent,
         font: root.dataset.font,
       }),

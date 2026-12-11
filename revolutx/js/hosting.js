@@ -109,6 +109,11 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   }
   return response;
 }
+export async function profileRequest(fields) {
+  return (
+    await api("profile", fields ? { method: "POST", body: fields } : {})
+  ).json();
+}
 export async function accountInfo() {
   return (await api("account")).json();
 }

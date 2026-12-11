@@ -20,44 +20,145 @@ export function authForm(register) {
     "</button>"
   );
 }
+let activeGoogle, configuredId;
+function loadGoogle() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (!gis)
+    gis = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const fail = () => {
+        clearTimeout(timer);
+        script.remove();
+        gis = null;
+        reject(Error("O Google não respondeu. Tente novamente."));
+      };
+      const timer = setTimeout(fail, 10000);
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.onerror = fail;
+      script.onload = () => {
+        clearTimeout(timer);
+        if (window.google?.accounts?.id) resolve();
+        else fail();
+      };
+      document.head.append(script);
+    });
+  return gis;
+}
 export async function mountGoogle(target, onCredential) {
   if (!googleClient() || !target?.isConnected) return;
+  const status = document.createElement("p"),
+    slot = document.createElement("div");
+  status.className = "google-feedback";
+  status.setAttribute("role", "status");
+  target.replaceChildren(slot, status);
+  if (target.closest("dialog")) {
+    const help = document.createElement("details"),
+      summary = document.createElement("summary"),
+      link = document.createElement("a");
+    help.className = "google-recovery";
+    summary.textContent = "Problemas com o Google?";
+    link.href = "./google-access.html";
+    link.textContent = "Acessar em tela inteira";
+    link.onclick = () => {
+      try {
+        sessionStorage.setItem("rx-login-route", location.hash);
+      } catch {}
+    };
+    help.append(summary, link);
+    target.append(help);
+  }
+  let timer,
+    observer,
+    width = 0;
+  const reset = () => {
+    clearTimeout(timer);
+    observer?.disconnect();
+    if (activeGoogle === attempt) activeGoogle = null;
+  };
+  const attempt = {
+    async complete(credential) {
+      if (!target.isConnected || (dialog && !dialog.open)) return;
+      clearTimeout(timer);
+      status.textContent = "Conectando sua conta…";
+      try {
+        await onCredential(credential);
+      } finally {
+        status.textContent = "";
+      }
+    },
+  };
+  const dialog = target.closest("dialog");
+  dialog?.addEventListener("close", reset, { once: true });
   try {
-    if (!window.google?.accounts && !gis)
-      gis = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "https://accounts.google.com/gsi/client";
-        script.async = true;
-        script.onload = resolve;
-        script.onerror = () => {
-          gis = null;
-          script.remove();
-          reject(Error());
-        };
-        document.head.append(script);
+    status.textContent = "Carregando acesso pelo Google…";
+    await loadGoogle();
+    if (!target.isConnected || (dialog && !dialog.open)) return;
+    activeGoogle = attempt;
+    if (configuredId !== googleClient()) {
+      google.accounts.id.initialize({
+        client_id: googleClient(),
+        callback: (r) => activeGoogle?.complete(r.credential),
+        use_fedcm_for_button: true,
+        use_fedcm_for_prompt: true,
+        button_auto_select: false,
+        auto_select: false,
+        itp_support: true,
       });
-    if (gis) await gis;
-    if (!target.isConnected) return;
-    google.accounts.id.initialize({
-      client_id: googleClient(),
-      callback: (r) => {
-        if (target.isConnected) void onCredential(r.credential);
-      },
-      ux_mode: "popup",
-      auto_select: false,
-    });
-    google.accounts.id.renderButton(target, {
-      type: "standard",
-      theme: "outline",
-      shape: "pill",
-      text: "continue_with",
-      locale: "pt_BR",
-    });
+      configuredId = googleClient();
+    }
+    const draw = () => {
+      if (!target.isConnected || (dialog && !dialog.open)) {
+        reset();
+        return;
+      }
+      const available = Math.min(400, Math.floor(target.clientWidth));
+      if (!available || width === available) return;
+      width = available;
+      slot.replaceChildren();
+      google.accounts.id.renderButton(slot, {
+        type: "standard",
+        theme:
+          document.documentElement.dataset.theme === "dark"
+            ? "filled_black"
+            : "outline",
+        shape: "rectangular",
+        size: "large",
+        width: available,
+        text: "continue_with",
+        locale: "pt_BR",
+        click_listener: () => {
+          status.textContent = "Escolha sua conta Google para continuar.";
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (target.isConnected)
+              status.textContent =
+                "A entrada ainda não voltou do Google. Toque novamente no botão ou entre com e-mail.";
+          }, 20000);
+        },
+      });
+    };
+    status.textContent = "";
+    draw();
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(draw);
+      observer.observe(target);
+    }
   } catch {
-    if (target.isConnected)
-      target.textContent = "Google indisponível neste momento.";
+    if (!target.isConnected) return;
+    status.textContent = "Não foi possível carregar o Google. ";
+    const again = document.createElement("button");
+    again.className = "textlink";
+    again.type = "button";
+    again.textContent = "Tentar novamente";
+    again.onclick = () => {
+      reset();
+      void mountGoogle(target, onCredential);
+    };
+    status.append(again);
   }
 }
+
 export function videoForm() {
   return '<form id="video-form" class="native-form"><label>Descreva a cena<textarea name="prompt" minlength="1" maxlength="1500" rows="4" placeholder="O que acontece? Como a câmera se move?" required></textarea></label><label>Formato<select name="aspect"><option value="16:9">Horizontal</option><option value="9:16">Vertical</option></select></label><small>Clipe de 4 segundos. Você pode acompanhar o pedido nesta conversa.</small><button class="primary">Gerar vídeo</button></form>';
 }

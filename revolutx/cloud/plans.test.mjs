@@ -742,3 +742,95 @@ test("chat continua no servidor quando a implantação não recebe a chave Groq"
   assert.match(await response.text(), /Olá pelo servidor!/);
   assert.match(model, /gemma-4-26b/);
 });
+test("perfil persiste e o servidor reserva os mascotes ao Prisma", async () => {
+  const { handleProfile } = await import("./profile.js");
+  const sql = storage().sql,
+    read = (tier = "essential") =>
+      handleProfile(
+        sql,
+        new Request("https://account.internal/api/profile"),
+        tier,
+      );
+  const write = (data, tier) =>
+    handleProfile(
+      sql,
+      new Request("https://account.internal/api/profile", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+      tier,
+    );
+  const initial = (await (await read()).json()).profile;
+  const free = {
+    ...initial,
+    name: "Lua",
+    portrait: "pilot",
+    birth: "2001-05-03",
+  };
+  const first = (await (await write(free, "essential")).json()).profile;
+  assert.equal(first.name, "Lua");
+  assert.equal(first.version, 1);
+  await assert.rejects(write(free, "essential"), (e) => e.status === 409);
+  await assert.rejects(
+    write({ ...first, birth: "2020-02-30" }, "essential"),
+    (e) => e.status === 400,
+  );
+  await assert.rejects(
+    write({ ...first, pet: "lynx" }, "essential"),
+    (e) => e.status === 403,
+  );
+  const premium = (
+    await (
+      await write({ ...first, pet: "lynx", finish: "bronze" }, "prisma")
+    ).json()
+  ).profile;
+  assert.equal(premium.pet, "lynx");
+  assert.equal((await (await read()).json()).profile.pet, "off");
+  assert.equal((await (await read("prisma")).json()).profile.finish, "bronze");
+  await assert.rejects(
+    write({ ...premium, photo: "data:image/svg+xml,bad" }, "prisma"),
+    (e) => e.status === 400,
+  );
+});
+test("Google aceita identidade assinada para o cliente correto e recusa token de outra aplicação", async (t) => {
+  const { googleIdentity } = await import("./identity.js");
+  const keys = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ keys: [{ ...jwk, kid: "test-key" }] }),
+  );
+  const pack = (x) => Buffer.from(JSON.stringify(x)).toString("base64url"),
+    now = Math.floor(Date.now() / 1000);
+  const signed =
+    pack({ alg: "RS256", kid: "test-key" }) +
+    "." +
+    pack({
+      iss: "https://accounts.google.com",
+      aud: "allowed",
+      exp: now + 300,
+      iat: now,
+      email_verified: true,
+      sub: "google-subject",
+      email: "test@example.invalid",
+    });
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    keys.privateKey,
+    new TextEncoder().encode(signed),
+  );
+  const jwt = signed + "." + Buffer.from(signature).toString("base64url");
+  assert.equal(
+    (await googleIdentity(jwt, "allowed")).email,
+    "test@example.invalid",
+  );
+  await assert.rejects(googleIdentity(jwt, "another"), (e) => e.status === 401);
+});

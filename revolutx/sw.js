@@ -1,4 +1,4 @@
-const CACHE = "revolutx-studio-shell-v5";
+const CACHE = "revolutx-studio-shell-v6";
 const prefix = new URL("./", self.location.href).pathname;
 const key = CACHE + "@" + prefix;
 const files = [
@@ -12,7 +12,11 @@ const files = [
   "./fonts/manrope.woff2",
   "./art/emblem-studio.webp",
   "./art/emblem.svg",
-  "./js/first-paint.js",
+  "./profile.css",
+  "./google-access.html",
+  "./js/google-access.js",
+  "./js/profile.js",
+  "./js/profile-options.js",
   "./js/preferences.js",
   "./js/intro.js",
   "./js/hosting.js",
@@ -45,7 +49,11 @@ self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
       .open(key)
-      .then((cache) => cache.addAll(files))
+      .then((cache) =>
+        cache.addAll(
+          files.map((file) => new Request(file, { cache: "reload" })),
+        ),
+      )
       .then(() => self.skipWaiting()),
   ),
 );
@@ -81,6 +89,23 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(key);
+      if (
+        req.mode === "navigate" &&
+        (url.pathname === prefix || url.pathname === prefix + "index.html")
+      ) {
+        const shell = await cache.match(
+          new URL("./index.html", self.location.href),
+        );
+        if (shell) return shell;
+      }
+      if (
+        files.some(
+          (file) => new URL(file, self.location.href).href === url.href,
+        )
+      ) {
+        const shellAsset = await cache.match(req);
+        if (shellAsset) return shellAsset;
+      }
       try {
         const res = await fetch(req);
         if (res.ok) await cache.put(req, res.clone());

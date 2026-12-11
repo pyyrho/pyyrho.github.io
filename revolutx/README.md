@@ -67,6 +67,10 @@ O chat usa o Worker desde a primeira mensagem. Se a chave Groq estiver ausente o
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
 3. Para vídeo, abra [AI Gateway da Vercel](https://vercel.com/ai-gateway), selecione sua equipe e crie uma chave em **API Keys**. No mesmo painel do Worker, adicione `AI_GATEWAY_API_KEY` como **Secret** e implante. A opção **Criar vídeo** aparece no menu **+**. O vídeo usa Wan 2.7, formato horizontal ou vertical e quatro segundos de duração. A franquia da Vercel pertence à equipe. Consulte os créditos antes de ativar para o público. O Essencial permite um pedido por dia e o Prisma permite dois. A disponibilidade depende do saldo e os links de reprodução podem expirar.
 
+No Android compatível, **Continuar com Google** usa o seletor de contas do navegador. O acesso em tela inteira fica em **Problemas com o Google?**. O botão de perfil no topo abre os controles de nome, foto, avatar e data de nascimento. A data fica no perfil privado e não entra no contexto da conversa. O Prisma também oferece três mascotes durante a resposta, três acabamentos e a opção de desativar.
+
+A abertura animada aparece no primeiro quadro da página e respeita movimento reduzido. A tela inicial do sistema operacional pode exibir o ícone estático antes da página. O estúdio oculta a instalação quando detecta o aplicativo instalado ou aberto em modo independente.
+
 ## Histórico, privacidade e instalação
 
 Cada mensagem, memória e favorito é um registro independente no IndexedDB. Ao entrar, os registros da conta também são sincronizados no banco privado da conta no Worker. O histórico de visitante permanece separado. A sincronização recupera alterações pendentes quando o serviço volta. A busca percorre as mensagens, além dos títulos.

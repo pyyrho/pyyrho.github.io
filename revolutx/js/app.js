@@ -1,3 +1,10 @@
+import {
+  displayName,
+  avatar,
+  bindProfile,
+  editProfile,
+  livePet,
+} from "./profile.js";
 import { icon, mark, esc } from "./icons.js";
 import { modes, templates } from "./catalog.js";
 import * as db from "./store.js";
@@ -162,19 +169,6 @@ let page = "inicio",
   draftKey = "";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const moves = () => db.pref("motion", !reduced.matches) && !reduced.matches;
-function launchIntro() {
-  const frequency = settingValue("opening");
-  if (!moves() || frequency === "never") return;
-  try {
-    if (
-      frequency === "session" &&
-      sessionStorage.getItem("rx-intro:" + db.scope)
-    )
-      return;
-    sessionStorage.setItem("rx-intro:" + db.scope, "1");
-  } catch {}
-  void playIntro();
-}
 function notice(text) {
   $("#toast").textContent = text;
   $("#toast").classList.add("show");
@@ -299,9 +293,9 @@ function side() {
     'Instalar aplicativo</button><button class="side-account" data-act="' +
     (user ? "account" : "login") +
     '"><span class="avatar">' +
-    icon("user", 18) +
+    (user ? avatar() : icon("user", 18)) +
     '</span><span class="account-info"><strong>' +
-    esc(user?.username || "Espaço pessoal") +
+    esc(user ? displayName() : "Espaço pessoal") +
     "</strong><small>" +
     esc(
       user
@@ -328,11 +322,14 @@ function header() {
     (navigator.onLine ? "" : "off") +
     '"></i>' +
     (navigator.onLine ? "Online" : "Offline") +
-    '</span><button class="login" data-act="' +
+    '</span><button class="login ' +
+    (user ? "avatar-button" : "") +
+    '" aria-label="' +
+    (user ? "Meu perfil" : "Entrar") +
+    '" data-act="' +
     (user ? "account" : "login") +
     '">' +
-    icon("user", 15) +
-    esc(user?.username || "Entrar") +
+    (user ? avatar() : icon("user", 15) + "Entrar") +
     "</button></div>";
 }
 function layoutTitle(tag, title, desc) {
@@ -737,7 +734,7 @@ function settings() {
     setting(
       "Perfil",
       user
-        ? "Conectado como " + esc(user.username) + "."
+        ? "Conectado · " + esc(displayName())
         : "As conversas locais ficam neste navegador.",
       button(
         user ? "account" : "login",
@@ -759,11 +756,13 @@ function settings() {
       "Baixe suas conversas e memórias em um arquivo JSON.",
       button("export", "Exportar", "install"),
     ) +
+    '<div class="install-setting">' +
     setting(
       "Aplicativo",
       "Abra o estúdio pela tela inicial do celular ou do computador.",
       button("install", "Instalar", "smartphone"),
     ) +
+    "</div>" +
     "</div>"
   );
 }
@@ -818,7 +817,9 @@ function liveView() {
   return job && cid === job.cid
     ? '<article class="msg assistant" id="live"><div class="author">' +
         mark +
-        ' Revolutx</div><div class="msg-text" id="live-text">' +
+        " Revolutx</div>" +
+        livePet(job) +
+        '<div class="msg-text" id="live-text">' +
         esc(job.text) +
         '</div><div class="live-status" id="live-status" role="status">' +
         esc(job.progress) +
@@ -1022,6 +1023,7 @@ async function switchUser(actual) {
   if (!actual?.uuid && !actual?.username)
     throw new Error("O serviço não retornou uma identidade válida.");
   user = actual;
+  bindProfile(actual.uuid);
   await db.useScope("user-" + (actual.uuid || actual.username));
   draftKey = "";
   changeDraft("new");
@@ -1080,16 +1082,12 @@ async function signin(method, credentials) {
   }
 }
 function account() {
-  show(
-    "Minha conta",
-    '<p class="help">Você entrou como <strong>' +
-      esc(user?.username || "visitante") +
-      '</strong>. Sua conta sincroniza conversas, memória e favoritos neste endereço.</p><div class="dialog-foot">' +
-      button("sync", "Sincronizar", "refresh") +
-      button("logout", "Sair da conta", "login") +
-      "</div>",
-  );
+  void editProfile(show, dismiss, notice);
 }
+window.addEventListener("rx-profile", () => {
+  side();
+  header();
+});
 async function logout() {
   if (job) {
     notice("Interrompa a resposta antes de sair.");
@@ -1103,7 +1101,9 @@ async function logout() {
     );
   }
   await leave().catch(() => {});
+  window.google?.accounts?.id?.disableAutoSelect?.();
   user = null;
+  bindProfile();
 
   await db.useScope("guest");
   draftKey = "";
@@ -1447,6 +1447,13 @@ async function submit(retry = false) {
       const stick =
         box && box.scrollHeight - box.clientHeight - box.scrollTop < 140;
       target.textContent = request.text;
+      const activity = $("#live .pet-activity");
+      if (activity)
+        activity.textContent = request.text
+          ? "Digitando…"
+          : request.progress?.startsWith("Pesquisando")
+            ? "Pesquisando…"
+            : "Pensando…";
       $("#live-status").textContent = request.progress;
       $("#live-status").classList.toggle(
         "researching",
@@ -1471,6 +1478,7 @@ async function submit(retry = false) {
       request.controller.signal,
       (name) => {
         request.model = name;
+        if (name !== "Revolutx Prisma") $("#live .live-companion")?.remove();
       },
       turnId,
       {
@@ -1545,11 +1553,49 @@ async function submit(retry = false) {
     render();
   }
 }
+const displayMode = matchMedia(
+  "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
+);
+function appInstalled() {
+  return (
+    displayMode.matches ||
+    navigator.standalone === true ||
+    safeStorage.get(
+      "rx-installed:" + location.pathname.replace(/index\.html$/, ""),
+    ) === "1"
+  );
+}
+function rememberInstallation(installed) {
+  const key = "rx-installed:" + location.pathname.replace(/index\.html$/, "");
+  if (installed) safeStorage.set(key, "1");
+  else safeStorage.del(key);
+  document.documentElement.toggleAttribute("data-installed", appInstalled());
+}
+async function detectInstallation() {
+  if (displayMode.matches || navigator.standalone) {
+    rememberInstallation(true);
+    return;
+  }
+  document.documentElement.toggleAttribute("data-installed", appInstalled());
+  if (!navigator.getInstalledRelatedApps) return;
+  try {
+    const apps = await navigator.getInstalledRelatedApps();
+    if (
+      apps.some(
+        (app) =>
+          app.platform === "webapp" &&
+          app.url &&
+          new URL(app.url, location.href).href ===
+            new URL("./manifest.webmanifest", location.href).href,
+      )
+    )
+      rememberInstallation(true);
+  } catch {}
+}
+displayMode.addEventListener("change", detectInstallation);
+window.addEventListener("pageshow", detectInstallation);
 function install() {
-  if (
-    matchMedia("(display-mode: standalone)").matches ||
-    navigator.standalone
-  ) {
+  if (appInstalled()) {
     notice("O Revolutx já está aberto como aplicativo.");
     return;
   }
@@ -2293,9 +2339,11 @@ reduced.addEventListener("change", render);
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installEvent = e;
+  rememberInstallation(false);
 });
 window.addEventListener("appinstalled", () => {
   installEvent = null;
+  rememberInstallation(true);
   notice("Revolutx instalado.");
 });
 window.addEventListener("rx-sync", (e) => {
@@ -2331,13 +2379,16 @@ function viewportHeight() {
 window.visualViewport?.addEventListener("resize", viewportHeight);
 window.addEventListener("resize", viewportHeight);
 async function init() {
+  void detectInstallation();
   discovering = discoverWorker();
   viewportHeight();
   user = savedSession()?.user || null;
+  bindProfile(user?.uuid);
   await db.useScope(user ? "user-" + user.uuid : "guest");
   mode = settingValue("defaultMode");
   readRoute();
-  launchIntro();
+  window.dispatchEvent(new Event("rx-first-view"));
+
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   void discovering.then(() => {

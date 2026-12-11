@@ -155,6 +155,7 @@ export function planContents(user, data = null, error = "") {
         "Pesquisa com até 8 fontes",
         "5 imagens e 20 transcrições por dia",
         "Modelo de maior capacidade",
+        "Mascotes 3D personalizáveis",
       ],
       paidAction,
       premium,

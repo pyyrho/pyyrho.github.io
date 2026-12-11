@@ -22,6 +22,9 @@
       "purpose": "any maskable"
     }
   ],
+  "related_applications": [
+    { "platform": "webapp", "url": "./manifest.webmanifest", "id": "./" }
+  ],
   "shortcuts": [
     { "name": "Nova conversa", "url": "./#nova" },
     { "name": "Minha biblioteca", "url": "./#biblioteca" },

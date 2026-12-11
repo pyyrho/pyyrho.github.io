@@ -1,3 +1,4 @@
+import { handleProfile } from "./profile.js";
 import {
   initIdentity,
   authenticate,
@@ -278,6 +279,7 @@ export class RevolutxAccount {
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
       const membership = await this.billing.membership();
+      if (path === "/api/profile") return await handleProfile(sql,request,membership.tier);
       if (path === "/api/video")
         return await videoJob(
           sql,
