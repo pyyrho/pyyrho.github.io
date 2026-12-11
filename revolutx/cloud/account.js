@@ -25,15 +25,36 @@ async function cloudflareCompletion(tier, messages, env) {
   const name =
     tier === "prisma"
       ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-      : "@cf/meta/llama-3.1-8b-instruct-fp8";
-  const stream = await env.AI.run(
-    name,
-    { messages, stream: true, max_tokens: models[tier].tokens },
-    { signal: AbortSignal.timeout(90000) },
-  );
-  return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream" },
-  });
+      : "@cf/google/gemma-4-26b-a4b-it";
+  const conversation = [];
+  for (const message of messages) {
+    const last = conversation.at(-1);
+    if (last?.role === message.role) last.content += "\n\n" + message.content;
+    else conversation.push({ ...message });
+  }
+  try {
+    const stream = await env.AI.run(name, {
+      messages: conversation,
+      stream: true,
+      max_tokens: models[tier].tokens,
+    });
+    return new Response(stream, {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  } catch (error) {
+    const detail = /\b(\d{4})\b/.exec(String(error.message))?.[1];
+    const reason =
+      detail === "3036"
+        ? "A franquia diária de IA do estúdio foi usada."
+        : "A Cloudflare não conseguiu iniciar a resposta.";
+    throw new ServiceError(
+      detail === "3036" ? 429 : 503,
+      "hosted_model",
+      reason +
+        (detail ? " Código " + detail + "." : "") +
+        " Sua cota foi preservada.",
+    );
+  }
 }
 async function requestCompletion(tier, messages, env) {
   const gemini = tier === "prisma" && Boolean(env.PRISMA_GEMINI_API_KEY);

@@ -740,5 +740,5 @@ test("chat continua no servidor quando a implantação não recebe a chave Groq"
     response = await a.chat(crypto.randomUUID());
   assert.equal(response.status, 200);
   assert.match(await response.text(), /Olá pelo servidor!/);
-  assert.match(model, /llama-3.1-8b/);
+  assert.match(model, /gemma-4-26b/);
 });
