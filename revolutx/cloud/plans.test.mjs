@@ -295,9 +295,10 @@ test("chave anterior do Gemini atende o Essencial e o Prisma usa 120B com racioc
     const body = JSON.parse(init.body);
     requests.push([
       u.hostname,
-      init.headers.Authorization,
-      body.model,
-      body.reasoning_effort,
+      init.headers.Authorization || init.headers["x-goog-api-key"],
+      body.model || new URL(url).pathname.split("/models/")[1].split(":")[0],
+      body.reasoning_effort ||
+        body.generationConfig.thinkingConfig.thinkingLevel,
     ]);
     return packet("resposta");
   });
@@ -311,7 +312,7 @@ test("chave anterior do Gemini atende o Essencial e o Prisma usa 120B com racioc
   assert.deepEqual(requests, [
     [
       "generativelanguage.googleapis.com",
-      "Bearer gemini-fixture",
+      "gemini-fixture",
       "gemini-3.8-flash",
       "low",
     ],
@@ -905,9 +906,10 @@ test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma 
     const body = JSON.parse(init.body);
     seen.push([
       new URL(url).hostname,
-      init.headers.Authorization,
-      body.model,
-      body.reasoning_effort,
+      init.headers.Authorization || init.headers["x-goog-api-key"],
+      body.model || new URL(url).pathname.split("/models/")[1].split(":")[0],
+      body.reasoning_effort ||
+        body.generationConfig.thinkingConfig.thinkingLevel,
     ]);
     if (seen.length === 1) return new Response(null, { status: 429 });
     return packet("Recebido");
@@ -915,16 +917,12 @@ test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma 
   const id = crypto.randomUUID();
   const response = await chat(id);
   assert.equal(response.headers.get("X-Revolutx-Provider"), "groq");
+  assert.equal(response.headers.get("X-Revolutx-Fallback"), "gemini:429");
   assert.match(await response.text(), /Recebido/);
   assert.match(await (await chat(id)).text(), /Recebido/);
   assert.equal(account.ledger.usage("essential").used, 1);
   assert.deepEqual(seen, [
-    [
-      "generativelanguage.googleapis.com",
-      "Bearer one",
-      "gemini-3.8-flash",
-      "low",
-    ],
+    ["generativelanguage.googleapis.com", "one", "gemini-3.8-flash", "low"],
     ["api.groq.com", "Bearer two", "openai/gpt-oss-20b", "low"],
   ]);
 });
@@ -942,7 +940,10 @@ test("Prisma mantém o raciocínio alto ao usar a reserva após falha na Groq", 
       return Response.json({ data: [subscription()] });
     if (u.pathname === "/v1/charges/ch_1") return Response.json(charge);
     const o = JSON.parse(init.body);
-    seen.push([o.model, o.reasoning_effort]);
+    seen.push([
+      o.model || u.pathname.split("/models/")[1].split(":")[0],
+      o.reasoning_effort || o.generationConfig.thinkingConfig.thinkingLevel,
+    ]);
     if (u.hostname === "api.groq.com") throw new Error("offline");
     return packet("Prisma");
   });
@@ -978,7 +979,7 @@ test("redirecionamentos não recebem a chave e a reserva usa a própria credenci
     seen.push([
       new URL(url).hostname,
       init.redirect,
-      init.headers.Authorization,
+      init.headers.Authorization || init.headers["x-goog-api-key"],
     ]);
     return seen.length === 1
       ? Response.redirect("https://elsewhere.invalid/", 307)
@@ -987,7 +988,46 @@ test("redirecionamentos não recebem a chave e a reserva usa a própria credenci
   const res = await chat(crypto.randomUUID());
   assert.match(await res.text(), /Recebido/);
   assert.deepEqual(seen, [
-    ["generativelanguage.googleapis.com", "manual", "Bearer a"],
+    ["generativelanguage.googleapis.com", "manual", "a"],
     ["api.groq.com", "manual", "Bearer b"],
   ]);
+});
+
+test("SSE nativo do Gemini reúne trechos visíveis e termina sem marcador da Groq", async (t) => {
+  const { chat, account } = serve(storage(), {
+    ...env,
+    GEMINI_API_KEY: "test-only",
+  });
+  const observed = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    observed.push([url, init.headers, JSON.parse(init.body)]);
+    const rows = [
+      {
+        content: {
+          parts: [{ thought: true, text: "oculto" }, { text: "Boa " }],
+        },
+      },
+      { content: { parts: [{ text: "tarde" }] }, finishReason: "STOP" },
+    ];
+    return new Response(
+      rows
+        .map((c) => "data: " + JSON.stringify({ candidates: [c] }) + "\r\n\r\n")
+        .join(""),
+    );
+  });
+  const res = await chat(crypto.randomUUID());
+  const stream = await res.text();
+  assert.equal(res.headers.get("X-Revolutx-Provider"), "gemini");
+  assert.equal(res.headers.get("X-Revolutx-Fallback"), null);
+  assert.match(stream, /Boa .*tarde.*DONE/s);
+  assert.doesNotMatch(stream, /oculto/);
+  assert.equal(observed.length, 1);
+  const [target, headers, body] = observed[0];
+  assert.match(target, /gemini-3\.8-flash:streamGenerateContent\?alt=sse$/);
+  assert.equal(headers["x-goog-api-key"], "test-only");
+  assert.equal(headers.Authorization, undefined);
+  assert.ok(body.systemInstruction.parts[0].text);
+  assert.equal(body.contents[0].role, "user");
+  assert.equal(body.contents[0].parts.length, 2);
+  assert.equal(account.ledger.usage("essential").used, 1);
 });

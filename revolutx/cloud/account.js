@@ -57,11 +57,13 @@ async function cloudflareCompletion(tier, messages, env) {
 async function requestCompletion(tier, messages, env) {
   const providers = routing(env, tier);
   const deadline = AbortSignal.timeout(110000);
+  const failures = [];
   for (const [index, provider] of providers.entries()) {
     if (provider === "cloudflare")
       return {
         response: await cloudflareCompletion(tier, messages, env),
         provider,
+        failures,
       };
     const hasNext = index + 1 < providers.length;
     const controller = new AbortController();
@@ -84,11 +86,14 @@ async function requestCompletion(tier, messages, env) {
       );
     } catch (error) {
       if (!hasNext || deadline.aborted) throw error;
+      failures.push(
+        provider + (controller.signal.aborted ? ":timeout" : ":network"),
+      );
       continue;
     } finally {
       clearTimeout(timer);
     }
-    if (response.ok || !hasNext) return { response, provider };
+    if (response.ok || !hasNext) return { response, provider, failures };
     const retryable =
       [301, 302, 303, 307, 308, 401, 403, 404, 408, 429].includes(
         response.status,
@@ -100,7 +105,8 @@ async function requestCompletion(tier, messages, env) {
         (d) => d.reason === "API_KEY_INVALID" || d.reason === "API_KEY_EXPIRED",
       );
     }
-    if (!retryable && !badKey) return { response, provider };
+    if (!retryable && !badKey) return { response, provider, failures };
+    failures.push(provider + ":" + response.status);
     if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
   }
   throw new ServiceError(
@@ -244,6 +250,26 @@ async function* streamParts(response) {
         if (raw === "[DONE]") return;
         const part = JSON.parse(raw);
         if (part.error) throw new Error("provider");
+        const candidate = part.candidates?.[0];
+        if (part.promptFeedback?.blockReason) throw new Error("blocked");
+        if (candidate) {
+          if (
+            candidate.finishReason &&
+            !["STOP", "MAX_TOKENS"].includes(candidate.finishReason)
+          )
+            throw new Error("provider");
+          for (const segment of candidate.content?.parts || []) {
+            if (
+              !segment.thought &&
+              typeof segment.text === "string" &&
+              segment.text
+            )
+              yield segment.text;
+          }
+          // Google's native SSE protocol ends with finishReason, without a [DONE] event.
+          if (candidate.finishReason) return;
+          continue;
+        }
         const text = part.choices?.[0]?.delta?.content ?? part.response;
         if (typeof text === "string" && text) yield text;
       }
@@ -376,12 +402,16 @@ export class RevolutxAccount {
         );
       }
       const complete = async (history) => {
-        const { response: r, provider } = await requestCompletion(
-          entry.tier,
-          history,
-          this.env,
-        );
-        if (intent === "off") headers["X-Revolutx-Provider"] = provider;
+        const {
+          response: r,
+          provider,
+          failures,
+        } = await requestCompletion(entry.tier, history, this.env);
+        if (intent === "off") {
+          headers["X-Revolutx-Provider"] = provider;
+          if (failures.length)
+            headers["X-Revolutx-Fallback"] = failures.join(",");
+        }
         if (!r.ok)
           throw new ServiceError(
             r.status === 429 ? 429 : 503,

@@ -47,33 +47,46 @@ export function routing(env, tier) {
 // This Worker uses the June 2026 compatibility date. Manual mode keeps
 // credentials on the original host. Handle 3xx as failures via Response.ok.
 export function externalCompletion(provider, tier, messages, env, signal) {
-  const google = provider === "gemini";
   const paid = tier === "prisma";
-  const options = google
-    ? { model: gemini, max_tokens: paid ? 4800 : 2048 }
-    : {
-        model: paid ? groqLarge : groqSmall,
-        include_reasoning: false,
-        max_completion_tokens: paid ? 4800 : 1400,
-      };
-  return fetch(
-    (google ? googleBase + "/openai" : groqBase) + "/chat/completions",
-    {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + credential(env, provider),
-      },
-      signal,
-      body: JSON.stringify({
+  const key = credential(env, provider);
+  const headers = { "Content-Type": "application/json" };
+  const options = { method: "POST", signal, redirect: "manual", headers };
+  if (provider === "gemini") {
+    headers["x-goog-api-key"] = key;
+    const [system, ...turns] = messages;
+    const contents = [];
+    for (const message of turns) {
+      const role = message.role === "assistant" ? "model" : "user";
+      if (contents.at(-1)?.role !== role) contents.push({ role, parts: [] });
+      contents.at(-1).parts.push({ text: message.content });
+    }
+    return fetch(
+      googleBase + "/models/" + gemini + ":streamGenerateContent?alt=sse",
+      {
         ...options,
-        reasoning_effort: paid ? "high" : "low",
-        messages,
-        stream: true,
-      }),
-    },
-  );
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system.content }] },
+          contents,
+          generationConfig: {
+            maxOutputTokens: paid ? 4800 : 2048,
+            thinkingConfig: { thinkingLevel: paid ? "high" : "low" },
+          },
+        }),
+      },
+    );
+  }
+  headers.Authorization = "Bearer " + key;
+  return fetch(groqBase + "/chat/completions", {
+    ...options,
+    body: JSON.stringify({
+      model: paid ? groqLarge : groqSmall,
+      include_reasoning: false,
+      max_completion_tokens: paid ? 4800 : 1400,
+      reasoning_effort: paid ? "high" : "low",
+      messages,
+      stream: true,
+    }),
+  });
 }
 
 // Explicit status checks only read model catalogs. Never relay upstream bodies,
