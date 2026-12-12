@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "10.2";
+const release = "10.3";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -10,6 +10,7 @@ const optional = [
   "icon-192.png",
   "icon-512.png",
   "art/emblem.svg",
+  "art/notification-badge.png",
   "art/writing.webp",
   "art/code.webp",
   "art/analysis.webp",

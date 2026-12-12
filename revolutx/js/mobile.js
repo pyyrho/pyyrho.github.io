@@ -154,5 +154,6 @@ export async function notifyReply(scope, thread, stillAway) {
     tag: "rx-reply-" + thread,
     data: { thread },
     icon: new URL("icon-192.png", reg.scope).href,
+    badge: new URL("art/notification-badge.png", reg.scope).href,
   });
 }
