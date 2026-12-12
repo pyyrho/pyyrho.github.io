@@ -4,7 +4,12 @@ const hello =
   /^(oi+|ola+|oie+|opa|e ai|bom dia|boa tarde|boa noite)(?: (?:chat|revolutx?))?(?: (?:tudo bem|como vai|tudo certo|beleza))?$/;
 const check =
   /^(?:tudo bem|tudo certo|como vai|como (?:voce|vc) (?:esta|ta))(?: (?:chat|revolutx?))?$/;
-export function instantGreeting(input, history = [], name = "") {
+export function instantGreeting(
+  input,
+  history = [],
+  name = "",
+  tone = "adaptive",
+) {
   if (
     !input ||
     input.length > 64 ||
@@ -25,6 +30,26 @@ export function instantGreeting(input, history = [], name = "") {
   const first = name.trim().split(/\s+/)[0];
   const who =
     !history.length && /^[\p{L}]{2,24}$/u.test(first) ? ", " + first : "";
+  if (tone === "formal" || tone === "rigorous")
+    return (
+      (history.length ? "" : "Olá" + who + ". ") +
+      (check.test(q) || /como vai|tudo bem|tudo certo/.test(q)
+        ? "Estou bem, agradeço por perguntar. "
+        : "") +
+      "Em que posso ajudar?"
+    );
+  if (tone === "direct" || tone === "precise")
+    return check.test(q)
+      ? "Tudo bem. E você?"
+      : "Olá" + who + "! Como posso ajudar?";
+  if (tone === "didactic")
+    return check.test(q)
+      ? "Tudo bem. E você?"
+      : "Olá" + who + "! O que vamos aprender hoje?";
+  if (tone === "creative")
+    return check.test(q)
+      ? "Tudo ótimo por aqui! E por aí?"
+      : "Oi" + who + "! O que vamos criar hoje?";
   if (check.test(q)) return "Tudo bem por aqui" + who + "! E com você?";
   const word =
     {

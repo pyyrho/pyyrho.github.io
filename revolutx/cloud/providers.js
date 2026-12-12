@@ -76,24 +76,83 @@ export function quickTurn(content) {
     )
   );
 }
+// Decide on the original question. Appended criteria and evidence should
+// neither lengthen a simple turn nor silently override the selected effort.
+export function effortLevel(tier, content, mode = "auto") {
+  if (tier === "essential") return mode === "max" ? "high" : "minimal";
+  if (mode === "instant") return "low";
+  if (mode === "max") return tier === "apex" ? "xhigh" : "high";
+  if (quickTurn(content)) return "low";
+  const q = content
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const hard =
+    /\b(demonstre|prova|prove|teorema|matematica|logica|deducao|axioma|integral|calcule|resolva|equacao|demonstracao|contraexemplo|algoritmo|inducao|derivada|geometria|analise formal|calculo|algebra|corolario|probabilidade|matriz|logaritmo|conjectura|limite|conjunto|predicados|combinatoria|demonstrar|demonstracoes|inferencias?)\b|[∫∑√∀∃⇒⊢∧∨¬⇔≡∞]|\\(?:frac|sum|int|lim|forall|exists)\b/i.test(
+      q,
+    );
+  const deep =
+    /\b(?:demonstre|prove|demonstrar|demonstracao|contraexemplo|inducao|calcule|resolva|analise formal|deduza|refute|verifique|derive|justifique|passo a passo|formalize|rigor|otimize)\b|[∫∑√∀∃⇒⊢∧∨¬⇔≡∞=+*{}<>]|\d\s*[-^/]\s*\d/.test(
+      q,
+    );
+  if (tier === "apex" && hard && (deep || content.length > 420)) return "xhigh";
+  // A topic mentioned in a short follow-up isn't necessarily a proof.
+  if (
+    hard &&
+    !deep &&
+    content.length < 150 &&
+    !/[\n]|\b(?:compare|analise|demonstre|detalhes|matriz|prova|inferencias?|conjectura|codigo|equacao)\b/.test(
+      q,
+    )
+  )
+    return "medium";
+  if (
+    hard ||
+    deep ||
+    content.length > 420 ||
+    /[\n=+*{}<>]|\b(?:implemente|programar|programacao|codigo|python|javascript|depure|debug|bug|demonstre|provar|justifique|analise|argumente|compare|passo a passo|detalhadamente|rigor|otimize|refatore|derive|explique em detalhes)\b/.test(
+      q,
+    )
+  )
+    return "high";
+  if (
+    content.length < 140 &&
+    !/\b(?:por que|porque|como funciona|explique|diferenca|vantagens|problema|calcular|raciocinio|avalie)\b/.test(
+      q,
+    )
+  )
+    return "low";
+  return "medium";
+}
+export function providerModel(provider, tier) {
+  if (provider === "gemini")
+    return tier === "apex"
+      ? apexModel
+      : tier === "prisma"
+        ? geminiReasoning
+        : gemini;
+  if (provider === "groq") return tier === "essential" ? groqSmall : groqLarge;
+  return tier === "essential"
+    ? "@cf/google/gemma-4-26b-a4b-it"
+    : "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+}
 // Manual redirects keep credentials on the original host.
-export function externalCompletion(provider, tier, messages, env, signal) {
+export function externalCompletion(
+  provider,
+  tier,
+  messages,
+  env,
+  signal,
+  level = effortLevel(tier, messages.at(-1).content),
+) {
   const paid = tier !== "essential";
-  const quick = paid && quickTurn(messages.at(-1).content);
+  const model = providerModel(provider, tier);
   const key = credential(env, provider);
   const headers = { "Content-Type": "application/json" };
   const options = { method: "POST", signal, redirect: "manual", headers };
   if (provider === "gemini") {
     headers["x-goog-api-key"] = key;
     const [system, ...turns] = messages;
-    const complex =
-      tier === "apex" &&
-      /\b(demonstre|prova|prove|teorema|matematica|logica|deducao|axioma|integral|calcule|resolva|equacao|demonstracao|contraexemplo|algoritmo|inducao|derivada|geometria|analise formal|calculo|algebra|corolario|probabilidade|matriz|logaritmo|conjectura|limite|conjunto|predicados|combinatoria|demonstrar|demonstracoes|inferencias?)\b|[∫∑√∀∃⇒⊢∧∨¬⇔≡∞]|\\(?:frac|sum|int|lim|forall|exists)\b/i.test(
-        turns
-          .at(-1)
-          .content.normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, ""),
-      );
     const contents = [];
     for (const message of turns) {
       const role = message.role === "assistant" ? "model" : "user";
@@ -101,10 +160,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
       contents.at(-1).parts.push({ text: message.content });
     }
     return fetch(
-      googleBase +
-        "/models/" +
-        (tier === "apex" ? apexModel : paid ? geminiReasoning : gemini) +
-        ":streamGenerateContent?alt=sse",
+      googleBase + "/models/" + model + ":streamGenerateContent?alt=sse",
       {
         ...options,
         body: JSON.stringify({
@@ -113,13 +169,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
           generationConfig: {
             maxOutputTokens: tier === "apex" ? 16384 : paid ? 4800 : 2048,
             thinkingConfig: {
-              thinkingLevel: quick
-                ? "low"
-                : complex
-                  ? "xhigh"
-                  : paid
-                    ? "high"
-                    : "minimal",
+              thinkingLevel: level,
             },
           },
         }),
@@ -130,10 +180,11 @@ export function externalCompletion(provider, tier, messages, env, signal) {
   return fetch(groqBase + "/chat/completions", {
     ...options,
     body: JSON.stringify({
-      model: paid ? groqLarge : groqSmall,
+      model,
       include_reasoning: false,
       max_completion_tokens: tier === "apex" ? 8192 : paid ? 4800 : 1400,
-      reasoning_effort: paid && !quick ? "high" : "low",
+      reasoning_effort:
+        level === "minimal" ? "low" : level === "xhigh" ? "high" : level,
       messages,
       stream: true,
     }),

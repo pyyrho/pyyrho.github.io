@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "10.0";
+const release = "10.1";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -29,7 +29,7 @@ const core = [
   "profile.css",
   "intro.css",
   "vendor/markdown-it.min.js",
-  ..."app catalog chat-memory engine greeting hosting icons intro native-ui plan-catalog plans preferences profile profile-options regions research reveal rich-text sculpture service-config store studio-tools updates"
+  ..."app catalog activity chat-memory engine greeting hosting icons intro mobile native-ui plan-catalog plans preferences profile profile-options regions research response-options reveal rich-text sculpture service-config store studio-tools updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];
@@ -104,6 +104,33 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cached = await caches.match(page(path), { cacheName: key });
       return cached || fetch(request);
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const thread = event.notification.data?.thread;
+  event.notification.close();
+  if (!/^[a-f0-9-]{36}$/i.test(thread)) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const target = page("#chat/" + thread);
+      const client =
+        windows.find((c) => c.url === target.href) ||
+        windows.find((c) => {
+          const u = new URL(c.url);
+          return (
+            u.origin === base.origin &&
+            [base.pathname, page("index.html").pathname].includes(u.pathname)
+          );
+        });
+      if (!client) return self.clients.openWindow(target.href);
+      await client.focus();
+      client.postMessage({ type: "rx-open-reply", thread });
     })(),
   );
 });

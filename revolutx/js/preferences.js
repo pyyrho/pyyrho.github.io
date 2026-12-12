@@ -1,3 +1,4 @@
+import { toneLabels, toneInstruction } from "./response-options.js";
 import { pref } from "./store.js";
 import { esc, icon } from "./icons.js";
 
@@ -31,12 +32,7 @@ const choices = {
   density: { comfortable: "Confortável", compact: "Compacta" },
   width: { standard: "Padrão", wide: "Ampla" },
   format: { natural: "Natural", prose: "Texto corrido", structured: "Tópicos" },
-  tone: {
-    adaptive: "Adaptável",
-    direct: "Direto",
-    didactic: "Didático",
-    creative: "Criativo",
-  },
+  tone: toneLabels,
   detail: { balanced: "Equilibrada", short: "Breve", detailed: "Detalhada" },
   defaultMode: {
     geral: "Geral",
@@ -87,19 +83,13 @@ export function applyPreferences() {
 }
 system.addEventListener("change", applyPreferences);
 export function writingPreferences() {
-  const tone = {
-    adaptive: "Ajuste o tom ao pedido.",
-    direct: "Responda de forma direta.",
-    didactic: "Explique de forma didática com exemplos quando ajudarem.",
-    creative: "Use um tom criativo sem inventar fatos.",
-  };
   const detail = {
     balanced: "Ajuste o tamanho à pergunta.",
     short: "Prefira respostas breves.",
     detailed: "Desenvolva a resposta em profundidade.",
   };
   return [
-    tone[settingValue("tone")],
+    toneInstruction(settingValue("tone")),
     detail[settingValue("detail")],
     settingValue("name") && "Nome preferido: " + settingValue("name"),
     settingValue("instructions") &&

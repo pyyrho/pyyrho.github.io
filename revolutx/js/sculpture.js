@@ -40,7 +40,7 @@ void main(){
 let current, geometry;
 function load() {
   if (!geometry)
-    geometry = fetch(new URL("../art/mark.bin?rx=10.0", import.meta.url))
+    geometry = fetch(new URL("../art/mark.bin?rx=10.1", import.meta.url))
       .then((r) => {
         if (!r.ok) throw Error("mesh");
         return r.arrayBuffer();

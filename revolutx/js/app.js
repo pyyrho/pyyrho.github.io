@@ -1,15 +1,32 @@
 import { updateSculpture } from "./sculpture.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { instantGreeting } from "./greeting.js";
-import { plans } from "./plan-catalog.js";
+import { plans, isPaid } from "./plan-catalog.js";
+import { modeKey, responseModes } from "./response-options.js";
+import {
+  selectorLabel,
+  modePicker,
+  activityRows,
+  thinking,
+  stage,
+} from "./activity.js";
+import {
+  installSwipe,
+  notificationState,
+  notificationHelp,
+  toggleNotifications,
+  notifyReply,
+} from "./mobile.js";
 import { updateRegion } from "./regions.js";
-import { googleClient, selectOwnerPlan } from "./hosting.js";
+import { googleClient, selectOwnerPlan, primaryModel } from "./hosting.js";
 import {
   displayName,
   avatar,
   bindProfile,
   editProfile,
   livePet,
+  currentTier,
+  applyTier,
 } from "./profile.js";
 import { icon, mark, esc } from "./icons.js";
 import { modes, templates } from "./catalog.js";
@@ -447,6 +464,7 @@ function quotaNotice() {
 }
 function updateQuota(data, scope = db.scope) {
   if (scope !== db.scope || !data || !Object.hasOwn(plans, data.tier)) return;
+  applyTier(data.tier);
   clearTimeout(quotaTimer);
   quota =
     Number(data.remaining ?? data.limit - data.used) <= 0 &&
@@ -490,6 +508,16 @@ async function checkUsage() {
   } catch {}
 }
 
+const effort = () => modeKey(db.pref("effort", "auto"));
+function refreshSelector() {
+  const target = $("#effort");
+  if (target) updateRegion(target, selectorLabel(currentTier(), effort()));
+  if (modal.open && modal.querySelector(".mode-choices"))
+    show(
+      plans[currentTier()].name,
+      modePicker(currentTier(), effort(), primaryModel(currentTier())),
+    );
+}
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
@@ -501,14 +529,19 @@ function composer() {
     (imageMode
       ? '<button class="filechip" type="button" data-act="image-mode">Imagem · Remover</button>'
       : "") +
-    '<div class="compose-row"><button type="button" class="toolbutton" data-act="studio-tools" title="Ferramentas" aria-label="Ferramentas">' +
-    icon("plus") +
-    "</button>" +
-    '<textarea id="prompt" aria-label="Mensagem" maxlength="18000" rows="1" placeholder="' +
+    '<div class="compose-row"><textarea id="prompt" aria-label="Mensagem" maxlength="18000" rows="1" placeholder="' +
     placeholder +
     '">' +
     esc(draft) +
     "</textarea>" +
+    '<button type="button" class="toolbutton" data-act="studio-tools" title="Ferramentas" aria-label="Ferramentas">' +
+    icon("plus") +
+    "</button>" +
+    (imageMode
+      ? '<span class="image-label">Imagem</span>'
+      : '<button type="button" id="effort" data-act="effort" aria-haspopup="dialog">' +
+        selectorLabel(currentTier(), effort()) +
+        "</button>") +
     '<button type="button" class="toolbutton" data-act="quick-voice" aria-label="Gravar áudio" title="Gravar áudio">' +
     icon("mic") +
     "</button>" +
@@ -853,6 +886,16 @@ function settingsTabs(active) {
     ">Memória</a></nav>"
   );
 }
+function alertsSetting() {
+  const state = notificationState(db.scope);
+  return setting(
+    "Notificações de respostas",
+    notificationHelp[state],
+    state === "blocked" || state === "unsupported"
+      ? ""
+      : toggle("notifications", "Notificações de respostas", state === "on"),
+  );
+}
 function settings() {
   if (location.hash === "#ajustes/memoria") return memoryPage();
   return (
@@ -868,6 +911,7 @@ function settings() {
       "Consulte as mensagens disponíveis e gerencie sua assinatura.",
       button("go", "Ver planos", "layers", "outline", "planos"),
     ) +
+    alertsSetting() +
     setting(
       "Aparência e comportamento",
       "Ajuste tema, leitura, animações e estilo das respostas.",
@@ -996,6 +1040,7 @@ function msgView(m) {
     (mine ? "Sua mensagem" : "Resposta") +
     '"' +
     ">" +
+    (!mine ? thinking(m) : "") +
     '<div class="msg-text">' +
     (mine
       ? esc(m.text)
@@ -1020,11 +1065,28 @@ function msgView(m) {
     "</article>"
   );
 }
+function liveActivity(request) {
+  return request.activity && isPaid(request.activity.tier)
+    ? livePet(request) + thinking(request, true)
+    : "";
+}
+function refreshActivity(request, kind, event) {
+  if (!request.activity) return;
+  if (kind) stage(request, kind, event);
+  const target = $("#live-activity");
+  if (target && cid === request.cid)
+    updateRegion(target, liveActivity(request));
+  const details = $("#activity-live");
+  if (details && modal.open && details.dataset.session === request.session)
+    updateRegion(details, activityRows(request.activity));
+}
 function liveView() {
   if (!job || cid !== job.cid) return "";
   return (
     '<article class="msg assistant" id="live" aria-busy="true">' +
-    livePet(job) +
+    '<div id="live-activity">' +
+    liveActivity(job) +
+    "</div>" +
     '<div class="msg-text" id="live-text">' +
     renderReply(job.visible, job.sources) +
     '</div><div class="live-status" id="live-status" role="status">' +
@@ -1305,6 +1367,11 @@ function account() {
 window.addEventListener("rx-profile", () => {
   side();
   header();
+  refreshSelector();
+  if (job?.activity && !job.model) {
+    job.activity.tier = currentTier();
+    refreshActivity(job);
+  }
 });
 async function logout() {
   if (job) {
@@ -1684,11 +1751,21 @@ async function submit(retry = false) {
     mode === "geral" &&
     !settingValue("instructions") &&
     ["off", "auto"].includes(db.pref("search-mode", "auto"))
-      ? instantGreeting(question, cid ? msgs(cid) : [], settingValue("name"))
+      ? instantGreeting(
+          question,
+          cid ? msgs(cid) : [],
+          settingValue("name"),
+          settingValue("tone"),
+        )
       : "";
   const request = {
     cid: cid || id(),
+    session: id(),
     scope: db.scope,
+    activity:
+      command || wantsImage || hello
+        ? null
+        : { tier: currentTier(), mode: effort(), times: {} },
     text: "",
     visible: "",
     progress: command ? "Salvando memória…" : "Pensando…",
@@ -1780,22 +1857,21 @@ async function submit(retry = false) {
         settingValue("autoScroll") !== "no";
       if (request.visible)
         paintBlocks(target, renderReply(request.visible, request.sources));
-      const activity = $("#live .pet-activity");
-      if (activity)
-        activity.textContent = request.visible
-          ? "Digitando…"
-          : request.progress;
       const label = $("#live-status");
       if (label) label.textContent = request.visible ? "" : request.progress;
       if (stick) box.scrollTop = box.scrollHeight;
     };
     const reveal = (request.reveal = createReveal(request, refreshLive, moves));
-    const generationStart = performance.now();
+    request.started = performance.now();
+    refreshActivity(request, "sent");
     await generate(
       "hosted",
       messages,
       (part) => {
-        request.firstTextMs ??= Math.round(performance.now() - generationStart);
+        if (request.firstTextMs == null && part.trim()) {
+          request.firstTextMs = Math.round(performance.now() - request.started);
+          refreshActivity(request, "writing");
+        }
         request.text += part;
         request.progress = "";
         reveal.schedule();
@@ -1805,14 +1881,19 @@ async function submit(retry = false) {
         refreshLive();
       },
       request.controller.signal,
-      (name) => {
+      (name, tier) => {
+        if (request.scope !== db.scope) return;
         request.model = name;
-        if (!["Revolutx Prisma", "Revolutx Ápice"].includes(name))
-          $("#live .live-companion")?.remove();
+        request.activity.tier = isPaid(tier) ? tier : "essential";
+        applyTier(tier);
+        refreshActivity(request);
       },
       turnId,
       {
         format: settingValue("format"),
+        effort: request.activity.mode,
+        tone: settingValue("tone"),
+        onStage: (event) => refreshActivity(request, event.status, event),
         search: turns.at(-1)?.search || db.pref("search-mode", "auto"),
         onUsage: (data) => updateQuota(data, request.scope),
         onSources: (rows) => {
@@ -1827,16 +1908,30 @@ async function submit(retry = false) {
     if (db.scope !== request.scope) return;
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
+    refreshActivity(request, "complete");
     await db.write("msg", id(), {
       role: "assistant",
       text: request.text,
+      ...(isPaid(request.activity.tier) ? { activity: request.activity } : {}),
       model: request.model,
       sources: request.sources,
       firstTextMs: request.firstTextMs,
       thread: request.cid,
       time: Date.now(),
     });
+    void notifyReply(
+      request.scope,
+      request.cid,
+      () =>
+        request.scope === db.scope && (document.hidden || cid !== request.cid),
+    ).catch(() => {
+      if (!document.hidden) notice("Não foi possível enviar a notificação.");
+    });
   } catch (e) {
+    refreshActivity(
+      request,
+      request.controller.signal.aborted ? "stopped" : "failed",
+    );
     const partial = request.controller.signal.aborted
       ? request.visible
       : request.text;
@@ -1844,6 +1939,9 @@ async function submit(retry = false) {
       await db.write("msg", id(), {
         role: "assistant",
         text: partial,
+        ...(isPaid(request.activity?.tier)
+          ? { activity: request.activity }
+          : {}),
         model: request.model,
         sources: request.sources,
         firstTextMs: request.firstTextMs,
@@ -2231,6 +2329,46 @@ function updateSwitch(act, key, on) {
 }
 async function dispatch(act, key = "") {
   switch (act) {
+    case "notifications": {
+      try {
+        notice(await toggleNotifications(db.scope));
+      } catch {
+        notice(
+          "Não foi possível ativar os avisos. Confira as permissões deste site.",
+        );
+      }
+      if (page === "ajustes") render();
+      break;
+    }
+    case "effort":
+      show(
+        plans[currentTier()].name,
+        modePicker(currentTier(), effort(), primaryModel(currentTier())),
+      );
+      break;
+    case "choose-effort":
+      if (!Object.hasOwn(responseModes, key)) break;
+      await db.savePref("effort", key);
+      dismiss();
+      refreshSelector();
+      if (job) notice("O novo modo vale para a próxima mensagem.");
+      break;
+    case "activity": {
+      const live = key === "live";
+      const data = live ? job?.activity : db.own("msg", key)?.activity;
+      if (isPaid(data?.tier))
+        show(
+          "Atividade da resposta",
+          "<div " +
+            (live
+              ? 'id="activity-live" data-session="' + job.session + '"'
+              : "") +
+            ' aria-live="polite">' +
+            activityRows(data) +
+            "</div>",
+        );
+      break;
+    }
     case "update-app": {
       if (job || quick || audioPending || attachment) {
         notice("Conclua a atividade em andamento antes de atualizar.");
@@ -3031,6 +3169,27 @@ modal.addEventListener("close", () => {
   if (!authBusy) authPurpose = "";
 });
 $("#scrim").onclick = () => openMenu(false);
+installSwipe(openMenu, cancelHold);
+function refreshPermission() {
+  if (!document.hidden && page === "ajustes" && location.hash === "#ajustes")
+    render();
+}
+navigator.permissions
+  ?.query({ name: "notifications" })
+  .then((status) => {
+    status.addEventListener("change", refreshPermission);
+  })
+  .catch(() => {});
+navigator.serviceWorker?.addEventListener("message", (event) => {
+  const { type, thread } = event.data || {};
+  if (type !== "rx-open-reply" || !db.own("thread", thread)) return;
+  if (quick || attachment || modal.open || audioPending) {
+    notice("Sua resposta está disponível em Conversas.");
+    return;
+  }
+  route("chat", thread);
+});
+document.addEventListener("visibilitychange", refreshPermission);
 window.addEventListener("hashchange", readRoute);
 matchMedia("(max-width:735px)").addEventListener("change", () =>
   openMenu(false),

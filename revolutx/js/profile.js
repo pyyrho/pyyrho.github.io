@@ -57,6 +57,13 @@ export function petModel(type, finish) {
     '" aria-hidden="true"><span class="pet-shadow"></span><span class="pet-body"><i class="pet-ear left"></i><i class="pet-ear right"></i><i class="pet-visor"><b></b><b></b></i><i class="pet-collar"></i></span></span>'
   );
 }
+export const currentTier = () => tier;
+// Reconcile profile and subscription changes from authenticated responses only.
+export function applyTier(value) {
+  if (!owner || !Object.hasOwn(plans, value) || tier === value) return;
+  tier = value;
+  window.dispatchEvent(new Event("rx-profile"));
+}
 export function livePet(request) {
   if (
     !isPaid(tier) ||
@@ -66,11 +73,7 @@ export function livePet(request) {
   )
     return "";
   return (
-    '<div class="live-companion">' +
-    petModel(info.pet, info.finish) +
-    '<span class="pet-activity">' +
-    (request?.text ? "Digitando…" : "Pensando…") +
-    "</span></div>"
+    '<div class="live-companion">' + petModel(info.pet, info.finish) + "</div>"
   );
 }
 function accept(data, id) {

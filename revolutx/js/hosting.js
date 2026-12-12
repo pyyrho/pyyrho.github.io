@@ -5,6 +5,8 @@ let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false,
   billingApex = false;
+let preferred = {};
+export const primaryModel = (tier) => preferred[tier];
 let features = {},
   googleId = publicGoogleClient;
 export const googleClient = () => googleId;
@@ -69,6 +71,7 @@ export async function discoverWorker() {
     if ([3, 4].includes(status.version) && status.service === "revolutx-ai") {
       googleId = status.googleClientId || "";
       features = status.tools || {};
+      preferred = status.preferred || {};
       backend = url.origin;
       ready = status.ready === true;
       billing = status.billing === true;
@@ -172,11 +175,14 @@ export async function hostedReply(
       messages,
       id,
       format: options.format,
+      effort: options.effort,
+      tone: options.tone,
       search: options.search || "auto",
     },
     signal,
   });
-  onModel(plans[response.headers.get("X-Revolutx-Plan")]?.name || "Revolutx");
+  const tier = response.headers.get("X-Revolutx-Plan");
+  onModel(plans[tier]?.name || "Revolutx", tier);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
@@ -192,6 +198,7 @@ export async function hostedReply(
         if (data === "[DONE]") return;
         if (!data) continue;
         const event = JSON.parse(data);
+        if (event.status) options.onStage?.(event);
         if (event.status === "searching") onProgress("Pesquisando fontes…");
         if (event.status === "reading") onProgress("Conferindo os resultados…");
         if (Array.isArray(event.sources)) options.onSources?.(event.sources);

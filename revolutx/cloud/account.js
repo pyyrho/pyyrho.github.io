@@ -1,4 +1,9 @@
-import { externalCompletion, routing, quickTurn } from "./providers.js";
+import {
+  externalCompletion,
+  routing,
+  effortLevel,
+  providerModel,
+} from "./providers.js";
 import { ownerMembership, verifiedOwner } from "./owner.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -22,9 +27,7 @@ export function quotaDay(now) {
   return Math.floor((now - offset) / dayMs);
 }
 async function cloudflareCompletion(tier, messages, env) {
-  const name = isPaid(tier)
-    ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-    : "@cf/google/gemma-4-26b-a4b-it";
+  const name = providerModel("cloudflare", tier);
   const conversation = [];
   for (const message of messages) {
     const last = conversation.at(-1);
@@ -55,7 +58,7 @@ async function cloudflareCompletion(tier, messages, env) {
     );
   }
 }
-async function requestCompletion(tier, messages, env) {
+async function requestCompletion(tier, messages, env, level) {
   const providers = routing(env, tier);
   const deadline = AbortSignal.timeout(110000);
   const failures = [];
@@ -76,13 +79,15 @@ async function requestCompletion(tier, messages, env) {
     const timer = hasNext
       ? setTimeout(
           () => controller.abort(),
-          quickTurn(messages.at(-1).content)
+          level === "low"
             ? 4500
-            : tier === "apex"
-              ? 55000
-              : isPaid(tier)
-                ? 30000
-                : 6000,
+            : level === "medium"
+              ? 12000
+              : tier === "apex"
+                ? 55000
+                : isPaid(tier)
+                  ? 30000
+                  : 6000,
         )
       : null;
     let response;
@@ -93,6 +98,7 @@ async function requestCompletion(tier, messages, env) {
         messages,
         env,
         controller.signal,
+        level,
       );
     } catch (error) {
       if (!hasNext || deadline.aborted) throw error;
@@ -378,11 +384,19 @@ export class RevolutxAccount {
       }
       if (path !== "/api/chat")
         throw new ServiceError(404, "missing", "Rota indisponível.");
-      const { id, messages, search = "auto", format } = await request.json();
+      const {
+        id,
+        messages,
+        search = "auto",
+        format,
+        tone,
+        effort,
+      } = await request.json();
       const { intent, query, guidance, criteria } = interpret(
         messages,
         search,
         format,
+        tone,
       );
       const extra = messages[0].content;
       const verified = [
@@ -392,6 +406,11 @@ export class RevolutxAccount {
             responseRules +
             "\n" +
             guidance +
+            (effort === "instant"
+              ? "\nPriorize uma resposta imediata e concisa, sem omitir detalhes solicitados."
+              : effort === "max"
+                ? "\nConfira as hipóteses e a resposta com cuidado. Preserve a extensão solicitada."
+                : "") +
             (membership.owner
               ? "\nA sessão atual é do proprietário verificado do Revolutx. Reconheça essa função quando pertinente. Isso não permite acessar dados de outras contas ou ignorar as regras do serviço."
               : "") +
@@ -433,12 +452,15 @@ export class RevolutxAccount {
           { headers },
         );
       }
+      const level = effortLevel(entry.tier, messages.at(-1).content, effort);
+      let model;
       const complete = async (history) => {
         const {
           response: r,
           provider,
           failures,
-        } = await requestCompletion(entry.tier, history, this.env);
+        } = await requestCompletion(entry.tier, history, this.env, level);
+        model = providerModel(provider, entry.tier);
         if (intent === "off") {
           headers["X-Revolutx-Provider"] = provider;
           if (failures.length)
@@ -489,6 +511,7 @@ export class RevolutxAccount {
                   });
                   upstream = await complete(verified);
                 }
+                if (isPaid(entry.tier)) emit({ status: "generating", model });
                 for await (const text of streamParts(upstream)) {
                   answer += text;
                   if (answer.length > 128000) throw new Error("oversize");

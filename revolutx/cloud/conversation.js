@@ -1,3 +1,4 @@
+import { toneInstruction } from "../js/response-options.js";
 import { routeSearch, searchQuery } from "../js/research.js";
 
 const fold = (s) =>
@@ -76,7 +77,12 @@ const currentFollow =
   /^(?:e )?(?:da atualidade|atualmente|nos dias de hoje|hoje em dia|hoje|agora)[?!. ]*$/;
 const correction =
   /^(?:mas )?(?:nao (?:era|foi|e)|tem certeza|voce (?:inventou|errou)|vc errou|confere de novo)\b/;
-export function interpret(messages, mode = "auto", format = "natural") {
+export function interpret(
+  messages,
+  mode = "auto",
+  format = "natural",
+  tone = "adaptive",
+) {
   const text = plain(messages.at(-1).content);
   const q = fold(text);
   const previous = messages
@@ -269,7 +275,11 @@ export function interpret(messages, mode = "auto", format = "natural") {
   return {
     intent,
     query: searchQuery(query),
-    guidance: hints.join("\n"),
+    guidance: [
+      ...hints,
+      "Tom escolhido pela pessoa, salvo instrução explícita diferente neste pedido. " +
+        toneInstruction(tone),
+    ].join("\n"),
     criteria,
   };
 }

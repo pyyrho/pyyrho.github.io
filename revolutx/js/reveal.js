@@ -48,10 +48,11 @@ export function createReveal(request, paint, motion) {
     }
     last = now;
     // Larger buffered answers catch up faster. Keep short responses readable.
+    const paid = ["apex", "prisma"].includes(request.activity?.tier);
     const speed = Math.max(
-      76,
+      paid ? (request.activity.mode === "instant" ? 175 : 112) : 76,
       backlog / 1.3,
-      done ? request.text.length / 6 : 0,
+      done ? request.text.length / (paid ? 3.5 : 6) : 0,
     );
     let end = motion()
       ? Math.min(

@@ -1,3 +1,4 @@
+import { modeKey, toneKey } from "../js/response-options.js";
 import { configured, routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
 import { ServiceError, canBill } from "./billing.js";
@@ -92,6 +93,8 @@ async function chatBody(request) {
     );
   return JSON.stringify({
     id: data.id,
+    ...(data.effort ? { effort: modeKey(data.effort) } : {}),
+    ...(data.tone ? { tone: toneKey(data.tone) } : {}),
     ...(["natural", "prose", "structured"].includes(data.format)
       ? { format: data.format }
       : {}),

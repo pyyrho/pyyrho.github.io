@@ -74,9 +74,12 @@ form.compact-compose {
   box-shadow: none;
 }
 .compose-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  container-type: inline-size;
+  -webkit-tap-highlight-color: transparent;
   align-items: center;
-  gap: 3px;
+  column-gap: 3px;
 }
 .compact-compose .toolbutton,
 .compact-compose .send {
@@ -110,12 +113,12 @@ form.compact-compose {
   stroke-width: 2.15;
 }
 .compact-compose textarea#prompt {
-  flex: 1;
+  grid-column: 1 / -1;
   min-width: 0;
   min-height: 42px;
   height: 42px;
   max-height: 150px;
-  padding: 9px 4px;
+  padding: 10px 14px 8px;
   margin: 0;
   font-size: 1rem;
   line-height: 24px;
@@ -151,7 +154,7 @@ form.compact-compose {
     gap: 0;
   }
   .compact-compose textarea#prompt {
-    padding-inline: 1px;
+    padding-inline: 12px;
   }
 }
 .compact-compose #attached:empty {
@@ -372,14 +375,13 @@ body:has(.compact-compose) #toast {
 }
 .chat-screen .msg.user {
   align-self: flex-end;
-  text-align: end;
+  text-align: start;
   font: 400 1.035rem/1.5 var(--reading);
-  color: var(--text);
+  width: fit-content;
   max-width: 83%;
-  padding: 6px 0;
-  background: none;
+  padding: 9px 16px;
   border: 0;
-  border-radius: 0;
+  border-radius: 22px;
 }
 .chat-screen .msg[data-message],
 .mini-thread,
@@ -433,7 +435,7 @@ body:has(.compact-compose) #toast {
     transform: scale(1);
   }
 }
-#live:has(.live-companion) #live-status,
+#live:has(.thinking) #live-status,
 .live-status:empty {
   display: none;
 }
@@ -602,9 +604,13 @@ body:has(.compact-compose) #toast {
 :root[data-theme="dark"] .chat-frame .composer:focus-within {
   border-color: #505154;
 }
-:root[data-theme] .chat-frame .msg.user {
-  background: transparent;
-  border: 0;
+:root[data-theme="dark"] .chat-frame .msg.user {
+  background: #032736;
+  color: #f7fbff;
+}
+:root[data-theme="light"] .chat-frame .msg.user {
+  background: #ebf7ff;
+  color: #101519;
 }
 :root[data-theme="dark"] .chat-utilities,
 :root[data-theme="dark"] .chat-screen .topmenu {
@@ -769,5 +775,186 @@ body:has(.compact-compose) #toast {
   .chat-screen .msg.assistant[data-message] {
     user-select: text;
     -webkit-user-select: text;
+  }
+}
+
+/* The message and the action row keep separate space even at large text sizes. */
+#effort,
+.thinking,
+.image-label {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 5px;
+  font: 450 0.865rem/1.35 var(--reading);
+  min-width: 0;
+  color: var(--soft);
+  min-height: 40px;
+  padding: 0 4px;
+  border-radius: 14px;
+}
+#effort {
+  max-width: 100%;
+  white-space: nowrap;
+  font-size: clamp(0.78rem, 3.5vw, 0.92rem);
+}
+#effort strong {
+  font-weight: 630;
+  color: var(--text);
+}
+#effort svg {
+  flex: none;
+}
+#effort > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#effort:active,
+.thinking:active {
+  color: var(--text);
+  background: var(--field);
+}
+/* Keep both the model name and the selected effort readable on narrow phones. */
+@container (max-width: 355px) {
+  #effort {
+    display: grid;
+    grid-template-columns: minmax(0, auto) 14px;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    justify-items: start;
+    align-content: center;
+    font-size: 0.825rem;
+  }
+  #effort svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  #effort > span {
+    font-size: 0.77rem;
+  }
+  #effort strong,
+  #effort > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container (max-width: 310px) {
+  #effort {
+    font-size: 13px;
+    gap: 0 3px;
+    padding-inline: 1px;
+  }
+  #effort > span {
+    font-size: 12px;
+  }
+}
+.mode-choices {
+  display: grid;
+  gap: 6px;
+}
+.mode-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  text-align: start;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  color: var(--text);
+}
+.mode-choices button:is(:hover, [aria-pressed="true"]) {
+  background: var(--field);
+  border-color: var(--line);
+}
+.mode-choices svg {
+  flex: none;
+}
+.mode-choices small,
+.steps small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+#live-activity:not(:empty) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+#live-activity:empty {
+  display: none;
+}
+.thinking {
+  font-size: 0.95rem;
+  gap: 1px;
+  padding: 0;
+  margin: 0 0 5px;
+  font-weight: 440;
+}
+#live-activity .thinking {
+  margin: 0;
+}
+.steps {
+  padding: 0;
+  list-style: none;
+  margin: 6px 0;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 0.92rem;
+}
+.steps li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.steps time,
+.step-pending {
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  body:not(.still) .shimmer span {
+    background: linear-gradient(
+      105deg,
+      var(--soft) 30%,
+      var(--text) 50%,
+      var(--soft) 70%
+    );
+    background-size: 260% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: thinking-light 1.85s linear infinite;
+  }
+}
+@keyframes thinking-light {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (max-width: 735px) {
+  body.dragging-menu #sidebar {
+    transform: translate3d(var(--drawer-x), 0, 0);
+    transition: none;
+  }
+  body.dragging-menu #scrim {
+    opacity: var(--drawer-opacity);
+    transition: none;
   }
 }

@@ -1617,3 +1617,218 @@ test("o manifesto de módulos do aplicativo cobre as dependências da versão in
       assert.ok(imports["./js/" + dep], name + " imports " + dep);
   }
 });
+
+test("os sete tons chegam às instruções do modelo sem conceder outro plano", async (t) => {
+  const { toneLabels, toneInstruction } = await import(
+    "../js/response-options.js"
+  );
+  const { account } = serve(storage(), fullEnv);
+  const inputs = [];
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    inputs.push({ path: new URL(raw).pathname, body: JSON.parse(opts.body) });
+    return packet("ok");
+  });
+  const config = {
+    ...fullEnv,
+    LIMITER: { limit: async () => ({ success: true }) },
+    ACCOUNTS: {
+      idFromName: (key) => key,
+      get: () => ({
+        fetch: (url, init) => account.fetch(new Request(url, init)),
+      }),
+    },
+  };
+  const ask = async (tone, effort) =>
+    worker.fetch(
+      new Request("https://app.test/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": "192.0.2.8",
+        },
+        body: JSON.stringify({
+          id: crypto.randomUUID(),
+          tier: "apex",
+          model: "arbitrary",
+          tone,
+          effort,
+          messages: sample,
+          search: "off",
+        }),
+      }),
+      config,
+    );
+  for (const tone of Object.keys(toneLabels)) {
+    const result = await ask(tone, "max");
+    assert.equal(result.headers.get("X-Revolutx-Plan"), "essential");
+    assert.doesNotMatch(await result.text(), /generating|thinking|thought/);
+    const { path, body } = inputs.at(-1);
+    assert.match(path, /gemini-3.5-flash-lite/);
+    assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "high");
+    assert.ok(
+      body.systemInstruction.parts[0].text.includes(toneInstruction(tone)),
+    );
+  }
+  assert.equal(new Set(Object.keys(toneLabels).map(toneInstruction)).size, 7);
+  await (await ask("arbitrary", "arbitrary")).text();
+  const last = inputs.at(-1).body;
+  assert.equal(last.generationConfig.thinkingConfig.thinkingLevel, "minimal");
+  assert.doesNotMatch(last.systemInstruction.parts[0].text, /arbitrary/);
+  assert.ok(
+    last.systemInstruction.parts[0].text.includes(toneInstruction("adaptive")),
+  );
+});
+test("Prisma e Ápice aplicam cada modo à pergunta original e relatam apenas eventos públicos", async (t) => {
+  let sub, request;
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const url = new URL(raw);
+    if (url.pathname === "/v1/subscriptions")
+      return Response.json({ data: [sub] });
+    if (url.pathname === "/v1/charges/ch_1")
+      return Response.json({
+        ...charge,
+        amount: sub.latest_invoice.amount_paid,
+      });
+    request = JSON.parse(opts.body);
+    const event = request.model
+      ? {
+          choices: [
+            { delta: { content: "resposta", reasoning: "não exibir" } },
+          ],
+        }
+      : {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: "não exibir" },
+                  { text: "resposta" },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        };
+    return new Response(
+      "data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n",
+    );
+  });
+  for (const tier of ["prisma", "apex"]) {
+    const { account, st } = serve(storage(), fullEnv);
+    await st.put("stripeCustomer:test", "cus_1");
+    sub = subscription();
+    if (tier === "apex") {
+      sub.latest_invoice.amount_paid = 5000;
+      sub.items.data[0].price = highPrice;
+    }
+    const peak = tier === "apex" ? "xhigh" : "high";
+    for (const [effort, text, expected] of [
+      ["instant", "Demonstre o teorema de Pitágoras.", "low"],
+      ["auto", "O que é validade na lógica?", "low"],
+      ["auto", "Pode me ajudar?", "low"],
+      ["auto", "Ela é mais forte que a lógica aristotélica?", "medium"],
+      ["auto", "Como funciona a fotossíntese?", "medium"],
+      ["auto", "Demonstre que há infinitos primos.", peak],
+      ["max", "Como vai?", peak],
+    ]) {
+      const r = await account.fetch(
+        new Request("https://account.internal/api/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            messages: conversation(text),
+            id: crypto.randomUUID(),
+            effort,
+            tone: "rigorous",
+            search: "off",
+          }),
+        }),
+      );
+      assert.equal(r.headers.get("X-Revolutx-Plan"), tier);
+      const stream = await r.text();
+      assert.match(stream, /"status":"generating"/);
+      assert.doesNotMatch(stream, /não exibir|searching|reading/);
+      assert.match(stream, /resposta/);
+      assert.equal(
+        request.reasoning_effort ||
+          request.generationConfig.thinkingConfig.thinkingLevel,
+        expected,
+        text,
+      );
+      const rules =
+        request.messages?.[0].content ||
+        request.systemInstruction.parts[0].text;
+      assert.match(rules, /registro formal/);
+      assert.match(rules, /Seja preciso/);
+    }
+    assert.equal(account.ledger.usage(tier).used, 7);
+  }
+});
+test("etapas e duração não aparecem no Essencial nem inventam pesquisa", async () => {
+  const { activityRows, thinking, stage } = await import("../js/activity.js");
+  const job = {
+    id: "test",
+    activity: { tier: "essential", mode: "auto", times: {} },
+    started: performance.now(),
+  };
+  assert.equal(thinking(job, true), "");
+  assert.equal(activityRows(job.activity), "");
+  job.activity.tier = "prisma";
+  stage(job, "sent");
+  stage(job, "unrecognized");
+  assert.match(thinking(job, true), /Pensando/);
+  assert.doesNotMatch(activityRows(job.activity), /fontes|unrecognized/);
+  job.firstTextMs = 67000;
+  stage(job, "writing");
+  assert.match(thinking(job), /Pensou por 1 min 7 s/);
+  assert.equal(job.activity.times.writing, 67000);
+});
+
+test("a notificação abre somente a conversa correspondente no escopo do app", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const url = "https://app.example/revolutx/";
+  const events = {},
+    opened = [],
+    messages = [];
+  let windows = [];
+  const self = {
+    location: { href: url + "sw.js" },
+    addEventListener: (type, callback) => {
+      events[type] = callback;
+    },
+    clients: {
+      matchAll: async () => windows,
+      openWindow: async (href) => opened.push(href),
+    },
+  };
+  runInNewContext(
+    await readFile(new URL("../sw.js", import.meta.url), "utf8"),
+    { self, URL },
+  );
+  const thread = crypto.randomUUID();
+  const click = async (thread) => {
+    let pending;
+    events.notificationclick({
+      notification: { data: { thread }, close() {} },
+      waitUntil: (p) => {
+        pending = p;
+      },
+    });
+    await pending;
+  };
+  await click("https://malicious.invalid");
+  assert.deepEqual(opened, []);
+  await click(thread);
+  assert.deepEqual(opened, [url + "#chat/" + thread]);
+  windows = [
+    { url: "https://app.example/another/" },
+    {
+      url: url + "#inicio",
+      focus: async () => {},
+      postMessage: (value) => messages.push({ ...value }),
+    },
+  ];
+  await click(thread);
+  assert.equal(opened.length, 1);
+  assert.deepEqual(messages, [{ type: "rx-open-reply", thread }]);
+});
