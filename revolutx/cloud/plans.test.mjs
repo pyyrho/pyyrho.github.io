@@ -172,7 +172,8 @@ test("pedidos concorrentes respeitam o teto e o mesmo envio é cobrado só uma v
   );
 });
 test("reserva ocupada não duplica e repetição antiga não consome outra vaga", () => {
-  const now = Date.now(),
+  // Run both attempts on the same quota day, regardless of the test runner's clock.
+  const now = Date.UTC(2026, 11, 11, 15),
     l = new Ledger(storage().sql);
   l.reserve("m", "essential", now);
   assert.throws(() => l.reserve("m", "essential", now + 1), {
@@ -1384,4 +1385,132 @@ test("critérios relevantes acompanham o pedido ao modelo sem contaminar o hist�
   );
   assert.match(book.criteria, /opinião individual/);
   assert.doesNotMatch(book.query, /Critérios/);
+});
+
+test("somente a conta Google comprovada pode alternar planos sem pagar", async () => {
+  const { digest } = await import("./identity.js");
+  const email = "test.owner@gmail.com";
+  const variables = {
+    ...env,
+    REVOLUTX_OWNER_DIGEST: await digest("revolutx:owner:v1:" + email),
+  };
+  async function session(kind, address) {
+    const st = storage();
+    const { account } = serve(st, variables);
+    let secret;
+    const call = (path, data, service = account) =>
+      service.fetch(
+        new Request("https://account.internal/api/" + path, {
+          method: data ? "POST" : "GET",
+          headers: secret ? { "X-Session": secret } : {},
+          body: data && JSON.stringify(data),
+        }),
+      );
+    const result = await call("auth/" + kind, {
+      email: address,
+      id: await digest("test:" + address),
+      password: "senha-ficticia-v1",
+    });
+    assert.equal(result.status, 200);
+    secret = (await result.json()).token.split(".")[2];
+    return { st, call };
+  }
+  const { st, call } = await session("google", email);
+  let account = await (await call("account")).json();
+  assert.equal(account.owner, true);
+  assert.equal(account.tier, "apex");
+  assert.equal((await call("owner-plan", { tier: "invalid" })).status, 400);
+  assert.equal((await call("checkout", { tier: "prisma" })).status, 409);
+  assert.equal((await call("owner-plan", { tier: "prisma" })).status, 200);
+  account = await (
+    await call("account", null, serve(st, variables).account)
+  ).json();
+  assert.equal(account.tier, "prisma");
+  assert.equal(account.limit, 90);
+  await call("auth/logout", {});
+  assert.equal((await call("owner-plan", { tier: "apex" })).status, 401);
+  for (const [type, address] of [
+    ["register", email],
+    ["google", "other.user@gmail.com"],
+  ]) {
+    const other = await session(type, address);
+    const info = await (await other.call("account")).json();
+    assert.equal(info.owner, false);
+    assert.equal(info.tier, "essential");
+    assert.equal(
+      (await other.call("owner-plan", { tier: "apex", owner: true })).status,
+      403,
+    );
+  }
+});
+test("o último envio já sinaliza a renovação, sem esperar outro pedido", async (t) => {
+  const { st, chat, jobs } = serve(),
+    ledger = new Ledger(st.sql);
+  const now = Date.now();
+  for (let n = 0; n < 29; n++) {
+    const id = crypto.randomUUID();
+    ledger.reserve(id, "essential", now);
+    ledger.finish(id, now, "ok");
+  }
+  t.mock.method(globalThis, "fetch", async () => packet("ok"));
+  const res = await chat(crypto.randomUUID());
+  const body = await res.text();
+  await Promise.all(jobs);
+  assert.equal(res.status, 200);
+  const event = body.split("\n").find((l) => l.startsWith('data: {"usage":'));
+  assert.ok(event);
+  assert.deepEqual(JSON.parse(event.slice(6)).usage, ledger.usage("essential"));
+  assert.ok(body.indexOf(event) < body.indexOf("[DONE]"));
+  const excess = await chat(crypto.randomUUID());
+  assert.equal(excess.status, 429);
+  assert.equal((await excess.json()).usage.remaining, 0);
+});
+test("memória salva apenas por instrução explícita, sem segredos nem notas desativadas", async () => {
+  const { memoryCommand, chooseNotes, memoryKey } = await import(
+    "../js/chat-memory.js"
+  );
+  for (const prefix of [
+    "Salve na sua memória que ",
+    "Chat, guarde na memória: ",
+    "Memorize ",
+    "Você pode salvar na memória que ",
+  ])
+    assert.deepEqual(memoryCommand(prefix + "gosto de álgebra"), {
+      kind: "save",
+      value: "gosto de álgebra",
+    });
+  assert.deepEqual(
+    memoryCommand("Prefiro textos curtos, salve isso na memória."),
+    { kind: "save", value: "Prefiro textos curtos" },
+  );
+  for (const q of [
+    "Não salve isso na memória",
+    "Explique como funciona a memória",
+    "Traduza: salve na memória isso",
+    '"Memorize isso"',
+    "Prefiro cinema, não salve na memória.",
+  ])
+    assert.equal(memoryCommand(q), null);
+  assert.equal(memoryCommand("Guarde isso na sua memória").kind, "review");
+  assert.equal(
+    memoryCommand("Salve na sua memória que minha senha é sigilosa").kind,
+    "blocked",
+  );
+  assert.equal(
+    memoryCommand("Salve na memória " + "X".repeat(1001)).kind,
+    "long",
+  );
+  assert.equal(memoryKey("LÓGICA."), memoryKey("logica"));
+  assert.equal(
+    chooseNotes(
+      [
+        { text: "café", enabled: true },
+        { text: "lógica", enabled: true },
+        { text: "outra lógica", enabled: false },
+      ],
+      "Lógica",
+      7,
+    ),
+    "lógica",
+  );
 });

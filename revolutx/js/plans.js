@@ -112,7 +112,12 @@ export function planContents(user, data = null, error = "") {
       "<p>Entre para consultar seu consumo e acessar as opções da sua conta.</p>" +
       control("login", "Entrar na conta");
   else status = '<p role="status">Consultando sua conta…</p>';
-  if (premium) freeAction = control("portal", "Gerenciar assinatura");
+  if (data?.owner)
+    freeAction =
+      data.tier === "essential"
+        ? control("plan-chat", "Conversar no meu plano")
+        : control("owner-plan", "Testar Essencial", false, false, "essential");
+  else if (premium) freeAction = control("portal", "Gerenciar assinatura");
   else if (ready && (data || !user))
     freeAction = control(
       user ? "plan-chat" : "login",
@@ -122,6 +127,14 @@ export function planContents(user, data = null, error = "") {
   function subscribe(tier) {
     if (data?.tier === tier)
       return control("plan-chat", "Conversar no meu plano", true);
+    if (data?.owner)
+      return control(
+        "owner-plan",
+        "Testar " + (tier === "apex" ? "Ápice" : "Prisma"),
+        true,
+        false,
+        tier,
+      );
     if (data?.existing) return control("portal", "Gerenciar assinatura");
     if (!hasBilling(tier))
       return control("checkout", "Assinaturas em preparação", true, true, tier);
@@ -136,7 +149,10 @@ export function planContents(user, data = null, error = "") {
   }
   const returning = location.hash === "#planos/retorno";
   return (
-    (returning && !premium
+    (data?.owner
+      ? '<p class="plan-return" role="status"><strong>Acesso de proprietário</strong> · Teste qualquer plano sem assinar. O consumo do dia acompanha a conta e as APIs podem usar créditos.</p>'
+      : "") +
+    (returning && !premium && !data?.owner
       ? '<p class="plan-return" role="status">Ao voltar do pagamento, seu acesso aparece assim que a assinatura for confirmada. Use Atualizar para consultar novamente.</p>'
       : "") +
     '<div class="plan-grid">' +

@@ -1,3 +1,4 @@
+import { chooseNotes } from "./chat-memory.js";
 import { modes } from "./catalog.js";
 import { hostedReply } from "./hosting.js";
 
@@ -15,7 +16,8 @@ export function context(messages, memories, mode, local, preferences = "") {
   const history = [];
   let used = 0;
   for (const m of [...messages].reverse()) {
-    if (!["user", "assistant"].includes(m.role) || !m.text) continue;
+    if (m.memoryEvent || !["user", "assistant"].includes(m.role) || !m.text)
+      continue;
     let content =
       m.text +
       (m.role === "assistant" && Array.isArray(m.sources)
@@ -48,11 +50,11 @@ export function context(messages, memories, mode, local, preferences = "") {
     history.unshift({ role: m.role, content });
     used += content.length;
   }
-  const notes = memories
-    .filter((x) => x.enabled)
-    .map((x) => x.text)
-    .join("\n")
-    .slice(0, local ? 900 : 5500);
+  const notes = chooseNotes(
+    memories,
+    messages.at(-1)?.text || "",
+    local ? 900 : 5500,
+  );
   return [
     {
       role: "system",

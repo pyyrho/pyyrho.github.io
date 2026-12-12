@@ -68,7 +68,9 @@ export async function googleIdentity(jwt, client) {
       data.email_verified !== true ||
       typeof data.sub !== "string" ||
       !data.sub ||
-      !data.email
+      typeof data.email !== "string" ||
+      !data.email ||
+      !Number.isFinite(data.iat)
     )
       throw Error();
     return {
@@ -109,6 +111,9 @@ async function passwordHash(password, salt) {
   );
 }
 export function initIdentity(sql) {
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS google_proof (singleton INTEGER PRIMARY KEY, email TEXT NOT NULL)",
+  );
   sql.exec(
     "CREATE TABLE IF NOT EXISTS profile (singleton INTEGER PRIMARY KEY, email TEXT, salt TEXT, verifier TEXT)",
   );
@@ -164,6 +169,7 @@ export async function authenticate(sql, request, action) {
   } else if (!person)
     sql.exec("INSERT INTO profile VALUES(1,?,NULL,NULL)", email);
   if (action === "google") {
+    sql.exec("INSERT OR REPLACE INTO google_proof VALUES(1,?)", email);
     sql.exec("UPDATE profile SET email=? WHERE singleton=1", email);
     syncGoogleProfile(sql, {
       email,

@@ -173,6 +173,7 @@ export default {
             "/api/image",
             "/api/audio",
             "/api/account",
+            "/api/owner-plan",
             "/api/profile",
             "/api/checkout",
             "/api/auth/register",
@@ -282,6 +283,7 @@ export default {
         } else {
           if (
             path === "/api/profile" ||
+            path === "/api/owner-plan" ||
             path === "/api/sync" ||
             path === "/api/video" ||
             path.startsWith("/api/auth/")
@@ -293,6 +295,7 @@ export default {
             );
           owner = "puter:" + (await identity(request));
         }
+        if (path === "/api/owner-plan") body = await limitedBody(request, 512);
         if (path === "/api/checkout") {
           let tier = "prisma";
           if (request.body) {

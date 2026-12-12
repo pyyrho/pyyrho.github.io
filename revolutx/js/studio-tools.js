@@ -182,6 +182,7 @@ export async function makeArt(prompt, id, scope, signal) {
 }
 export async function loadArt(scope) {
   for (const el of document.querySelectorAll("[data-art]")) {
+    if (el.querySelector("img")) continue;
     const image = await art(scope, el.dataset.art, "get").catch(() => null);
     if (!el.isConnected || !image?.startsWith("data:image/jpeg;base64,"))
       continue;

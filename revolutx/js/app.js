@@ -1,4 +1,6 @@
-import { googleClient } from "./hosting.js";
+import { plans } from "./plan-catalog.js";
+import { updateRegion } from "./regions.js";
+import { googleClient, selectOwnerPlan } from "./hosting.js";
 import {
   displayName,
   avatar,
@@ -9,6 +11,8 @@ import {
 import { icon, mark, esc } from "./icons.js";
 import { modes, templates } from "./catalog.js";
 import * as db from "./store.js";
+import { memoryCommand, memoryKey, sensitive } from "./chat-memory.js";
+import { createReveal, paintBlocks } from "./reveal.js";
 import { context, generate } from "./engine.js";
 
 import {
@@ -223,7 +227,7 @@ function setDraft(v) {
   draft = v;
   safeStorage.set("rx-draft:" + db.scope + ":" + draftKey, v);
 }
-function readRoute() {
+function readRoute(restore = false) {
   endQuick();
   const [raw, arg] = location.hash.slice(1).split("/");
   page = Object.hasOwn(pages, raw)
@@ -243,97 +247,130 @@ function readRoute() {
     changeDraft(cid || "new");
   if (cid) mode = db.own("thread", cid)?.mode || "geral";
   render();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  void checkUsage();
+  if (restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
 function side() {
   const last = settingValue("recent") === "yes" ? threads().slice(0, 3) : [];
-  $("#sidebar").innerHTML =
+  updateRegion(
+    $("#sidebar"),
     '<a class="brand" href="#inicio" aria-label="Revolutx, início">' +
-    mark +
-    "<span>Revolutx</span></a>" +
-    button("new", "Nova conversa", "plus", "new") +
-    '<div class="navlabel">Estúdio</div><nav class="navitems">' +
-    [
-      "inicio",
-      "conversas",
-      "biblioteca",
-      "pesquisa",
-      "memoria",
-      "personalizacao",
-      "planos",
-    ]
-      .map((key) =>
-        nav(
-          key,
-          pages[key][0],
-          pages[key][1],
-          page === key || (key === "conversas" && page === "chat"),
-        ),
-      )
-      .join("") +
-    "</nav>" +
-    (last.length
-      ? '<div class="side-hint"><p>Recentes</p>' +
-        last
-          .map(
-            (t) =>
-              '<button class="mini-thread" data-act="thread" data-id="' +
-              esc(t.id) +
-              '">' +
-              icon("chat", 14) +
-              "<span>" +
-              esc(t.title) +
-              "</span></button>",
-          )
-          .join("") +
-        "</div>"
-      : "") +
-    '<div class="side-bottom">' +
-    nav("sobre", "Sobre o estúdio", "spark", page === "sobre") +
-    nav("ajustes", "Configurações", "settings", page === "ajustes") +
-    '<button class="navitem" data-act="install">' +
-    icon("smartphone") +
-    'Instalar aplicativo</button><button class="side-account" data-act="' +
-    (user ? "account" : "login") +
-    '"><span class="avatar">' +
-    (user ? avatar() : icon("user", 18)) +
-    '</span><span class="account-info"><strong>' +
-    esc(user ? displayName() : "Espaço pessoal") +
-    "</strong><small>" +
-    esc(
-      user
-        ? syncState === "ok"
-          ? "Conta conectada"
-          : "Sincronização pendente"
-        : "Neste dispositivo",
-    ) +
-    "</small></span>" +
-    icon("down", 14) +
-    "</button></div>";
+      mark +
+      "<span>Revolutx</span></a>" +
+      button("new", "Nova conversa", "plus", "new") +
+      '<div class="navlabel">Estúdio</div><nav class="navitems">' +
+      [
+        "inicio",
+        "conversas",
+        "biblioteca",
+        "pesquisa",
+        "memoria",
+        "personalizacao",
+        "planos",
+      ]
+        .map((key) =>
+          nav(
+            key,
+            pages[key][0],
+            pages[key][1],
+            page === key || (key === "conversas" && page === "chat"),
+          ),
+        )
+        .join("") +
+      "</nav>" +
+      (last.length
+        ? '<div class="side-hint"><p>Recentes</p>' +
+          last
+            .map(
+              (t) =>
+                '<div class="recent-item"><button class="mini-thread" data-act="thread" data-id="' +
+                esc(t.id) +
+                '">' +
+                icon("chat", 14) +
+                "<span>" +
+                esc(t.title) +
+                "</span></button>" +
+                smallButton(
+                  "thread-more",
+                  "Opções de " + t.title,
+                  "more",
+                  t.id,
+                ) +
+                "</div>",
+            )
+            .join("") +
+          "</div>"
+        : "") +
+      '<div class="side-bottom">' +
+      nav("sobre", "Sobre o estúdio", "spark", page === "sobre") +
+      nav("ajustes", "Configurações", "settings", page === "ajustes") +
+      '<button class="navitem" data-act="install">' +
+      icon("smartphone") +
+      'Instalar aplicativo</button><button class="side-account" data-act="' +
+      (user ? "account" : "login") +
+      '"><span class="avatar">' +
+      (user ? avatar() : icon("user", 18)) +
+      '</span><span class="account-info"><strong>' +
+      esc(user ? displayName() : "Espaço pessoal") +
+      "</strong><small>" +
+      esc(
+        user
+          ? syncState === "ok"
+            ? "Conta conectada"
+            : "Sincronização pendente"
+          : "Neste dispositivo",
+      ) +
+      "</small></span>" +
+      icon("down", 14) +
+      "</button></div>",
+  );
 }
 function header() {
-  $("#topbar").innerHTML =
+  if (page === "chat" || page === "nova") {
+    const thread = db.own("thread", cid);
+    updateRegion(
+      $("#topbar"),
+      '<button type="button" class="icon topmenu" data-act="menu" aria-expanded="' +
+        document.body.classList.contains("menu-open") +
+        '" aria-controls="sidebar" aria-label="Abrir menu">' +
+        icon("menu", 21) +
+        "</button>" +
+        '<h1 class="conversation-name' +
+        (thread?.renamed ? "" : " auto-title") +
+        '">' +
+        esc(thread?.title || "Nova conversa") +
+        "</h1>" +
+        '<div class="chat-utilities">' +
+        (cid ? smallButton("new", "Nova conversa", "compose") : "") +
+        smallButton("thread-more", "Opções da conversa", "more", cid) +
+        "</div>",
+    );
+    return;
+  }
+  updateRegion(
+    $("#topbar"),
     '<div class="breadcrumbs"><button class="icon topmenu" data-act="menu" aria-expanded="false" aria-controls="sidebar" aria-label="Abrir menu">' +
-    icon("menu") +
-    '</button><a class="mobile-brand" href="#inicio">' +
-    mark +
-    'Revolutx</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
-    pages[page][0] +
-    '</b></div><div class="head-actions"><button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
-    icon("search", 16) +
-    '<span>Buscar</span><kbd>Ctrl K</kbd></button><i class="rule"></i><span class="online"><i class="dot ' +
-    (navigator.onLine ? "" : "off") +
-    '"></i>' +
-    (navigator.onLine ? "Online" : "Offline") +
-    '</span><button class="login ' +
-    (user ? "avatar-button" : "") +
-    '" aria-label="' +
-    (user ? "Meu perfil" : "Entrar") +
-    '" data-act="' +
-    (user ? "account" : "login") +
-    '">' +
-    (user ? avatar() : icon("user", 15) + "Entrar") +
-    "</button></div>";
+      icon("menu") +
+      '</button><a class="mobile-brand" href="#inicio">' +
+      mark +
+      'Revolutx</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
+      pages[page][0] +
+      '</b></div><div class="head-actions"><button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
+      icon("search", 16) +
+      '<span>Buscar</span><kbd>Ctrl K</kbd></button><i class="rule"></i><span class="online"><i class="dot ' +
+      (navigator.onLine ? "" : "off") +
+      '"></i>' +
+      (navigator.onLine ? "Online" : "Offline") +
+      '</span><button class="login ' +
+      (user ? "avatar-button" : "") +
+      '" aria-label="' +
+      (user ? "Meu perfil" : "Entrar") +
+      '" data-act="' +
+      (user ? "account" : "login") +
+      '">' +
+      (user ? avatar() : icon("user", 15) + "Entrar") +
+      "</button></div>",
+  );
 }
 function layoutTitle(tag, title, desc) {
   return (
@@ -362,6 +399,93 @@ function empty(ico, title, desc, action = "", label = "") {
 let imageMode = false,
   audioPending = false,
   voiceCycle = 0;
+let quota,
+  quotaTimer,
+  lastCheck = 0;
+function activeLimit() {
+  return quota && quota.scope === db.scope && quota.resetsAt > Date.now()
+    ? quota
+    : null;
+}
+function quotaNotice() {
+  const usage = activeLimit();
+  if (!usage || usage.hidden) return "";
+  const day = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(usage.resetsAt);
+  const name = plans[usage.tier].name;
+  const next =
+    usage.tier === "essential"
+      ? "Ver planos"
+      : usage.tier === "prisma"
+        ? "Conhecer o Ápice"
+        : "Ver meu uso";
+  return (
+    '<aside class="limit-card" role="status"><div class="limit-head">' +
+    icon("clock", 18) +
+    "<strong>Limite do " +
+    esc(name) +
+    " atingido</strong>" +
+    smallButton("hide-limit", "Fechar aviso", "close") +
+    "</div><p>Você usou as " +
+    usage.limit +
+    " mensagens de hoje. Sua cota será renovada em " +
+    esc(day) +
+    " (horário de Brasília).</p>" +
+    button("go", next, "arrow", "limit-link", "planos") +
+    "</aside>"
+  );
+}
+function updateQuota(data, scope = db.scope) {
+  if (scope !== db.scope || !data || !Object.hasOwn(plans, data.tier)) return;
+  clearTimeout(quotaTimer);
+  quota =
+    Number(data.remaining ?? data.limit - data.used) <= 0 &&
+    Number.isFinite(data.resetsAt) &&
+    data.resetsAt > Date.now()
+      ? {
+          scope,
+          tier: data.tier,
+          limit: plans[data.tier].daily,
+          resetsAt: data.resetsAt,
+        }
+      : null;
+  if (quota)
+    quotaTimer = setTimeout(
+      () => {
+        quota = null;
+        if (["chat", "nova"].includes(page)) render();
+      },
+      Math.max(100, quota.resetsAt - Date.now() + 100),
+    );
+}
+async function checkUsage() {
+  if (
+    !user ||
+    !navigator.onLine ||
+    !hasPlanBackend() ||
+    job ||
+    !["chat", "nova"].includes(page) ||
+    Date.now() - lastCheck < 12000
+  )
+    return;
+  const scope = db.scope;
+  lastCheck = Date.now();
+  try {
+    const data = await accountInfo();
+    if (job || scope !== db.scope) return;
+    const old = activeLimit();
+    updateQuota(data, scope);
+    if (old?.hidden && quota?.tier === old.tier) quota.hidden = true;
+    if (old?.tier !== quota?.tier && ["chat", "nova"].includes(page)) render();
+  } catch {}
+}
+
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
@@ -637,7 +761,7 @@ function memoryPage() {
     layoutTitle(
       "Contexto pessoal",
       "Memória",
-      "Guarde preferências e detalhes que a IA deve considerar. Você escolhe quais lembranças entram em cada conversa.",
+      "Diga “Salve na sua memória que prefiro exemplos curtos” ou adicione uma lembrança aqui. Você pode editar, desativar ou excluir cada uma.",
     ) +
     '<div class="actions">' +
     button("add-memory", "Adicionar memória", "plus", "primary") +
@@ -769,16 +893,90 @@ function settings() {
     "</div>"
   );
 }
+function threadActions(key) {
+  const t = db.own("thread", key);
+  if (key && !t) return;
+  show(
+    t?.title || "Nova conversa",
+    '<div class="chat-options">' +
+      (t
+        ? button("rename", "Renomear conversa", "pen", "chat-option", key) +
+          button(
+            "pin",
+            t.pinned ? "Desafixar conversa" : "Fixar conversa",
+            "pin",
+            "chat-option",
+            key,
+          )
+        : "") +
+      button("search", "Buscar no estúdio", "search", "chat-option") +
+      button("go", "Memória", "memory", "chat-option", "memoria") +
+      (t
+        ? button(
+            "delete-thread",
+            "Excluir conversa",
+            "trash",
+            "chat-option destructive",
+            key,
+          )
+        : "") +
+      "</div>",
+  );
+}
+function messageActions(key) {
+  const m = db.own("msg", key);
+  if (!m || m.thread !== cid) return;
+  show(
+    m.role === "user" ? "Sua mensagem" : "Resposta",
+    '<div class="chat-options">' +
+      button("copy", "Copiar", "copy", "chat-option", key) +
+      (m.role === "user"
+        ? button("edit-message", "Editar e reenviar", "pen", "chat-option", key)
+        : "") +
+      button("remember", "Guardar na memória", "memory", "chat-option", key) +
+      (m.role === "assistant" && speechAvailable()
+        ? button("listen", "Ouvir ou parar leitura", "wave", "chat-option", key)
+        : "") +
+      "</div>",
+  );
+}
 function msgView(m) {
+  const mine = m.role === "user";
+  const saved = m.memoryId && db.own("memory", m.memoryId);
+  const undo = saved && m.savedAt === saved.time;
+  const receipt = m.memoryEvent && !mine;
+  const controls = mine
+    ? ""
+    : receipt
+      ? '<div class="receipt-links">' +
+        button("go", "Ver memória", "memory", "textlink", "memoria") +
+        (undo ? button("undo-memory", "Desfazer", "", "textlink", m.id) : "") +
+        "</div>"
+      : '<div class="msg-actions">' +
+        smallButton("copy", "Copiar mensagem", "copy", m.id) +
+        (speechAvailable()
+          ? smallButton("listen", "Ouvir ou parar leitura", "wave", m.id)
+          : "") +
+        smallButton("message-more", "Mais opções da resposta", "more", m.id) +
+        "</div>";
   return (
     '<article class="msg ' +
-    (m.role === "user" ? "user" : "assistant") +
-    '">' +
-    (m.role === "assistant"
-      ? '<div class="author">' + mark + " Revolutx</div>"
-      : "") +
+    (mine ? "user" : "assistant") +
+    (receipt ? " memory-receipt" : "") +
+    '" data-message="' +
+    esc(m.id) +
+    '" ' +
+    (mine
+      ? 'tabindex="0" aria-haspopup="dialog" aria-description="Segure a mensagem ou pressione Enter para ver as opções."'
+      : 'aria-label="Resposta"') +
+    ">" +
     '<div class="msg-text">' +
-    (m.role === "assistant" ? renderReply(m.text, m.sources) : esc(m.text)) +
+    (mine
+      ? esc(m.text)
+      : renderReply(
+          m.memoryId && !saved ? "Lembrança removida." : m.text,
+          m.sources,
+        )) +
     "</div>" +
     imageMarkup(m) +
     videoMarkup(m) +
@@ -792,39 +990,26 @@ function msgView(m) {
     (m.interrupted
       ? '<small class="muted">Resposta interrompida</small>'
       : "") +
-    '<div class="msg-actions">' +
-    smallButton("copy", "Copiar mensagem", "copy", m.id) +
-    smallButton("remember", "Guardar na memória", "memory", m.id) +
-    (m.role === "assistant" && speechAvailable()
-      ? smallButton("listen", "Ouvir ou parar leitura", "wave", m.id)
-      : "") +
-    (m.role === "user"
-      ? smallButton("edit-message", "Editar e enviar novamente", "pen", m.id)
-      : "") +
-    "</div></article>"
+    controls +
+    "</article>"
   );
 }
 function liveView() {
-  return job && cid === job.cid
-    ? '<article class="msg assistant" id="live"><div class="author">' +
-        mark +
-        " Revolutx</div>" +
-        livePet(job) +
-        '<div class="msg-text" id="live-text">' +
-        esc(job.text) +
-        '</div><div class="live-status" id="live-status" role="status">' +
-        esc(job.progress) +
-        "</div></article>"
-    : "";
+  if (!job || cid !== job.cid) return "";
+  return (
+    '<article class="msg assistant" id="live" aria-busy="true">' +
+    livePet(job) +
+    '<div class="msg-text" id="live-text">' +
+    renderReply(job.visible, job.sources) +
+    '</div><div class="live-status" id="live-status" role="status">' +
+    esc(job.progress) +
+    "</div></article>"
+  );
 }
 function chat() {
-  const t = db.own("thread", cid),
-    list = cid ? msgs(cid) : [];
+  const list = cid ? msgs(cid) : [];
   return (
-    '<div class="chat-frame"><div class="chat-head"><h1>' +
-    esc(t?.title || "Nova conversa") +
-    "</h1></div>" +
-    '<div class="messages">' +
+    '<div class="chat-frame"><div class="messages" tabindex="0" role="region" aria-label="Conversa">' +
     (list.length
       ? list.map(msgView).join("")
       : '<div class="empty-start">' +
@@ -834,16 +1019,21 @@ function chat() {
         "</div>") +
     liveView() +
     "</div>" +
-    (!job && (list.at(-1)?.role === "user" || list.at(-1)?.interrupted)
+    (!job &&
+    !activeLimit() &&
+    (list.at(-1)?.role === "user" || list.at(-1)?.interrupted)
       ? '<div class="actions">' +
         button("retry", "Gerar resposta", "refresh") +
         "</div>"
       : "") +
+    quotaNotice() +
     composer() +
     "</div>"
   );
 }
-let accountLookup = null,
+let arrivalTimer,
+  planSnapshot,
+  accountLookup = null,
   openingPayment = false,
   usageTimer;
 async function refreshPlan() {
@@ -866,7 +1056,9 @@ async function refreshPlan() {
   try {
     const data = await accountLookup.result;
     if (region.isConnected && user === owner) {
-      region.innerHTML = planContents(owner, data);
+      planSnapshot = { owner, data };
+      updateQuota(data);
+      updateRegion(region, planContents(owner, data));
       usageTimer = setTimeout(
         refreshPlan,
         Number.isFinite(data.resetsAt) && data.resetsAt > Date.now()
@@ -876,7 +1068,7 @@ async function refreshPlan() {
     }
   } catch (e) {
     if (region.isConnected && user === owner)
-      region.innerHTML = planContents(owner, null, e.message);
+      updateRegion(region, planContents(owner, null, e.message));
   }
 }
 window.addEventListener("pageshow", () => {
@@ -915,7 +1107,10 @@ function render() {
         "Escolha a capacidade de que você precisa e acompanhe suas mensagens.",
       ) +
       '<div id="plan-details">' +
-      planContents(user) +
+      planContents(
+        user,
+        planSnapshot?.owner === user ? planSnapshot.data : null,
+      ) +
       "</div>",
     pesquisa: () =>
       layoutTitle(
@@ -928,15 +1123,37 @@ function render() {
     nova: chat,
     chat,
   };
-  main.innerHTML =
+  const viewKey = JSON.stringify([
+    db.scope,
+    page,
+    cid,
+    page === "personalizacao" ? location.hash : "",
+  ]);
+  const changed = main.dataset.screen !== viewKey;
+  main.dataset.screen = viewKey;
+  // Only navigation can trigger a page entrance. Reenabling motion on a
+  // mounted page or refreshing data should not replay it.
+  if (changed || !moves()) {
+    clearTimeout(arrivalTimer);
+    main.toggleAttribute("data-arriving", changed && moves());
+    if (changed && moves())
+      arrivalTimer = setTimeout(
+        () => main.removeAttribute("data-arriving"),
+        550,
+      );
+  }
+  updateRegion(
+    main,
     '<div class="view" data-page="' +
-    page +
-    '">' +
-    (!navigator.onLine
-      ? '<div class="offline-banner">Você está offline. Seu histórico continua disponível neste dispositivo.</div>'
-      : "") +
-    views[page]() +
-    "</div>";
+      page +
+      '">' +
+      (!navigator.onLine
+        ? '<div class="offline-banner">Você está offline. Seu histórico continua disponível neste dispositivo.</div>'
+        : "") +
+      views[page]() +
+      "</div>",
+    changed,
+  );
   if (quick) drawVoice();
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
@@ -1319,6 +1536,38 @@ function scheduleVideo(message, delay = 1000) {
   videoTimers.set(key, timer);
 }
 
+async function saveCommand(command, request) {
+  const prior = memory().find(
+    (m) => memoryKey(m.text) === memoryKey(command.value),
+  );
+  const timestamp = Date.now();
+  const key = prior?.id || id();
+  if (!prior)
+    await db.write("memory", key, {
+      text: command.value,
+      enabled: true,
+      time: timestamp,
+    });
+  if (request.scope !== db.scope) return;
+  if (!db.own("memory", key))
+    throw new Error("Não foi possível confirmar a gravação da memória.");
+  const text = prior
+    ? prior.enabled
+      ? "Essa lembrança já está salva."
+      : "Essa lembrança está desativada. Você pode reativá-la em Memória."
+    : user
+      ? "Memória salva."
+      : "Memória salva neste dispositivo.";
+  await db.write("msg", id(), {
+    role: "assistant",
+    text,
+    memoryEvent: true,
+    memoryId: key,
+    savedAt: prior ? null : timestamp,
+    thread: request.cid,
+    time: Math.max(timestamp + 1, Date.now()),
+  });
+}
 function scrollChat() {
   if (settingValue("autoScroll") === "no") return;
   requestAnimationFrame(() => {
@@ -1339,7 +1588,47 @@ async function submit(retry = false) {
     $("#prompt")?.focus();
     return;
   }
-  if (!navigator.onLine) {
+  const remembered = retry
+    ? msgs(cid)
+        .filter((m) => m.role === "user")
+        .at(-1)
+    : null;
+  const command =
+    !attachment && !imageMode && (!retry || remembered?.memoryEvent)
+      ? memoryCommand(retry ? remembered?.text || "" : question)
+      : null;
+  if (command) {
+    if (command.kind === "blocked") {
+      notice(
+        "Para sua segurança, não guarde senhas, chaves ou dados bancários na memória.",
+      );
+      return;
+    }
+    if (command.kind === "long") {
+      notice(
+        "A memória aceita até 1.000 caracteres. Resuma o que deseja salvar.",
+      );
+      return;
+    }
+    if (!db.pref("useMemory", true)) {
+      show(
+        "Memória desativada",
+        '<p class="help">Ative a memória e envie o pedido novamente. Nada foi salvo.</p>' +
+          button("go", "Abrir memória", "memory", "primary", "memoria"),
+      );
+      return;
+    }
+    if (command.kind === "review") {
+      const prior = cid
+        ? msgs(cid)
+            .filter((m) => m.role === "user" && !m.memoryEvent)
+            .at(-1)?.text
+        : "";
+      memoryDialog("", prior && !sensitive(prior) ? prior.slice(0, 1000) : "");
+      return;
+    }
+  }
+  if (!navigator.onLine && !command) {
     notice("Conecte o aparelho à internet para enviar a mensagem.");
     return;
   }
@@ -1366,11 +1655,26 @@ async function submit(retry = false) {
     void login(retry ? "retry" : "send");
     return;
   }
+  if (!command && !wantsImage && activeLimit()) {
+    const before = db.scope;
+    if (user) {
+      try {
+        updateQuota(await accountInfo(), before);
+      } catch {}
+    }
+    if (before !== db.scope || job) return;
+    if (activeLimit()) {
+      quota.hidden = false;
+      render();
+      return;
+    }
+  }
   const request = {
     cid: cid || id(),
     scope: db.scope,
     text: "",
-    progress: "Preparando resposta…",
+    visible: "",
+    progress: command ? "Salvando memória…" : "Pensando…",
     controller: new AbortController(),
   };
   job = request;
@@ -1393,6 +1697,7 @@ async function submit(retry = false) {
         file: attachment,
         search: db.pref("search-mode", "auto"),
         art: wantsImage,
+        ...(command ? { memoryEvent: true } : {}),
         thread: cid,
         time: Date.now(),
       });
@@ -1405,6 +1710,10 @@ async function submit(retry = false) {
     changeDraft(cid);
     render();
     scrollChat();
+    if (command) {
+      await saveCommand(command, request);
+      return;
+    }
     const turns = msgs(cid).filter((turn) => !turn.interrupted);
     const turnId = turns.at(-1)?.id;
     if (wantsImage) {
@@ -1433,29 +1742,26 @@ async function submit(retry = false) {
       false,
       writingPreferences(),
     );
-    let raf = 0;
     const refreshLive = () => {
-      raf = 0;
       const target = $("#live-text");
-      if (!target || cid !== request.cid) return;
+      if (!target || cid !== request.cid || request.scope !== db.scope) return;
       const box = $(".messages");
       const stick =
-        box && box.scrollHeight - box.clientHeight - box.scrollTop < 140;
-      target.textContent = request.text;
+        box &&
+        box.scrollHeight - box.clientHeight - box.scrollTop < 78 &&
+        settingValue("autoScroll") !== "no";
+      if (request.visible)
+        paintBlocks(target, renderReply(request.visible, request.sources));
       const activity = $("#live .pet-activity");
       if (activity)
-        activity.textContent = request.text
+        activity.textContent = request.visible
           ? "Digitando…"
-          : request.progress?.startsWith("Pesquisando")
-            ? "Pesquisando…"
-            : "Pensando…";
-      $("#live-status").textContent = request.progress;
-      $("#live-status").classList.toggle(
-        "researching",
-        request.progress === "Pesquisando fontes…",
-      );
-      if (stick) scrollChat();
+          : request.progress;
+      const label = $("#live-status");
+      if (label) label.textContent = request.visible ? "" : request.progress;
+      if (stick) box.scrollTop = box.scrollHeight;
     };
+    const reveal = (request.reveal = createReveal(request, refreshLive, moves));
     const generationStart = performance.now();
     await generate(
       "hosted",
@@ -1464,11 +1770,11 @@ async function submit(retry = false) {
         request.firstTextMs ??= Math.round(performance.now() - generationStart);
         request.text += part;
         request.progress = "";
-        if (!raf) raf = requestAnimationFrame(refreshLive);
+        reveal.schedule();
       },
       (label) => {
         request.progress = label;
-        if (!raf) raf = requestAnimationFrame(refreshLive);
+        refreshLive();
       },
       request.controller.signal,
       (name) => {
@@ -1480,11 +1786,16 @@ async function submit(retry = false) {
       {
         format: settingValue("format"),
         search: turns.at(-1)?.search || db.pref("search-mode", "auto"),
+        onUsage: (data) => updateQuota(data, request.scope),
         onSources: (rows) => {
           request.sources = uniqueSources(rows, 8);
         },
       },
     );
+    if (db.scope !== request.scope) return;
+    await reveal.finish();
+    if (request.controller.signal.aborted)
+      throw new DOMException("Interrompido", "AbortError");
     if (db.scope !== request.scope) return;
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
@@ -1498,10 +1809,13 @@ async function submit(retry = false) {
       time: Date.now(),
     });
   } catch (e) {
-    if (request.text.trim() && db.scope === request.scope)
+    const partial = request.controller.signal.aborted
+      ? request.visible
+      : request.text;
+    if (partial.trim() && db.scope === request.scope)
       await db.write("msg", id(), {
         role: "assistant",
-        text: request.text,
+        text: partial,
         model: request.model,
         sources: request.sources,
         firstTextMs: request.firstTextMs,
@@ -1510,27 +1824,8 @@ async function submit(retry = false) {
         time: Date.now(),
       });
     if (request.controller.signal.aborted) notice("Geração interrompida.");
-    else if (e.code === "quota") {
-      const offer = e.usage?.tier !== "apex";
-      show(
-        "Limite diário atingido",
-        '<p class="help">Você usou as ' +
-          Number(e.usage.limit) +
-          " mensagens do seu plano. A cota renova à meia-noite de Brasília e sua conversa fica salva.</p>" +
-          (offer
-            ? '<p class="modal-note">Veja os planos com mais mensagens e recursos de raciocínio.</p>'
-            : "") +
-          '<div class="dialog-foot">' +
-          button("close", "Voltar") +
-          button(
-            "go",
-            offer ? "Comparar planos" : "Ver meu uso",
-            "layers",
-            "primary",
-            "planos",
-          ) +
-          "</div>",
-      );
+    else if (e.code === "quota" && e.usage) {
+      updateQuota(e.usage, request.scope);
     } else {
       const message =
         typeof e?.message === "string"
@@ -1546,6 +1841,7 @@ async function submit(retry = false) {
       );
     }
   } finally {
+    request.reveal?.close();
     job = null;
     render();
   }
@@ -1896,8 +2192,35 @@ function dictate() {
     notice("O ditado não está disponível agora.");
   }
 }
+function updateSwitch(act, key, on) {
+  const element = main.querySelector(
+    '[data-act="' + act + '"][data-id="' + CSS.escape(key) + '"]',
+  );
+  if (!element) return;
+  element.classList.toggle("on", on);
+  element.setAttribute("aria-checked", String(on));
+  element.closest(".memory-row")?.classList.toggle("inactive", !on);
+}
 async function dispatch(act, key = "") {
   switch (act) {
+    case "hide-limit":
+      if (quota) quota.hidden = true;
+      $(".limit-card")?.remove();
+      break;
+    case "thread-more":
+      threadActions(key);
+      break;
+    case "message-more":
+      messageActions(key);
+      break;
+    case "undo-memory": {
+      const rec = db.own("msg", key);
+      const saved = rec?.memoryId && db.own("memory", rec.memoryId);
+      if (saved && saved.time === rec.savedAt)
+        await db.write("memory", rec.memoryId, null);
+      render();
+      break;
+    }
     case "studio-tools":
       show(
         "Ferramentas de conversa",
@@ -2008,8 +2331,31 @@ async function dispatch(act, key = "") {
       if (!dictation && !audioPending) dictate();
       break;
     case "listen":
+      dismiss();
       readAloud(db.own("msg", key)?.text || "");
       break;
+    case "owner-plan": {
+      if (!user || openingPayment) break;
+      if (job) {
+        notice("Aguarde a resposta atual antes de trocar de plano.");
+        break;
+      }
+      openingPayment = true;
+      const owner = user;
+      try {
+        await selectOwnerPlan(key);
+        if (owner !== user) break;
+        accountLookup = null;
+        bindProfile(user.uuid);
+        await refreshPlan();
+        notice("Plano de teste atualizado. Seu consumo foi mantido.");
+      } catch (err) {
+        notice(err.message);
+      } finally {
+        openingPayment = false;
+      }
+      break;
+    }
     case "refresh-plan":
       await refreshPlan();
       break;
@@ -2063,7 +2409,12 @@ async function dispatch(act, key = "") {
       break;
     case "edit-message": {
       const m = db.own("msg", key);
-      if (!m || job) break;
+      dismiss();
+      if (!m || m.role !== "user" || m.thread !== cid) break;
+      if (job) {
+        notice("Espere o fim da resposta para editar.");
+        break;
+      }
       setDraft(m.text);
       attachment = m.file || null;
       render();
@@ -2106,9 +2457,7 @@ async function dispatch(act, key = "") {
         window.history.pushState(null, "", "#biblioteca/" + key);
         readRoute();
       };
-      if (document.startViewTransition && moves())
-        document.startViewTransition(change);
-      else change();
+      change();
       break;
     }
     case "filter":
@@ -2129,7 +2478,7 @@ async function dispatch(act, key = "") {
         key,
         db.own("favorite", key) ? null : { saved: true },
       );
-      $("#template-list").innerHTML = templateCards();
+      updateRegion($("#template-list"), templateCards());
       break;
     case "modes":
       chooser();
@@ -2163,7 +2512,14 @@ async function dispatch(act, key = "") {
         break;
       }
       await db.savePref("motion", !moves());
-      render();
+      applyPreferences();
+      main.removeAttribute("data-arriving");
+      document.body.classList.toggle("still", !moves());
+      const motionButton = $('[data-act="motion"]');
+      if (motionButton) {
+        motionButton.setAttribute("aria-checked", String(moves()));
+        motionButton.textContent = moves() ? "Ativadas" : "Desativadas";
+      }
       break;
     case "account":
       user ? account() : void login();
@@ -2218,6 +2574,7 @@ async function dispatch(act, key = "") {
       notice("Exportação preparada.");
       break;
     case "pin": {
+      dismiss();
       const t = db.own("thread", key);
       await db.write("thread", key, { ...t, pinned: !t.pinned });
       render();
@@ -2238,12 +2595,18 @@ async function dispatch(act, key = "") {
     }
     case "delete-thread":
       if (job?.cid === key) {
+        dismiss();
+        openMenu(false);
         notice("Interrompa a geração antes de excluir a conversa.");
         break;
       }
       confirmDelete("thread", key);
       break;
     case "confirm-thread":
+      if (job?.cid === key) {
+        dismiss();
+        break;
+      }
       for (const msg of msgs(key)) {
         if (msg.imageId) await eraseArt(db.scope, msg.imageId);
         await db.write("msg", msg.id, null);
@@ -2251,7 +2614,8 @@ async function dispatch(act, key = "") {
       await db.write("thread", key, null);
       safeStorage.del("rx-draft:" + db.scope + ":" + key);
       dismiss();
-      render();
+      if (key === cid) route("nova");
+      else render();
       notice("Conversa excluída.");
       break;
     case "all-threads":
@@ -2276,15 +2640,17 @@ async function dispatch(act, key = "") {
       break;
     case "toggle-memory": {
       const m = db.own("memory", key);
+      if (!m) break;
       await db.write("memory", key, { ...m, enabled: !m.enabled });
-      render();
+      updateSwitch(act, key, !m.enabled);
       break;
     }
     case "use-memory":
       await db.savePref("useMemory", !db.pref("useMemory", true));
-      render();
+      updateSwitch(act, key, db.pref("useMemory", true));
       break;
     case "copy":
+      dismiss();
       try {
         await navigator.clipboard.writeText(db.own("msg", key).text);
         notice("Mensagem copiada.");
@@ -2295,10 +2661,85 @@ async function dispatch(act, key = "") {
       }
       break;
     case "remember":
-      memoryDialog("", db.own("msg", key).text);
+      if (sensitive(db.own("msg", key).text)) {
+        dismiss();
+        notice("Evite guardar senhas e dados sensíveis na memória.");
+        break;
+      }
+      memoryDialog("", db.own("msg", key).text.slice(0, 1000));
       break;
   }
 }
+// Long press on touch, secondary click on desktop, and keyboard access.
+// Leave normal selection on assistant answers, code and source links.
+let hold, suppressTap;
+document.addEventListener(
+  "click",
+  (event) => {
+    if (suppressTap?.contains(event.target) && event.detail) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    suppressTap = null;
+  },
+  true,
+);
+function cancelHold() {
+  if (hold) clearTimeout(hold.timer);
+  hold = null;
+}
+function optionsFor(target) {
+  cancelHold();
+  if (modal.open || !target.isConnected) return;
+  if (target.matches(".mini-thread")) threadActions(target.dataset.id);
+  else messageActions(target.dataset.message);
+}
+const holdTargets = ".msg.user[data-message], .mini-thread";
+main.addEventListener("contextmenu", (e) => {
+  const item = e.target.closest(".msg.user[data-message]");
+  if (item) {
+    e.preventDefault();
+    optionsFor(item);
+  }
+});
+document.addEventListener("pointerdown", (e) => {
+  suppressTap = null;
+  cancelHold();
+  const item = e.target.closest(holdTargets);
+  if (!item || !e.isPrimary || e.button !== 0 || e.pointerType === "mouse")
+    return;
+  hold = {
+    x: e.clientX,
+    y: e.clientY,
+    timer: setTimeout(() => {
+      if (!item.isConnected) return;
+      suppressTap = item;
+      optionsFor(item);
+    }, 480),
+  };
+});
+document.addEventListener(
+  "pointermove",
+  (e) => {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 9)
+      cancelHold();
+  },
+  { passive: true },
+);
+for (const type of ["pointercancel", "pointerup", "scroll"])
+  document.addEventListener(type, cancelHold, true);
+window.addEventListener("blur", cancelHold);
+main.addEventListener("keydown", (e) => {
+  if (!e.target.matches(".msg.user[data-message]")) return;
+  if (
+    ["Enter", " ", "ContextMenu"].includes(e.key) ||
+    (e.shiftKey && e.key === "F10")
+  ) {
+    e.preventDefault();
+    optionsFor(e.target);
+  }
+});
+
 function failure() {
   notice(
     "Não foi possível salvar a alteração no navegador. Confira o espaço disponível e tente novamente.",
@@ -2382,7 +2823,11 @@ document.addEventListener("submit", async (e) => {
       const title = $("#rename-input").value.trim();
       if (!title) return;
       const key = e.target.dataset.id;
-      await db.write("thread", key, { ...db.own("thread", key), title });
+      await db.write("thread", key, {
+        ...db.own("thread", key),
+        title,
+        renamed: true,
+      });
       dismiss();
       render();
     }
@@ -2410,14 +2855,14 @@ document.addEventListener("input", (e) => {
   }
   if (e.target.id === "history-search") {
     historyQuery = e.target.value;
-    $("#history-list").innerHTML = historyList();
+    updateRegion($("#history-list"), historyList());
   }
   if (e.target.id === "lib-search") {
     libQuery = e.target.value;
-    $("#template-list").innerHTML = templateCards();
+    updateRegion($("#template-list"), templateCards());
   }
   if (e.target.id === "global-search")
-    $("#search-results").innerHTML = searchResults(e.target.value);
+    updateRegion($("#search-results"), searchResults(e.target.value));
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -2515,6 +2960,7 @@ window.addEventListener("rx-sync", (e) => {
   side();
 });
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void checkUsage();
   if (!document.hidden && user && !job)
     void db
       .sync()
@@ -2562,7 +3008,14 @@ async function init() {
     void db
       .sync()
       .then(() => {
-        if (!job && !quick && !modal.open && !$("#prompt:focus")) readRoute();
+        if (
+          !job &&
+          !quick &&
+          !modal.open &&
+          !$("#prompt:focus") &&
+          !document.activeElement?.matches("input,textarea")
+        )
+          readRoute(true);
       })
       .catch(() => {});
 }

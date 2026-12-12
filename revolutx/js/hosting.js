@@ -117,6 +117,9 @@ export async function profileRequest(fields) {
     await api("profile", fields ? { method: "POST", body: fields } : {})
   ).json();
 }
+export async function selectOwnerPlan(tier) {
+  return (await api("owner-plan", { method: "POST", body: { tier } })).json();
+}
 export async function accountInfo() {
   return (await api("account")).json();
 }
@@ -193,6 +196,7 @@ export async function hostedReply(
         if (event.status === "reading") onProgress("Conferindo os resultados…");
         if (Array.isArray(event.sources)) options.onSources?.(event.sources);
         if (event.error) throw new Error(event.error);
+        if (event.usage) options.onUsage?.(event.usage);
         if (event.response) onText(event.response);
       }
       if (done)

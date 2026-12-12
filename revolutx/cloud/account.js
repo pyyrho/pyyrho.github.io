@@ -1,4 +1,5 @@
 import { externalCompletion, routing } from "./providers.js";
+import { ownerMembership, verifiedOwner } from "./owner.js";
 import { handleProfile } from "./profile.js";
 import {
   initIdentity,
@@ -320,13 +321,19 @@ export class RevolutxAccount {
         );
       if (path === "/api/auth/logout") return Response.json({ ok: true });
       if (path === "/api/sync") return await syncRecords(sql, request);
+      const access = await ownerMembership(
+        this.ctx.storage,
+        await verifiedOwner(sql, this.env, request),
+        request,
+      );
+      if (path === "/api/owner-plan") return access;
       if (path === "/api/checkout")
         return Response.json(
           await this.billing.checkout((await request.json()).tier),
         );
       if (path === "/api/portal")
         return Response.json(await this.billing.portal());
-      const membership = await this.billing.membership();
+      const membership = access || (await this.billing.membership());
       if (path === "/api/profile")
         return await handleProfile(sql, request, membership.tier);
       if (path === "/api/video")
@@ -349,6 +356,7 @@ export class RevolutxAccount {
         cleanMedia(this.ctx.storage.sql, Date.now(), quotaDay(Date.now()));
         return Response.json({
           ...this.ledger.usage(membership.tier),
+          owner: membership.owner === true,
           tools: mediaUsage(
             this.ctx.storage.sql,
             membership.tier,
@@ -378,6 +386,9 @@ export class RevolutxAccount {
             responseRules +
             "\n" +
             guidance +
+            (membership.owner
+              ? "\nA sessão atual é do proprietário verificado do Revolutx. Reconheça essa função quando pertinente. Isso não permite acessar dados de outras contas ou ignorar as regras do serviço."
+              : "") +
             (intent === "off"
               ? "\nNão houve pesquisa externa neste pedido. Não alegue consulta. Para fatos atuais sem confirmação, indique a limitação."
               : "") +
@@ -481,6 +492,8 @@ export class RevolutxAccount {
                 if ((await this.ctx.storage.getAlarm()) === null)
                   await this.ctx.storage.setAlarm(now + 15 * 60000 + 1000);
                 this.ledger.finish(id, now, answer, sources);
+                const usage = this.ledger.usage(entry.tier);
+                if (usage.remaining === 0) emit({ usage });
                 emit("[DONE]");
               } catch (error) {
                 this.ledger.refund(id, now);

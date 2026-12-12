@@ -71,7 +71,7 @@ export function applyPreferences() {
   for (const key of ["accent", "density", "width", "font"])
     root.dataset[key] = settingValue(key);
   document.querySelector('meta[name="theme-color"]').content =
-    root.dataset.theme === "light" ? "#f5f4f1" : "#111213";
+    root.dataset.theme === "light" ? "#f5f4f1" : "#050506";
   try {
     localStorage.setItem(
       "rx-appearance",

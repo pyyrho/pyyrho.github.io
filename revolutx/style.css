@@ -6,10 +6,10 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #101112;
-  --side: #151617;
-  --surface: #191a1c;
-  --field: #1d1e20;
+  --bg: #050506;
+  --side: #0d0e10;
+  --surface: #121315;
+  --field: #1a1b1d;
   --line: #2d2e30;
   --soft: #adadaf;
   --muted: #929395;
@@ -335,7 +335,7 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   padding: 0 clamp(22px, 3.4vw, 62px);
-  background: #111213;
+  background: var(--bg);
 }
 .breadcrumbs,
 .head-actions,
@@ -439,8 +439,9 @@ main {
 main:focus {
   outline: none;
 }
-.view {
-  animation: appear 0.35s ease-out;
+main:not([data-arriving]) .view,
+main:not([data-arriving]) .view :is(.prefs-group, .mode-card, .template) {
+  animation: none;
 }
 .hero {
   isolation: isolate;
@@ -592,7 +593,7 @@ main:focus {
   border: 1px solid #37383a;
   border-radius: 14px;
   padding: 18px 19px 12px;
-  background: linear-gradient(115deg, #1c1d1f, #191a1c);
+  background: linear-gradient(115deg, #191a1c, #141517);
   transition:
     border-color 0.22s,
     box-shadow 0.22s;
