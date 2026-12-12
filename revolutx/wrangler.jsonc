@@ -12,6 +12,9 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://pyyrho.github.io",
     "APP_URL": "https://pyyrho.github.io/revolutx/",
+    "STRIPE_MODE": "live",
+    "STRIPE_PRICE_ID": "price_1Ulj4DJQLPTWonoqLSrjbEcV",
+    "STRIPE_APEX_PRICE_ID": "price_1Ulj4DJQLPTWonoqR0GEmYP2",
     "GOOGLE_CLIENT_ID": "819346170269-09h031f8o0tsenlf85qj9vq64nsl4g6r.apps.googleusercontent.com"
   }
 }
