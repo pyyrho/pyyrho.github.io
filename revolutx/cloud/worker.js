@@ -1,6 +1,7 @@
 import { modeKey, toneKey } from "../js/response-options.js";
 import { configured, routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
+import { mailReady, sandboxReady, verifyCheckout } from "./security.js";
 import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
@@ -132,8 +133,9 @@ export default {
       if (url.pathname === "/api/status" && request.method === "GET") {
         const keys = configured(env);
         const verify = url.searchParams.get("verify") === "1";
+        const payments = url.searchParams.get("verify") === "payments";
         if (
-          verify &&
+          (verify || payments) &&
           !(
             await env.LIMITER.limit({
               key:
@@ -156,6 +158,7 @@ export default {
             prisma: routing(env, "prisma")[0] || null,
             apex: routing(env, "apex")[0] || null,
           },
+          ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
@@ -166,6 +169,8 @@ export default {
             image: Boolean(env.AI),
             audio: Boolean(keys.groq || env.AI),
           },
+          recoveryEmail: mailReady(env),
+          sandbox: sandboxReady(env),
           billing: canBill(env),
           billingApex: canBill(env, "apex"),
         });
@@ -177,8 +182,12 @@ export default {
             "/api/audio",
             "/api/account",
             "/api/owner-plan",
+            "/api/security",
+            "/api/sandbox",
             "/api/profile",
             "/api/checkout",
+            "/api/auth/recover",
+            "/api/auth/reset",
             "/api/auth/register",
             "/api/auth/login",
             "/api/auth/google",
@@ -221,6 +230,8 @@ export default {
           authorization = request.headers.get("Authorization");
         if (
           [
+            "/api/auth/recover",
+            "/api/auth/reset",
             "/api/auth/register",
             "/api/auth/login",
             "/api/auth/google",
@@ -237,12 +248,23 @@ export default {
             );
           }
           let login;
-          if (path.endsWith("/google"))
+          if (path.endsWith("/google")) {
             login = await googleIdentity(
               form?.credential,
               env.GOOGLE_CLIENT_ID,
             );
-          else {
+            login.email = login.email.trim().toLowerCase();
+            if (form?.expectedEmail && form.expectedEmail !== login.email)
+              throw new ServiceError(
+                400,
+                "email",
+                "Escolha a conta Google com o mesmo e-mail do seu perfil.",
+              );
+            login.googleLogin = true;
+            login.linkPassword =
+              typeof form?.linkPassword === "string" ? form.linkPassword : null;
+            login.separate = form?.separate === true;
+          } else {
             const email = String(form?.email || "")
                 .trim()
                 .toLowerCase(),
@@ -250,17 +272,40 @@ export default {
             if (
               email.length > 254 ||
               !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-              typeof password !== "string" ||
-              !password.length ||
-              password.length > 256 ||
-              (path.endsWith("/register") && password.length < 10)
+              (!path.endsWith("/recover") &&
+                (typeof password !== "string" ||
+                  !password.length ||
+                  password.length > 256 ||
+                  (!path.endsWith("/login") && password.length < 10)))
             )
               throw new ServiceError(
                 400,
                 "invalid",
                 "Informe um e-mail válido. Para criar conta, use uma senha de 10 a 256 caracteres.",
               );
-            login = { id: await digest("email:" + email), email, password };
+            login = {
+              id: await digest("email:" + email),
+              email,
+              password,
+              code: typeof form?.code === "string" ? form.code : "",
+            };
+            if (path.endsWith("/reset") && form?.credential) {
+              const google = await googleIdentity(
+                form.credential,
+                env.GOOGLE_CLIENT_ID,
+              );
+              if (
+                !email.endsWith("@gmail.com") ||
+                google.email.trim().toLowerCase() !== email ||
+                google.issuedAt < Date.now() / 1000 - 300
+              )
+                throw new ServiceError(
+                  400,
+                  "confirmation",
+                  "Confirme o mesmo endereço Gmail ou use o código de recuperação.",
+                );
+              login.gmailProof = google.id;
+            }
           }
           owner = "native:" + login.id;
           body = JSON.stringify(login);
@@ -276,6 +321,7 @@ export default {
             );
           owner = "native:" + match[1];
           forwardHeaders["X-Session"] = match[2];
+          forwardHeaders["X-Native-Id"] = match[1];
         } else if (
           path === "/api/chat" &&
           !authorization &&
@@ -285,6 +331,8 @@ export default {
             "guest:" + (await digest(request.headers.get("CF-Connecting-IP")));
         } else {
           if (
+            path === "/api/security" ||
+            path === "/api/sandbox" ||
             path === "/api/profile" ||
             path === "/api/owner-plan" ||
             path === "/api/sync" ||
@@ -298,6 +346,33 @@ export default {
             );
           owner = "puter:" + (await identity(request));
         }
+        if (path === "/api/security") {
+          let data;
+          try {
+            data = JSON.parse(await (await limitedBody(request, 16000)).text());
+          } catch {
+            throw new ServiceError(
+              400,
+              "invalid",
+              "Confira os dados enviados.",
+            );
+          }
+          const proof = data?.credential
+            ? await googleIdentity(data.credential, env.GOOGLE_CLIENT_ID)
+            : null;
+          body = JSON.stringify({
+            action: data?.action,
+            password: data?.password,
+            next: data?.next,
+            confirmation: data?.confirmation,
+            verified:
+              !!proof &&
+              owner === "native:" + proof.id &&
+              Number(proof.issuedAt) >= Date.now() / 1000 - 300,
+            accountId: owner.slice(7),
+          });
+        }
+        if (path === "/api/sandbox") body = await limitedBody(request, 512);
         if (path === "/api/owner-plan") body = await limitedBody(request, 512);
         if (path === "/api/checkout") {
           let tier = "prisma";
@@ -362,6 +437,22 @@ export default {
           body,
           headers: forwardHeaders,
         });
+        const alias = res.headers.get("X-RX-Route");
+        if (
+          alias &&
+          ["/api/auth/login", "/api/auth/recover", "/api/auth/reset"].includes(
+            path,
+          ) &&
+          /^[0-9a-f]{64}$/.test(alias)
+        ) {
+          const next = env.ACCOUNTS.get(
+            env.ACCOUNTS.idFromName("native:" + alias),
+          );
+          res = await next.fetch("https://account.internal" + path, {
+            method,
+            body: JSON.stringify({ ...JSON.parse(body), id: alias }),
+          });
+        }
       }
     } catch (error) {
       res = errorReply(error);

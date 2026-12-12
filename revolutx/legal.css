@@ -1,0 +1,129 @@
+@font-face {
+  font-family: Inter;
+  src: url(./fonts/inter.woff2) format("woff2");
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --bg: #fafaf8;
+  --text: #1c1e20;
+  --note: #575b61;
+  --line: #d8d9db;
+  --ink: #305d78;
+  --tint: #e9f4fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070809;
+    --text: #f3f4f6;
+    --note: #b5b9c0;
+    --line: #2e3034;
+    --ink: #a7d8f9;
+    --tint: #102532;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    1rem/1.65 Inter,
+    system-ui,
+    sans-serif;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+header,
+main,
+footer {
+  max-width: 760px;
+  margin: auto;
+  padding: 0 clamp(20px, 5vw, 36px);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1.4rem;
+  gap: 12px;
+}
+header a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 0.94rem;
+}
+header a:first-child {
+  font-size: 1.3rem;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+}
+header img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+h1,
+h2 {
+  line-height: 1.16;
+  text-wrap: balance;
+  letter-spacing: -0.035em;
+}
+h1 {
+  font-size: clamp(2.1rem, 7vw, 3.4rem);
+  margin: 3.6rem 0 0.7rem;
+}
+h2 {
+  font-size: 1.35rem;
+  margin: 2.3rem 0 0.8rem;
+}
+p,
+li {
+  margin: 0.75rem 0;
+}
+ol,
+ul {
+  padding-left: 1.4rem;
+}
+a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+small {
+  font-size: 0.86rem;
+  color: var(--note);
+}
+aside {
+  margin: 1.6rem 0 2.2rem;
+  background: var(--tint);
+  padding: 1.15rem 1.3rem;
+  border-radius: 18px;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 1.6rem 0 3rem;
+  border-top: 1px solid var(--line);
+  margin-top: 2.5rem;
+  font-size: 0.9rem;
+}
+.cta {
+  background: var(--text);
+  color: var(--bg);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  margin: 0.5rem 0 0;
+  padding: 12px 18px;
+  border-radius: 999px;
+  font-weight: 600;
+}

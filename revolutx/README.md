@@ -67,7 +67,7 @@ Para desenvolvimento, abra um servidor HTTP dentro da pasta, por exemplo com `py
 
 ## Conta, Google e vídeo pelo celular
 
-O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, chave recusada ou cota esgotada antes da resposta, o Essencial tenta Gemini, Groq 20B e Workers AI com Gemma 4 26B, nessa ordem. O Prisma tenta Groq 120B, Gemini com raciocínio alto e Workers AI com Llama 3.3 70B. Uma solicitação pode passar por mais de um provedor e consumir no máximo uma mensagem do plano. Se a transmissão já começou, o Worker evita repetir o pedido. O processamento acontece no servidor. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. O acesso pelo Google tem identidade própria. Use o mesmo método nos outros aparelhos para recuperar o mesmo histórico. Contas antigas do Puter continuam separadas.
+O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, chave recusada ou cota esgotada antes da resposta, o Essencial tenta Gemini, Groq 20B e Workers AI com Gemma 4 26B, nessa ordem. O Prisma tenta Groq 120B, Gemini com raciocínio alto e Workers AI com Llama 3.3 70B. Uma solicitação pode passar por mais de um provedor e consumir no máximo uma mensagem do plano. Se a transmissão já começou, o Worker evita repetir o pedido. O processamento acontece no servidor. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. Para usar Google e senha no mesmo perfil, confirme os dois acessos em Conta e segurança. O login via senha não concede os privilégios de proprietário. Contas antigas do Puter continuam separadas.
 
 1. Abra [Clientes no Google Auth Platform](https://console.cloud.google.com/auth/clients) e selecione um projeto. Na configuração inicial, informe **Revolutx**, seu e-mail de suporte e o público **Externo**. Em **Clientes → Criar cliente**, escolha **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione separadamente `https://pyyrho.github.io` e `https://revolutx-studio.isabellesophi77.workers.dev`. Para outra hospedagem, acrescente também a origem exata dela.
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
@@ -150,8 +150,22 @@ Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a re
 
 A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha no provedor de IA preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
 
-Para executar os testes de quota, pagamentos e integração com respostas simuladas, use Node.js 24 e rode `node --test cloud/plans.test.mjs` dentro de `revolutx`.
+Para executar os testes de quota, pagamentos e integração com respostas simuladas, use Node.js 24 e rode `node --test cloud/*.test.mjs` dentro de `revolutx`.
 
 ## Créditos
 
 O emblema foi fornecido pela pessoa responsável pelo Revolutx. A abertura e a escultura metálica seguem seu contorno. Manrope está disponível sob a SIL Open Font License em `fonts/OFL.txt`.
+
+## Segurança da conta na versão 10.2
+
+O Google confirma o identificador assinado. Se o e-mail já tem senha, o usuário confirma a senha antes de unir os registros sincronizados. O histórico usa as versões de cada item. Sincronize outros aparelhos e exporte uma cópia antes de vincular. Durante um conflito detectado, novas compras ficam bloqueadas. Se houver duas assinaturas em curso, resolva primeiro com o atendimento. A vinculação não cancela nem estorna cobranças.
+
+Guarde o código exibido no cadastro fora do aparelho. Ele é de uso único e pode ser substituído em **Conta e segurança**. Contas Gmail com senha também podem confirmar o mesmo endereço em uma autenticação recente pelo Google. Para enviar códigos por e-mail, cadastre no Worker o segredo RESEND_API_KEY e o remetente verificado RECOVERY_FROM. O app só oferece envio se ambos existirem. Nunca coloque valores secretos no repositório ou no navegador.
+
+Consulte [Privacidade](./privacidade.html), [Termos](./termos.html) e [Exclusão](./excluir-conta.html). A exclusão exige senha ou confirmação recente da conta Google e a palavra EXCLUIR. Encerre a assinatura antes. A exclusão não remove o histórico financeiro na Stripe.
+
+## Conferir pagamentos sem trocar o ambiente do público
+
+Cadastre a chave restrita de teste no segredo STRIPE_TEST_SECRET_KEY do Worker, na mesma área restrita dos dois preços de teste. Preserve STRIPE_SECRET_KEY e os preços de produção. Entre com Google como proprietário e abra **Planos e uso → Testar Stripe**. Cada plano mantém seu próprio cliente de teste. Só use os [dados oficiais de teste](https://docs.stripe.com/testing) quando a Stripe indicar o ambiente de teste. Confira a aprovação ao voltar, abra o portal de teste e confirme o cancelamento agendado. Os testes não mudam o plano do proprietário.
+
+A consulta de diagnóstico em /api/status?verify=payments usa apenas leitura. O resultado pode ser reutilizado por dois minutos. O estado unknown do portal pode indicar ausência de permissão para consultar a configuração padrão. Confira o painel antes de mudar permissões. A consulta não comprova a liquidação nem a liberação de uma assinatura.

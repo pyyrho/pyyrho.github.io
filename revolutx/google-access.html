@@ -11,6 +11,7 @@
     <link rel="icon" href="./icon.svg" />
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./profile.css" />
+    <link rel="stylesheet" href="./chat.css?rx=10.2" />
     <script type="module" src="./js/google-access.js"></script>
   </head>
   <body class="google-page">
@@ -19,7 +20,13 @@
       <h1>Entrar no Revolutx</h1>
       <p>Escolha sua conta Google para voltar à conversa.</p>
       <div id="google-entry"></div>
+      <form class="native-form" id="link-form" hidden>
+        <label>Senha atual do Revolutx<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label>
+        <button class="primary" type="submit">Vincular e entrar</button>
+        <button class="outline" type="button" id="skip-link">Continuar sem vincular</button>
+      </form>
       <p id="login-status" role="status"></p>
+      <p><a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>
       <a id="go-back" href="./">Voltar ao Revolutx</a>
     </main>
   </body>

@@ -222,7 +222,7 @@ export async function editProfile(show, dismiss, notice) {
           options(finishes, draft.finish) +
           "</select></label></fieldset>"
         : '<p class="profile-note">Os planos Prisma e Ápice incluem mascotes animados para acompanhar as respostas.</p>') +
-      '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot"><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
+      '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot"><button class="textlink" data-act="security">Conta e segurança</button><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
   );
   const form = document.querySelector("#rx-profile"),
     f = form.elements,

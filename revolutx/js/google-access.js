@@ -14,20 +14,42 @@ if (!googleClient()) await discovery;
 if (!googleClient())
   status.textContent =
     "O Google está indisponível. Volte para entrar com e-mail.";
-else
-  await mountGoogle(
-    document.querySelector("#google-entry"),
-    async (credential) => {
+else {
+  const form = document.querySelector("#link-form");
+  let proof,
+    busy = false;
+  async function complete(extra = {}) {
+    if (!proof || busy) return;
+    busy = true;
+    try {
+      status.textContent = "Conectando sua conta…";
+      await enter("google", { credential: proof, ...extra });
       try {
-        status.textContent = "Conectando sua conta…";
-        await enter("google", { credential });
-        try {
-          sessionStorage.setItem("rx-return-from-google", "1");
-        } catch {}
-        location.replace(back.href);
-      } catch (e) {
+        sessionStorage.setItem("rx-return-from-google", "1");
+      } catch {}
+      location.replace(back.href);
+    } catch (e) {
+      if (e.code === "link_required") {
+        form.hidden = false;
         status.textContent =
-          e.message || "Não foi possível concluir a entrada. Tente novamente.";
-      }
-    },
-  );
+          "Este e-mail tem senha. Confirme para reunir os registros sincronizados e manter o plano. As sessões antigas serão encerradas. Se continuar sem vincular, novas compras ficam bloqueadas.";
+      } else
+        status.textContent =
+          e.message || "Não foi possível entrar. Tente novamente.";
+    } finally {
+      busy = false;
+    }
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    void complete({ linkPassword: form.elements.password.value });
+  };
+  document.querySelector("#skip-link").onclick = () =>
+    complete({ separate: true });
+  await mountGoogle(document.querySelector("#google-entry"), (credential) => {
+    proof = credential;
+    form.hidden = true;
+    form.reset();
+    return complete();
+  });
+}

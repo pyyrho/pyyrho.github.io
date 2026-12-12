@@ -1,4 +1,15 @@
 import {
+  authAction,
+  directoryCall,
+  restoreBilling,
+  protectCheckout,
+  securityAction,
+  guardAccount,
+  sandbox,
+  sandboxReady,
+  conflictPresent,
+} from "./security.js";
+import {
   externalCompletion,
   routing,
   effortLevel,
@@ -6,12 +17,7 @@ import {
 } from "./providers.js";
 import { ownerMembership, verifiedOwner } from "./owner.js";
 import { handleProfile } from "./profile.js";
-import {
-  initIdentity,
-  authenticate,
-  checkSession,
-  syncRecords,
-} from "./identity.js";
+import { initIdentity, checkSession, syncRecords } from "./identity.js";
 import { videoJob } from "./video.js";
 import { plans, isPaid } from "../js/plan-catalog.js";
 import { Billing, ServiceError, canBill } from "./billing.js";
@@ -315,16 +321,38 @@ export class RevolutxAccount {
       .toArray()[0].oldest;
     if (next != null) await this.ctx.storage.setAlarm(next + 15 * 60000 + 1000);
   }
-  async fetch(request) {
+  fetch(request) {
+    const path = new URL(request.url).pathname;
+    // Serialize identity and billing writes, without waiting for streaming AI or web searches.
+    if (["/api/chat", "/api/audio", "/api/image", "/api/video"].includes(path))
+      return this.handle(request);
+    const task = (this.exclusive || Promise.resolve()).then(() =>
+      this.handle(request),
+    );
+    this.exclusive = task.then(
+      () => {},
+      () => {},
+    );
+    return task;
+  }
+  async handle(request) {
     try {
       const path = new URL(request.url).pathname;
       const sql = this.ctx.storage.sql;
+      restoreBilling(this);
+      if (path.startsWith("/private/"))
+        return await directoryCall(this, path.slice(9), request);
+      guardAccount(this, path);
       if (
-        ["/api/auth/login", "/api/auth/register", "/api/auth/google"].includes(
-          path,
-        )
+        [
+          "/api/auth/login",
+          "/api/auth/google",
+          "/api/auth/register",
+          "/api/auth/recover",
+          "/api/auth/reset",
+        ].includes(path)
       )
-        return await authenticate(sql, request, path.split("/").pop());
+        return await authAction(this, request, path.split("/").at(-1));
       if (request.headers.has("X-Session"))
         await checkSession(
           sql,
@@ -333,12 +361,13 @@ export class RevolutxAccount {
         );
       if (path === "/api/auth/logout") return Response.json({ ok: true });
       if (path === "/api/sync") return await syncRecords(sql, request);
-      const access = await ownerMembership(
-        this.ctx.storage,
-        await verifiedOwner(sql, this.env, request),
-        request,
-      );
+      if (path === "/api/security") return await securityAction(this, request);
+      const owner = await verifiedOwner(sql, this.env, request);
+      if (path === "/api/sandbox") return await sandbox(this, request, owner);
+      const access = await ownerMembership(this.ctx.storage, owner, request);
       if (path === "/api/owner-plan") return access;
+      if (path === "/api/checkout")
+        await protectCheckout(this, request.headers.get("X-Native-Id"));
       if (path === "/api/checkout")
         return Response.json(
           await this.billing.checkout((await request.json()).tier),
@@ -374,6 +403,8 @@ export class RevolutxAccount {
             membership.tier,
             quotaDay(Date.now()),
           ),
+          ...(owner ? { sandbox: sandboxReady(this.env) } : {}),
+          linkRequired: conflictPresent(this),
           billing: canBill(this.env),
           billingApex: canBill(this.env, "apex"),
           manage: Boolean(membership.customer),

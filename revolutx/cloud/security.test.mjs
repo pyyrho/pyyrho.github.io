@@ -1,0 +1,411 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import worker, { RevolutxAccount } from "./worker.js";
+import { digest } from "./identity.js";
+import { checkPrices } from "./billing.js";
+
+const email = "tester-account@gmail.com";
+const site = "https://app.example/";
+const password = crypto.randomUUID();
+const keys = await crypto.subtle.generateKey(
+  {
+    name: "RSASSA-PKCS1-v1_5",
+    modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]),
+    hash: "SHA-256",
+  },
+  true,
+  ["sign", "verify"],
+);
+const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+async function sign(address = email, seconds = 0) {
+  const pack = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+  const now = Date.now() / 1000;
+  const signed =
+    pack({ alg: "RS256", kid: "fixture" }) +
+    "." +
+    pack({
+      iss: "https://accounts.google.com",
+      aud: "fixture",
+      exp: now + 3600,
+      iat: now - seconds,
+      email_verified: true,
+      sub: "fixture:" + address,
+      name: "Teste",
+      email: address,
+    });
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    keys.privateKey,
+    new TextEncoder().encode(signed),
+  );
+  return signed + "." + Buffer.from(signature).toString("base64url");
+}
+function storage() {
+  const db = new DatabaseSync(":memory:"),
+    kv = new Map();
+  let alarm = null;
+  return {
+    sql: {
+      exec(query, ...args) {
+        const statement = db.prepare(query);
+        const rows = statement.columns().length
+          ? statement.all(...args)
+          : (statement.run(...args), []);
+        return { toArray: () => rows };
+      },
+    },
+    transactionSync(operation) {
+      db.exec("BEGIN");
+      try {
+        const result = operation();
+        db.exec("COMMIT");
+        return result;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    get: async (key) => kv.get(key),
+    put: async (key, value) => kv.set(key, value),
+    getAlarm: async () => alarm,
+    setAlarm: async (value) => {
+      alarm = value;
+    },
+  };
+}
+
+const cardPrice = {
+  currency: "brl",
+  active: true,
+  recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
+};
+function fixture(t, vars = {}) {
+  const accounts = new Map(),
+    jobs = [],
+    outbox = [],
+    api = [],
+    subscriptions = [],
+    sessions = new Map();
+  const env = {
+    GOOGLE_CLIENT_ID: "fixture",
+    APP_URL: site,
+    STRIPE_MODE: "test",
+    STRIPE_SECRET_KEY: "rk_test_fixture",
+    STRIPE_PRICE_ID: "price_low",
+    STRIPE_APEX_PRICE_ID: "price_high",
+    GEMINI_API_KEY: "fixture",
+    GROQ_API_KEY: "fixture",
+    ...vars,
+    LIMITER: { limit: async () => ({ success: true }) },
+    ACCOUNTS: {
+      idFromName: (x) => x,
+      get(id) {
+        if (!accounts.has(id))
+          accounts.set(
+            id,
+            new RevolutxAccount(
+              { id, storage: storage(), waitUntil: (p) => jobs.push(p) },
+              env,
+            ),
+          );
+        return {
+          fetch: (url, init) => accounts.get(id).fetch(new Request(url, init)),
+        };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.host === "www.googleapis.com")
+      return Response.json({ keys: [{ ...jwk, kid: "fixture" }] });
+    if (u.host === "api.resend.com") {
+      outbox.push(JSON.parse(opts.body));
+      return Response.json({ id: "fixture" });
+    }
+    assert.equal(u.host, "api.stripe.com");
+    const form = Object.fromEntries(new URLSearchParams(opts.body));
+    const path = u.pathname.slice(4);
+    api.push({ path, key: opts.headers.Authorization, form });
+    if (path.startsWith("prices/"))
+      return Response.json({
+        ...cardPrice,
+        id: path.slice(7),
+        livemode: false,
+        unit_amount: /high|J2GeOR0y$/.test(path) ? 5000 : 2000,
+      });
+    if (path === "billing_portal/configurations")
+      return Response.json({
+        data: [
+          {
+            livemode: false,
+            is_default: true,
+            active: true,
+            features: {
+              subscription_cancel: { enabled: true, mode: "at_period_end" },
+              payment_method_update: { enabled: true },
+            },
+          },
+        ],
+      });
+    if (path === "customers") return Response.json({ id: "cus_" + api.length });
+    if (path === "subscriptions")
+      return Response.json({
+        data: subscriptions.filter(
+          (s) => s.customer === u.searchParams.get("customer"),
+        ),
+        has_more: false,
+      });
+    if (path === "checkout/sessions") {
+      const id = "cs_test_" + api.length;
+      const value = {
+        id,
+        status: "open",
+        url: "https://checkout.stripe.com/c/pay/" + id,
+      };
+      sessions.set(id, value);
+      return Response.json(value);
+    }
+    if (path.startsWith("checkout/sessions/")) {
+      const value = sessions.get(path.split("/")[2]);
+      if (path.endsWith("/expire")) value.status = "expired";
+      return Response.json(value);
+    }
+    if (path === "billing_portal/sessions")
+      return Response.json({
+        url: "https://billing.stripe.com/p/session/test",
+      });
+    if (path === "charges/ch")
+      return Response.json({
+        customer: subscriptions[0].customer,
+        paid: true,
+        amount_refunded: 0,
+      });
+    throw Error("Unexpected endpoint " + path);
+  });
+  async function call(path, body, token, expected = 200) {
+    const res = await worker.fetch(
+      new Request(site + "api/" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Origin: new URL(site).origin,
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      env,
+    );
+    const data = await res.json();
+    assert.equal(res.status, expected, path + " " + (data.code || ""));
+    return data;
+  }
+  return { env, call, accounts, jobs, outbox, api, subscriptions, sessions };
+}
+test("e-mail e Google exigem os dois acessos e preservam histórico, cliente e pagamento", async (t) => {
+  const { call, subscriptions, api } = fixture(t);
+  const credential = await sign(),
+    original = await call("auth/register", { email, password });
+  const row = {
+    kind: "memory",
+    id: "teste",
+    version: "00aaaaaaaa-" + crypto.randomUUID(),
+    data: { id: "teste", text: "Salvo" },
+  };
+  await call("sync", { row }, original.token);
+  await call("checkout", { tier: "prisma" }, original.token);
+  const { customer, client_reference_id } = api.at(-1).form;
+  subscriptions.push({
+    id: "sub",
+    status: "active",
+    customer,
+    metadata: { revolutx_owner: client_reference_id },
+    items: {
+      data: [
+        {
+          price: { ...cardPrice, id: "price_low", unit_amount: 2000 },
+          quantity: 1,
+        },
+      ],
+    },
+    current_period_end: Date.now() / 1000 + 86400,
+    latest_invoice: {
+      customer,
+      subscription: "sub",
+      status: "paid",
+      amount_paid: 2000,
+      charge: "ch",
+      currency: "brl",
+    },
+  });
+  assert.equal(
+    (await call("auth/google", { credential }, null, 409)).code,
+    "link_required",
+  );
+  await call("auth/google", { credential, linkPassword: "wrong" }, null, 401);
+  const g = await call("auth/google", { credential, separate: true });
+  await call("checkout", { tier: "apex" }, g.token, 409);
+  await call(
+    "security",
+    { action: "password", credential, next: password },
+    g.token,
+    409,
+  );
+  const unified = await call("auth/google", {
+    credential,
+    linkPassword: password,
+  });
+  const pw = await call("auth/login", { email, password });
+  assert.equal(unified.user.uuid, pw.user.uuid);
+  for (const tk of [original.token, g.token])
+    await call("account", null, tk, 401);
+  for (const tk of [unified.token, pw.token]) {
+    assert.equal((await call("account", null, tk)).tier, "prisma");
+    assert.deepEqual((await call("sync", { after: 0 }, tk)).rows, [row]);
+    await call("checkout", { tier: "apex" }, tk, 409);
+    await call(
+      "security",
+      { action: "erase", confirmation: "EXCLUIR", password },
+      tk,
+      409,
+    );
+  }
+  assert.equal(api.filter((x) => x.path === "customers").length, 1);
+});
+test("código é de uso único, substituição e recuperação encerram sessões", async (t) => {
+  const { call } = fixture(t);
+  const user = await call("auth/register", { email, password });
+  const next = crypto.randomUUID();
+  const { code } = await call(
+    "security",
+    { action: "code", password },
+    user.token,
+  );
+  await call(
+    "auth/reset",
+    { email, code: user.code, password: next },
+    null,
+    400,
+  );
+  await call("auth/reset", { email, code, password: next });
+  await call("auth/reset", { email, code, password: next }, null, 400);
+  await call("account", null, user.token, 401);
+  await call("auth/login", { email, password }, null, 401);
+  await call("auth/login", { email, password: next });
+});
+test("recuperação Gmail exige Google válido, recente e mesmo endereço", async (t) => {
+  const { call } = fixture(t);
+  await call("auth/register", { email, password });
+  const next = crypto.randomUUID();
+  for (const credential of [
+    await sign("other@gmail.com"),
+    await sign(email, 400),
+  ])
+    await call("auth/reset", { email, password: next, credential }, null, 400);
+  await call("auth/reset", { email, password: next, credential: await sign() });
+  await call("auth/login", { email, password: next });
+});
+test("entrega por e-mail simulada, limite de reenvio e validade", async (t) => {
+  const { call, jobs, outbox } = fixture(t, {
+    RECOVERY_FROM: "support@example.invalid",
+    RESEND_API_KEY: "fixture",
+  });
+  await call("auth/register", { email, password });
+  await call("auth/recover", { email: "nobody@example.invalid" });
+  await call("auth/recover", { email });
+  await Promise.all(jobs);
+  await call("auth/recover", { email });
+  await Promise.all(jobs);
+  assert.equal(outbox.length, 1);
+  assert.deepEqual(outbox[0].to, [email]);
+  const code = outbox[0].text.match(/[A-F0-9]{12}/)[0];
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 901000);
+  await call("auth/reset", { email, password, code }, null, 400);
+});
+test("exclusão confirma senha, expira checkout e isola cadastro recriado", async (t) => {
+  const { call, sessions } = fixture(t);
+  const u = await call("auth/register", { email, password });
+  await call("checkout", { tier: "apex" }, u.token);
+  await call(
+    "security",
+    { action: "erase", password, confirmation: "outra" },
+    u.token,
+    400,
+  );
+  await call(
+    "security",
+    { action: "erase", password: "outra", confirmation: "EXCLUIR" },
+    u.token,
+    401,
+  );
+  await call(
+    "security",
+    { action: "erase", password, confirmation: "EXCLUIR" },
+    u.token,
+  );
+  assert.equal([...sessions.values()][0].status, "expired");
+  await call("account", null, u.token, 401);
+  const v = await call("auth/register", { email, password });
+  assert.notEqual(u.user.uuid, v.user.uuid);
+  assert.equal((await call("account", null, v.token)).manage, false);
+});
+test("acesso Google permite definir senha, privilégios do proprietário exigem sessão Google", async (t) => {
+  const { call } = fixture(t, {
+    REVOLUTX_OWNER_DIGEST: await digest("revolutx:owner:v1:" + email),
+  });
+  const credential = await sign();
+  const u = await call("auth/google", { credential });
+  await call("auth/register", { email, password }, null, 409);
+  await call(
+    "security",
+    { action: "password", credential, next: password },
+    u.token,
+  );
+  const p = await call("auth/login", { email, password });
+  assert.equal((await call("account", null, p.token)).owner, false);
+  await call("sandbox", { action: "status", tier: "apex" }, p.token, 403);
+  await call("owner-plan", { tier: "apex" }, p.token, 403);
+  const g = await call("auth/google", { credential });
+  assert.equal((await call("account", null, g.token)).owner, true);
+  assert.equal(g.user.uuid, p.user.uuid);
+  await call(
+    "security",
+    {
+      action: "erase",
+      confirmation: "EXCLUIR",
+      credential: await sign("other@gmail.com"),
+    },
+    g.token,
+    401,
+  );
+});
+test("ambiente Stripe de teste isolado por plano e restrito ao proprietário", async (t) => {
+  const { call, api, env } = fixture(t, {
+    STRIPE_MODE: "live",
+    STRIPE_SECRET_KEY: "rk_live_fixture",
+    STRIPE_TEST_SECRET_KEY: "rk_test_fixture",
+    REVOLUTX_OWNER_DIGEST: await digest("revolutx:owner:v1:" + email),
+  });
+  const g = await call("auth/google", { credential: await sign() });
+  for (const tier of ["prisma", "apex"]) {
+    await call("sandbox", { tier, action: "checkout" }, g.token);
+    await call("sandbox", { tier, action: "portal" }, g.token);
+  }
+  assert.equal(api.filter((x) => x.path === "customers").length, 2);
+  assert.ok(api.every((x) => x.key === "Bearer rk_test_fixture"));
+  assert.equal((await call("account", null, g.token)).tier, "apex");
+  assert.equal(
+    (
+      await checkPrices({
+        ...env,
+        STRIPE_MODE: "test",
+        STRIPE_SECRET_KEY: env.STRIPE_TEST_SECRET_KEY,
+      })
+    ).portal,
+    "ready",
+  );
+  env.STRIPE_TEST_SECRET_KEY = "sk_live_fixture";
+  await call("sandbox", { tier: "prisma", action: "checkout" }, g.token, 503);
+});

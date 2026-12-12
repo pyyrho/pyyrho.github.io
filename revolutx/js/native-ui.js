@@ -13,11 +13,15 @@ export function authForm(register) {
     (register ? "<small>Use pelo menos 10 caracteres.</small>" : "") +
     '<button class="primary" id="auth-button">' +
     (register ? "Criar conta" : "Entrar") +
-    '</button></form><p id="auth-result" role="status" class="error"></p><div id="google-entry"></div><button class="textlink" data-act="' +
+    "</button></form>" +
+    (!register
+      ? '<button type="button" class="textlink rx-forgot" data-act="forgot">Esqueci minha senha</button>'
+      : "") +
+    '<p id="auth-result" role="status" class="error"></p><div id="google-entry"></div><button class="textlink" data-act="' +
     (register ? "auth-login" : "auth-register") +
     '">' +
     (register ? "Já tenho conta" : "Criar uma conta") +
-    "</button>"
+    '</button><p class="rx-legal">Ao continuar, você aceita os <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> e pode consultar a <a href="./privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p>'
   );
 }
 let activeGoogle, configuredId;
@@ -45,14 +49,14 @@ function loadGoogle() {
     });
   return gis;
 }
-export async function mountGoogle(target, onCredential) {
+export async function mountGoogle(target, onCredential, fallback = true) {
   if (!googleClient() || !target?.isConnected) return;
   const status = document.createElement("p"),
     slot = document.createElement("div");
   status.className = "google-feedback";
   status.setAttribute("role", "status");
   target.replaceChildren(slot, status);
-  if (target.closest("dialog")) {
+  if (fallback && target.closest("dialog")) {
     const help = document.createElement("details"),
       summary = document.createElement("summary"),
       link = document.createElement("a");
@@ -153,7 +157,7 @@ export async function mountGoogle(target, onCredential) {
     again.textContent = "Tentar novamente";
     again.onclick = () => {
       reset();
-      void mountGoogle(target, onCredential);
+      void mountGoogle(target, onCredential, fallback);
     };
     status.append(again);
   }

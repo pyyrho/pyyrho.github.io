@@ -28,11 +28,11 @@ function priceId(env, tier) {
 export const canBill = (env, tier = "prisma") =>
   Boolean(
     isPaid(tier) &&
-      validKey(env) &&
-      priceId(env, tier) &&
-      env.STRIPE_PRICE_ID !== env.STRIPE_APEX_PRICE_ID &&
-      credential(env, tier === "apex" ? "gemini" : "groq") &&
-      env.APP_URL,
+    validKey(env) &&
+    priceId(env, tier) &&
+    env.STRIPE_PRICE_ID !== env.STRIPE_APEX_PRICE_ID &&
+    credential(env, tier === "apex" ? "gemini" : "groq") &&
+    env.APP_URL,
   );
 
 async function stripe(env, path, params = {}, key = "") {
@@ -83,6 +83,40 @@ export class Billing {
     this.customerKey = "stripeCustomer:" + stripeMode(env);
     this.attemptKey = "stripeAttempt:" + stripeMode(env);
     this.queue = Promise.resolve();
+  }
+  async closePending() {
+    const attempt = await this.storage.get(this.attemptKey);
+    if (!attempt) return;
+    if (!attempt.session)
+      throw new ServiceError(
+        409,
+        "pending",
+        "Finalize a verificação do pagamento antes de continuar.",
+      );
+    const path = "checkout/sessions/" + encodeURIComponent(attempt.session);
+    const prior = await stripe(this.env, path);
+    if (prior.status === "open") {
+      const closed = await stripe(
+        this.env,
+        path + "/expire",
+        {},
+        "rx:expire:" + attempt.key,
+      );
+      if (closed.status !== "expired") throw unavailable();
+    } else if (prior.status === "complete") {
+      const sub =
+        prior.subscription &&
+        (await stripe(
+          this.env,
+          "subscriptions/" + encodeURIComponent(prior.subscription),
+        ));
+      if (!sub || !["canceled", "incomplete_expired"].includes(sub.status))
+        throw new ServiceError(
+          409,
+          "manage",
+          "Gerencie sua assinatura antes de continuar.",
+        );
+    } else if (prior.status !== "expired") throw unavailable();
   }
   async membership() {
     const customer = await this.storage.get(this.customerKey);
@@ -281,4 +315,56 @@ export class Billing {
     );
     return { url: result.url };
   }
+}
+
+// Read-only diagnostics. Never return product IDs, customer records, keys or provider errors.
+export async function checkPrices(env) {
+  const result = {};
+  async function check(tier) {
+    if (!canBill(env, tier)) return false;
+    try {
+      const price = await stripe(
+        env,
+        "prices/" + encodeURIComponent(priceId(env, tier)),
+      );
+      return (
+        price.active === true &&
+        price.livemode === (stripeMode(env) === "live") &&
+        !!matchesPrice(price, env, tier)
+      );
+    } catch {
+      return false;
+    }
+  }
+  async function portal() {
+    if (!validKey(env)) return "unknown";
+    try {
+      const reply = await stripe(env, "billing_portal/configurations", {
+        is_default: "true",
+        limit: "1",
+      });
+      const config = reply.data?.[0],
+        features = config?.features;
+      if (
+        !config?.active ||
+        !config?.is_default ||
+        config.livemode !== (stripeMode(env) === "live")
+      )
+        return "not_ready";
+      return features?.subscription_cancel?.enabled &&
+        features.subscription_cancel.mode === "at_period_end" &&
+        features?.payment_method_update?.enabled &&
+        !features?.subscription_update?.enabled
+        ? "ready"
+        : "review";
+    } catch {
+      return "unknown";
+    }
+  }
+  [result.prisma, result.apex, result.portal] = await Promise.all([
+    check("prisma"),
+    check("apex"),
+    portal(),
+  ]);
+  return result;
 }

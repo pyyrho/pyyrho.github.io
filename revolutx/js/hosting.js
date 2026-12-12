@@ -6,6 +6,8 @@ let backend = local ? location.origin : workerOrigin,
   billing = false,
   billingApex = false;
 let preferred = {};
+let mail = false;
+export const hasRecoveryMail = () => mail;
 export const primaryModel = (tier) => preferred[tier];
 let features = {},
   googleId = publicGoogleClient;
@@ -17,12 +19,40 @@ export function savedSession() {
     return null;
   }
 }
-export async function enter(action, credentials) {
+export async function enter(action, credentials, onCode) {
   const result = await (
     await api("auth/" + action, { method: "POST", body: credentials })
   ).json();
-  localStorage.setItem("rx-native-account", JSON.stringify(result));
+  saveSession(result);
+  if (result.code) onCode?.(result.code);
   return result.user;
+}
+export function saveSession({ token, user }) {
+  localStorage.setItem("rx-native-account", JSON.stringify({ token, user }));
+}
+export async function securityRequest(action, fields = {}) {
+  return (
+    await api("security", { method: "POST", body: { ...fields, action } })
+  ).json();
+}
+export async function resetRequest(action, fields) {
+  return (await api("auth/" + action, { method: "POST", body: fields })).json();
+}
+export async function testStripe(action, tier) {
+  const result = await (
+    await api("sandbox", { method: "POST", body: { action, tier } })
+  ).json();
+  if (action === "status") return result;
+  const dest = new URL(result.url);
+  if (
+    dest.protocol !== "https:" ||
+    dest.username ||
+    dest.password ||
+    dest.host !==
+      (action === "checkout" ? "checkout.stripe.com" : "billing.stripe.com")
+  )
+    throw Error("Não foi possível confirmar o endereço de teste.");
+  return dest.href;
 }
 export async function leave() {
   try {
@@ -74,6 +104,7 @@ export async function discoverWorker() {
       preferred = status.preferred || {};
       backend = url.origin;
       ready = status.ready === true;
+      mail = status.recoveryEmail === true;
       billing = status.billing === true;
       billingApex = status.billingApex === true;
     }

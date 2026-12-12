@@ -288,3 +288,42 @@ export function readAloud(text) {
 }
 export const recordingAvailable = () =>
   Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+
+export async function eraseAccountImages(id) {
+  if (!/^[a-f0-9]{64}$/.test(id)) return;
+  const db = await artDatabase(),
+    prefix = "user-" + id + "/";
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("art", "readwrite");
+    tx.objectStore("art").delete(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+    tx.oncomplete = resolve;
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function copyAccountImages(from, to) {
+  if (![from, to].every((id) => /^[a-f0-9]{64}$/.test(id)) || from === to)
+    return;
+  const db = await artDatabase(),
+    prefix = "user-" + from + "/";
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("art", "readwrite"),
+      store = tx.objectStore("art");
+    const rows = store.openCursor(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+    rows.onsuccess = () => {
+      const row = rows.result;
+      if (!row) return;
+      const next = "user-" + to + "/" + row.key.slice(prefix.length);
+      const prior = store.get(next);
+      prior.onsuccess = () => {
+        if (prior.result === undefined) store.put(row.value, next);
+        row.delete();
+        row.continue();
+      };
+    };
+    tx.oncomplete = resolve;
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}

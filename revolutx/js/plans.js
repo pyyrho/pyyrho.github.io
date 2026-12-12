@@ -97,6 +97,10 @@ export function planContents(user, data = null, error = "") {
           : "Período atual pago até ") +
         calendar.format(data.paidThrough) +
         ".</p>";
+    if (data.owner) status += control("sandbox", "Testar Stripe");
+    if (data.linkRequired)
+      status +=
+        '<p class="plan-return">Há dois acessos para o mesmo e-mail. Vincule-os em Conta e segurança antes de iniciar outra assinatura.</p>';
     if (data.manage) status += control("portal", "Gerenciar assinatura");
   } else if (error)
     status =
@@ -136,6 +140,7 @@ export function planContents(user, data = null, error = "") {
         tier,
       );
     if (data?.existing) return control("portal", "Gerenciar assinatura");
+    if (data?.linkRequired) return control("security", "Vincular contas");
     if (!hasBilling(tier))
       return control("checkout", "Assinaturas em preparação", true, true, tier);
     if (!user) return control("login", "Entrar para assinar", true);
@@ -190,6 +195,6 @@ export function planContents(user, data = null, error = "") {
     ) +
     '</div><section class="plan-usage" aria-label="Estado da conta">' +
     status +
-    '</section><p class="plan-fine">A cota vale para a nuvem do estúdio e acompanha sua conta em todos os aparelhos. Ao atingir o limite, você pode aguardar a renovação. A assinatura mensal pode ser gerenciada pelo portal de pagamento.</p>'
+    '</section><p class="plan-fine">A cota vale para a nuvem do estúdio e acompanha sua conta em todos os aparelhos. Ao atingir o limite, você pode aguardar a renovação. A assinatura mensal pode ser gerenciada pelo portal de pagamento. <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>'
   );
 }

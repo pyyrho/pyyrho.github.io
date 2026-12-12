@@ -10,11 +10,19 @@ const defaultOwner =
 export async function verifiedOwner(sql, env, request) {
   if (!request.headers.has("X-Session")) return false;
   const profile = sql
-    .exec(
-      "SELECT email FROM profile WHERE singleton=1 AND salt IS NULL AND verifier IS NULL",
-    )
+    .exec("SELECT email,verifier FROM profile WHERE singleton=1")
     .toArray()[0];
   if (!profile?.email) return false;
+  if (
+    profile.verifier &&
+    !sql
+      .exec(
+        "SELECT 1 FROM google_sessions WHERE hash=?",
+        await digest(request.headers.get("X-Session")),
+      )
+      .toArray().length
+  )
+    return false;
   const row = sql
     .exec("SELECT email FROM google_proof WHERE singleton=1")
     .toArray()[0];

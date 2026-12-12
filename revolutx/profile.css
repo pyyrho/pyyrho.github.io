@@ -407,3 +407,114 @@
   padding-inline: 0;
   text-align: left;
 }
+
+.rx-security,
+.rx-identity,
+#rx-test-plans,
+#rx-test-plans section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rx-identity,
+#rx-test-plans section {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  gap: 7px;
+}
+.rx-identity small,
+#rx-test-plans small,
+.rx-legal {
+  color: var(--soft);
+}
+.rx-security .help,
+.rx-account-result:empty {
+  margin: 0;
+}
+.rx-security hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  margin: 5px 0;
+}
+.rx-account-result:empty {
+  display: none;
+}
+.rx-security .outline,
+.rx-security .primary {
+  min-height: 46px;
+  white-space: normal;
+}
+.rx-security .rx-danger,
+.rx-security:has(input[name="confirmation"]) .primary {
+  color: #ff9d95;
+  border: 1px solid #bd484850;
+  background: #ba202012;
+}
+[data-theme="light"] .rx-security .rx-danger,
+[data-theme="light"] .rx-security:has(input[name="confirmation"]) .primary {
+  color: #a31a0f;
+}
+.rx-rescue {
+  color: var(--text);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--field);
+  font: 600 1rem/1.65 var(--mono);
+  letter-spacing: 0.065em;
+  user-select: all;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.rx-account-result {
+  font-size: 0.89rem;
+  color: var(--soft);
+  line-height: 1.5;
+}
+.rx-forgot {
+  display: block;
+  margin: 10px 0 0 auto;
+}
+.rx-legal {
+  font-size: 0.82rem;
+  line-height: 1.6;
+  margin: 14px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.rx-links,
+.dialog-foot {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rx-legal a,
+.rx-links a,
+.rx-security a,
+.plan-fine a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rx-links a {
+  font-size: 0.91rem;
+  line-height: 2;
+}
+#rx-check-google,
+#rx-link-google {
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.rx-security .textlink {
+  white-space: normal;
+}
+
+#link-form[hidden] {
+  display: none;
+}

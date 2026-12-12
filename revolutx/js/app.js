@@ -1,3 +1,11 @@
+import {
+  forgot,
+  securityPanel,
+  stripePanel,
+  linkDialog,
+  recoveryCard,
+} from "./account-security.js";
+import { eraseAccountImages, copyAccountImages } from "./studio-tools.js";
 import { updateSculpture } from "./sculpture.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { instantGreeting } from "./greeting.js";
@@ -932,6 +940,18 @@ function settings() {
     ) +
     (user
       ? setting(
+          "Conta e segurança",
+          "Gerencie seus acessos, senha, recuperação e exclusão da conta.",
+          button("security", "Gerenciar acessos", "user", "outline"),
+        )
+      : "") +
+    setting(
+      "Privacidade e termos",
+      "Como usamos seus dados, como cancelar e onde pedir ajuda.",
+      '<div class="rx-links"><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="./termos.html" target="_blank" rel="noopener">Termos</a><a href="./excluir-conta.html" target="_blank" rel="noopener">Exclusão</a></div>',
+    ) +
+    (user
+      ? setting(
           "Sincronização",
           syncState === "ok"
             ? "Conversas, memórias e favoritos acompanham sua conta neste endereço."
@@ -1145,6 +1165,10 @@ async function refreshPlan() {
     const data = await accountLookup.result;
     if (region.isConnected && user === owner) {
       planSnapshot = { owner, data };
+      if (data.owner && sessionStorage.getItem("rx-test-back") === "yes") {
+        sessionStorage.removeItem("rx-test-back");
+        void stripePanel(show, !!data.sandbox);
+      }
       updateQuota(data);
       updateRegion(region, planContents(owner, data));
       usageTimer = setTimeout(
@@ -1299,11 +1323,25 @@ async function login(purpose = "", register = false) {
   if (!googleClient()) await discovering;
   await mountGoogle(target, (credential) => signin("google", { credential }));
 }
+async function importLocalAccount(actual) {
+  if (!actual?.migrated || actual.uuid === actual.migrated) return;
+  try {
+    await Promise.all([
+      db.importLocalRecords(actual.migrated, actual.uuid),
+      copyAccountImages(actual.migrated, actual.uuid),
+    ]);
+  } catch {
+    notice(
+      "Alguns arquivos locais ainda não foram copiados. Tente sincronizar novamente.",
+    );
+  }
+}
 async function switchUser(actual) {
   if (!actual?.uuid && !actual?.username)
     throw new Error("O serviço não retornou uma identidade válida.");
   user = actual;
   bindProfile(actual.uuid);
+  await importLocalAccount(actual);
   await db.useScope("user-" + (actual.uuid || actual.username));
   draftKey = "";
   changeDraft("new");
@@ -1320,7 +1358,16 @@ async function signin(method, credentials) {
     pending = { draft, attachment, mode, imageMode },
     oldThread = cid;
   try {
-    const current = await enter(method, credentials);
+    if (user && method === "google" && credentials.linkPassword) {
+      await db.sync();
+      credentials.expectedEmail = user.username;
+    }
+    let savedCode;
+    const current = await enter(
+      method,
+      credentials,
+      (code) => (savedCode = code),
+    );
     await switchUser(current);
     dismiss();
     if (wanted) {
@@ -1351,8 +1398,13 @@ async function signin(method, credentials) {
       readRoute();
       notice("Conta conectada.");
     }
+    if (savedCode) recoveryCard(show, savedCode, "Guarde seu código", "close");
   } catch (e) {
-    const hint = $("#auth-result");
+    if (e.code === "link_required" && method === "google") {
+      linkDialog(show, credentials.credential, signin, !user);
+      return;
+    }
+    const hint = $("#auth-result") || $(".rx-account-result");
     if (hint) hint.textContent = e.message || "Não foi possível entrar agora.";
     else notice("Não foi possível concluir a entrada.");
   } finally {
@@ -1373,6 +1425,32 @@ window.addEventListener("rx-profile", () => {
     refreshActivity(job);
   }
 });
+async function erasedAccount(result) {
+  if (savedSession()?.user?.uuid === result.scope)
+    localStorage.removeItem("rx-native-account");
+  window.google?.accounts?.id?.disableAutoSelect?.();
+  user = null;
+  planSnapshot = null;
+  clearTimeout(usageTimer);
+  bindProfile();
+  dismiss();
+  const tasks = [result.scope, result.merged]
+    .filter(Boolean)
+    .flatMap((id) => [db.eraseScope(id), eraseAccountImages(id)]);
+  const failed = (await Promise.allSettled(tasks)).some(
+    (r) => r.status === "rejected",
+  );
+  await db.useScope("guest");
+  draftKey = "";
+  attachment = null;
+  changeDraft("new");
+  route("inicio");
+  notice(
+    failed
+      ? "Conta excluída. Limpe os dados deste site para remover cópias locais pendentes."
+      : "Conta excluída. Suas sessões foram encerradas.",
+  );
+}
 async function logout() {
   if (job) {
     notice("Interrompa a resposta antes de sair.");
@@ -2738,6 +2816,33 @@ async function dispatch(act, key = "") {
       }
       void login(act === "login-again" ? authPurpose : "");
       break;
+    case "security":
+      if (job) {
+        notice("Aguarde a resposta terminar.");
+        break;
+      }
+      if (!user) {
+        await login();
+        break;
+      }
+      authPurpose = "";
+      await securityPanel(show, signin, erasedAccount, (current) => {
+        user = current;
+        bindProfile(user.uuid);
+        if (page === "planos") void refreshPlan();
+      });
+      break;
+    case "go-plans":
+      dismiss();
+      route("planos");
+      break;
+    case "sandbox":
+      if (planSnapshot?.owner === user && planSnapshot?.data?.owner)
+        await stripePanel(show, planSnapshot.data.sandbox);
+      break;
+    case "forgot":
+      forgot(show, $('#auth-form [name="email"]')?.value || "");
+      break;
     case "auth-register":
     case "auth-login":
       if (!authBusy) await login(authPurpose, act === "auth-register");
@@ -3162,6 +3267,8 @@ modal.addEventListener("click", (e) => {
   }
 });
 modal.addEventListener("close", () => {
+  if (!modal.open && modal.querySelector(".rx-security, #auth-form"))
+    $("#dialog-body").replaceChildren();
   if (!quick) closeVoice();
   dictation?.abort();
   dictation = null;
@@ -3230,6 +3337,13 @@ document.addEventListener("visibilitychange", () => {
       })
       .catch(() => {});
 });
+window.addEventListener("storage", (e) => {
+  if (
+    e.key === "rx-native-account" &&
+    savedSession()?.user?.uuid !== user?.uuid
+  )
+    location.reload();
+});
 window.addEventListener("rx-session-ended", () => location.reload());
 window.addEventListener("storage", (e) => {
   if (e.key === "rx-native-account" || e.key === null) location.reload();
@@ -3250,6 +3364,7 @@ async function init() {
   viewportHeight();
   user = savedSession()?.user || null;
   bindProfile(user?.uuid);
+  await importLocalAccount(user);
   await db.useScope(user ? "user-" + user.uuid : "guest");
   mode = settingValue("defaultMode");
   readRoute();

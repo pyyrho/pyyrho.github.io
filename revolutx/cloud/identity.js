@@ -8,7 +8,7 @@ const hex = (bytes) =>
   ).join("");
 export const digest = async (text) =>
   hex(await crypto.subtle.digest("SHA-256", utf8.encode(text)));
-const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+export const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const badLogin = () =>
   new ServiceError(401, "credentials", "E-mail ou senha incorretos.");
 const denied = () =>
@@ -76,6 +76,7 @@ export async function googleIdentity(jwt, client) {
     return {
       id: await digest("google:" + data.sub),
       email: data.email,
+      issuedAt: data.iat,
       name:
         typeof data.name === "string"
           ? data.name
@@ -89,7 +90,7 @@ export async function googleIdentity(jwt, client) {
     throw denied();
   }
 }
-async function passwordHash(password, salt) {
+export async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey(
     "raw",
     utf8.encode(password),
@@ -112,6 +113,13 @@ async function passwordHash(password, salt) {
 }
 export function initIdentity(sql) {
   sql.exec(
+    "CREATE TABLE IF NOT EXISTS identity_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS google_sessions (hash TEXT PRIMARY KEY)",
+  );
+
+  sql.exec(
     "CREATE TABLE IF NOT EXISTS google_proof (singleton INTEGER PRIMARY KEY, email TEXT NOT NULL)",
   );
   sql.exec(
@@ -127,35 +135,42 @@ export function initIdentity(sql) {
     "CREATE TABLE IF NOT EXISTS records (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, id TEXT, version TEXT, data TEXT, UNIQUE(kind,id))",
   );
 }
+export const personOf = (sql) =>
+  sql.exec("SELECT * FROM profile WHERE singleton=1").toArray()[0];
+export async function confirmPassword(sql, password, id) {
+  const person = personOf(sql);
+  if (typeof password !== "string" || password.length > 256 || !password)
+    throw badLogin();
+  const now = Date.now();
+  sql.exec(
+    "INSERT INTO credentials_window VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN started<? THEN 1 ELSE attempts+1 END, started=CASE WHEN started<? THEN excluded.started ELSE started END",
+    now,
+    now - 300000,
+    now - 300000,
+  );
+  if (
+    sql.exec("SELECT attempts FROM credentials_window").toArray()[0].attempts >
+    12
+  )
+    throw new ServiceError(
+      429,
+      "busy",
+      "Aguarde cinco minutos antes de tentar novamente.",
+    );
+  const supplied = await passwordHash(password, person?.salt || id);
+  const expected = person?.verifier || "0".repeat(64);
+  let diff = 0;
+  for (let i = 0; i < 64; i++)
+    diff |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
+  if (!person?.verifier || diff !== 0) throw badLogin();
+  sql.exec("DELETE FROM credentials_window");
+}
 export async function authenticate(sql, request, action) {
   const { email, password, id, name, picture } = await request.json();
-  const profile = () =>
-    sql.exec("SELECT * FROM profile WHERE singleton=1").toArray()[0];
-  let person = profile();
+  const profile = () => personOf(sql);
+  const person = profile();
   if (action === "login") {
-    const now = Date.now();
-    sql.exec(
-      "INSERT INTO credentials_window VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN started<? THEN 1 ELSE attempts+1 END, started=CASE WHEN started<? THEN excluded.started ELSE started END",
-      now,
-      now - 300000,
-      now - 300000,
-    );
-    if (
-      sql.exec("SELECT attempts FROM credentials_window").toArray()[0]
-        .attempts > 12
-    )
-      throw new ServiceError(
-        429,
-        "busy",
-        "Aguarde cinco minutos antes de tentar novamente.",
-      );
-    const supplied = await passwordHash(password, person?.salt || id);
-    const expected = person?.verifier || "0".repeat(64);
-    let diff = 0;
-    for (let i = 0; i < 64; i++)
-      diff |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
-    if (!person?.verifier || diff !== 0) throw badLogin();
-    sql.exec("DELETE FROM credentials_window");
+    await confirmPassword(sql, password, id);
   } else if (action === "register") {
     const salt = random(),
       verifier = await passwordHash(password, salt);
@@ -177,22 +192,36 @@ export async function authenticate(sql, request, action) {
       photo: googlePhoto(picture),
     });
   }
-  const secret = random();
-  sql.exec(
-    "INSERT INTO sessions VALUES(?,?)",
-    await digest(secret),
-    Date.now(),
-  );
+  return createSession(sql, id, action === "google");
+}
+export async function createSession(sql, id, google = false) {
+  const person = personOf(sql);
+  if (!person) throw denied();
+  const secret = random(),
+    hash = await digest(secret);
+  sql.exec("INSERT INTO sessions VALUES(?,?)", hash, Date.now());
+  if (google)
+    sql.exec("INSERT OR REPLACE INTO google_sessions VALUES(?)", hash);
+  const uuid =
+    sql.exec("SELECT value FROM identity_meta WHERE name='scope'").toArray()[0]
+      ?.value || id;
+  const migrated = sql
+    .exec("SELECT value FROM identity_meta WHERE name='mergedScope'")
+    .toArray()[0]?.value;
   return Response.json({
     token: "rx1." + id + "." + secret,
-    user: { uuid: id, username: profile().email },
+    user: { uuid, username: person.email, ...(migrated ? { migrated } : {}) },
   });
 }
 export async function checkSession(sql, secret, logout) {
   const key = await digest(secret);
   if (!sql.exec("SELECT 1 FROM sessions WHERE hash=?", key).toArray().length)
     throw denied();
-  if (logout) sql.exec("DELETE FROM sessions WHERE hash=?", key);
+  if (logout) {
+    sql.exec("DELETE FROM sessions WHERE hash=?", key);
+    sql.exec("DELETE FROM google_sessions WHERE hash=?", key);
+  }
+  return key;
 }
 export async function syncRecords(sql, request) {
   const { row, after } = await request.json();

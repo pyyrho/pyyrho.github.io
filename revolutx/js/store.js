@@ -137,3 +137,44 @@ export async function sync() {
   })();
   return ongoing;
 }
+
+export async function eraseScope(id) {
+  if (!/^[a-f0-9]{64}$/.test(id)) return;
+  const value = "user-" + id;
+  if (scope === value) {
+    generation++;
+    records = new Map();
+    scope = "guest";
+  }
+  await run(await database, "readwrite", (s) =>
+    s.delete(IDBKeyRange.bound(value + "/", value + "/\uffff")),
+  );
+  localStorage.removeItem("rx-portrait:" + id);
+  localStorage.removeItem("rx-notify:" + value);
+  for (const key of Object.keys(localStorage))
+    if (key.startsWith("rx-draft:" + value + ":")) localStorage.removeItem(key);
+  sessionStorage.removeItem("rx-launch:" + id);
+}
+
+export async function importLocalRecords(from, to) {
+  if (![from, to].every((id) => /^[a-f0-9]{64}$/.test(id)) || from === to)
+    return;
+  const db = await database,
+    prefix = "user-" + from + "/",
+    dest = "user-" + to + "/";
+  const rows = await run(db, "readonly", (s) =>
+    s.getAll(IDBKeyRange.bound(prefix, prefix + "\uffff")),
+  );
+  for (const row of rows) {
+    if (row.kind === "_sync") continue;
+    await mergeRecord(db, { ...row, key: dest + row.kind + "/" + row.id });
+  }
+  const old = "rx-draft:user-" + from + ":";
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(old)) continue;
+    const next = "rx-draft:user-" + to + ":" + key.slice(old.length);
+    if (localStorage.getItem(next) === null)
+      localStorage.setItem(next, localStorage.getItem(key));
+  }
+  await eraseScope(from);
+}
