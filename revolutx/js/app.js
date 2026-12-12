@@ -1,3 +1,6 @@
+import { updateSculpture } from "./sculpture.js";
+import { installUpdates, checkUpdate, release } from "./updates.js";
+import { instantGreeting } from "./greeting.js";
 import { plans } from "./plan-catalog.js";
 import { updateRegion } from "./regions.js";
 import { googleClient, selectOwnerPlan } from "./hosting.js";
@@ -82,15 +85,16 @@ const msgs = (cid) =>
     .all("msg")
     .filter((m) => m.thread === cid)
     .sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
-const threads = () =>
-  db
+// Compute recency once per message, even with hundreds of conversations.
+const threads = () => {
+  const last = new Map();
+  for (const m of db.all("msg"))
+    last.set(m.thread, Math.max(m.time, last.get(m.thread) || 0));
+  return db
     .all("thread")
-    .map((t) => ({ ...t, last: msgs(t.id).at(-1)?.time || t.time }))
-    .sort(
-      (a, b) =>
-        Number(b.pinned || false) - Number(a.pinned || false) ||
-        b.last - a.last,
-    );
+    .map((t) => ({ ...t, last: last.get(t.id) || t.time }))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.last - a.last);
+};
 const smallButton = (action, label, ico, arg = "") =>
   '<button class="icon" data-act="' +
   action +
@@ -228,6 +232,8 @@ function setDraft(v) {
   safeStorage.set("rx-draft:" + db.scope + ":" + draftKey, v);
 }
 function readRoute(restore = false) {
+  if (restore !== true && document.body.classList.contains("menu-open"))
+    openMenu(false);
   endQuick();
   const [raw, arg] = location.hash.slice(1).split("/");
   page = Object.hasOwn(pages, raw)
@@ -251,7 +257,7 @@ function readRoute(restore = false) {
   if (restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
 function side() {
-  const last = settingValue("recent") === "yes" ? threads().slice(0, 3) : [];
+  const last = settingValue("recent") === "yes" ? threads() : [];
   updateRegion(
     $("#sidebar"),
     '<a class="brand" href="#inicio" aria-label="Revolutx, início">' +
@@ -280,13 +286,14 @@ function side() {
       "</nav>" +
       (last.length
         ? '<div class="side-hint"><p>Recentes</p>' +
+          '<div class="recent-scroll">' +
           last
             .map(
               (t) =>
                 '<div class="recent-item"><button class="mini-thread" data-act="thread" data-id="' +
                 esc(t.id) +
                 '">' +
-                icon("chat", 14) +
+                icon(t.pinned ? "pin" : "chat", 16) +
                 "<span>" +
                 esc(t.title) +
                 "</span></button>" +
@@ -299,11 +306,14 @@ function side() {
                 "</div>",
             )
             .join("") +
-          "</div>"
+          "</div></div>"
         : "") +
       '<div class="side-bottom">' +
       nav("sobre", "Sobre o estúdio", "spark", page === "sobre") +
       nav("ajustes", "Configurações", "settings", page === "ajustes") +
+      '<button class="navitem release-link" data-act="update-app">' +
+      icon("refresh", 17) +
+      "Atualizar aplicativo</button>" +
       '<button class="navitem" data-act="install">' +
       icon("smartphone") +
       'Instalar aplicativo</button><button class="side-account" data-act="' +
@@ -327,7 +337,6 @@ function side() {
 }
 function header() {
   if (page === "chat" || page === "nova") {
-    const thread = db.own("thread", cid);
     updateRegion(
       $("#topbar"),
       '<button type="button" class="icon topmenu" data-act="menu" aria-expanded="' +
@@ -335,11 +344,6 @@ function header() {
         '" aria-controls="sidebar" aria-label="Abrir menu">' +
         icon("menu", 21) +
         "</button>" +
-        '<h1 class="conversation-name' +
-        (thread?.renamed ? "" : " auto-title") +
-        '">' +
-        esc(thread?.title || "Nova conversa") +
-        "</h1>" +
         '<div class="chat-utilities">' +
         (cid ? smallButton("new", "Nova conversa", "compose") : "") +
         smallButton("thread-more", "Opções da conversa", "more", cid) +
@@ -489,7 +493,7 @@ async function checkUsage() {
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
-  const placeholder = imageMode ? "Descreva a imagem" : "Envie uma mensagem";
+  const placeholder = imageMode ? "Sua imagem" : "Mensagem";
   return (
     '<form class="composer compact-compose" id="composer"><div id="attached">' +
     fileChip() +
@@ -554,7 +558,7 @@ function cards() {
 function home() {
   const active = moves();
   return (
-    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>Inteligência<span class="desktop-em"> em</span><br><em><span class="mobile-em">em </span>movimento.</em></h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt"><img id="hero-emblem" src="./art/emblem-studio.webp" alt="Emblema do Revolutx esculpido em metal"></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
+    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>Inteligência<span class="desktop-em"> em</span><br><em><span class="mobile-em">em </span>movimento.</em></h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div><canvas id="hero-emblem"></canvas></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
     (active ? "Pausar animação" : "Ativar animação") +
     '" title="' +
     (active ? "Pausar animação" : "Ativar animação") +
@@ -597,14 +601,7 @@ function threadRow(t, actions = true) {
     msgs(t.id).length +
     ' mensagens</small></button><span class="row-actions">' +
     (actions
-      ? smallButton(
-          "pin",
-          t.pinned ? "Desafixar" : "Fixar conversa",
-          "pin",
-          t.id,
-        ) +
-        smallButton("rename", "Renomear conversa", "pen", t.id) +
-        smallButton("delete-thread", "Excluir conversa", "trash", t.id)
+      ? smallButton("thread-more", "Opções de " + t.title, "more", t.id)
       : smallButton("thread", "Abrir conversa", "chevron", t.id)) +
     "</span></div>"
   );
@@ -757,12 +754,21 @@ function library() {
 }
 function memoryPage() {
   const list = memory();
+  const nested = page === "ajustes";
   return (
+    (nested ? settingsTabs(true) : "") +
     layoutTitle(
       "Contexto pessoal",
       "Memória",
       "Diga “Salve na sua memória que prefiro exemplos curtos” ou adicione uma lembrança aqui. Você pode editar, desativar ou excluir cada uma.",
     ) +
+    '<p class="memory-storage">' +
+    icon("memory", 17) +
+    "<span>" +
+    (user
+      ? "As lembranças ficam neste dispositivo e são sincronizadas com a sua conta."
+      : "As lembranças deste perfil de visitante ficam só neste navegador.") +
+    " Excluir a conversa não apaga as lembranças.</span></p>" +
     '<div class="actions">' +
     button("add-memory", "Adicionar memória", "plus", "primary") +
     '</div><div class="list"><div class="settings-row"><div><strong>Usar memória nas respostas</strong><p>Inclui as lembranças ativas no contexto enviado ao modelo.</p></div>' +
@@ -838,8 +844,19 @@ function about() {
     '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta Revolutx. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
   );
 }
-function settings() {
+function settingsTabs(active) {
   return (
+    '<nav class="prefs-nav settings-tabs" aria-label="Configurações"><a href="#ajustes" ' +
+    (active ? "" : 'aria-current="page"') +
+    '>Geral</a><a href="#ajustes/memoria" ' +
+    (active ? 'aria-current="page"' : "") +
+    ">Memória</a></nav>"
+  );
+}
+function settings() {
+  if (location.hash === "#ajustes/memoria") return memoryPage();
+  return (
+    settingsTabs(false) +
     layoutTitle(
       "Seu estúdio",
       "Configurações",
@@ -878,6 +895,18 @@ function settings() {
           button("sync", "Sincronizar", "refresh"),
         )
       : "") +
+    setting(
+      "Memória",
+      "Veja, edite ou exclua as lembranças salvas.",
+      button("go", "Gerenciar", "memory", "outline", "ajustes/memoria"),
+    ) +
+    setting(
+      "Versão do aplicativo",
+      "Revolutx " +
+        release +
+        '<span id="update-available" hidden> · Atualização disponível</span>',
+      button("update-app", "Verificar atualização", "refresh"),
+    ) +
     setting(
       "Exportar dados",
       "Baixe suas conversas e memórias em um arquivo JSON.",
@@ -928,7 +957,10 @@ function messageActions(key) {
   if (!m || m.thread !== cid) return;
   show(
     m.role === "user" ? "Sua mensagem" : "Resposta",
-    '<div class="chat-options">' +
+    (m.instant
+      ? '<p class="help">Saudação instantânea do aplicativo. Não usa a cota de mensagens.</p>'
+      : "") +
+      '<div class="chat-options">' +
       button("copy", "Copiar", "copy", "chat-option", key) +
       (m.role === "user"
         ? button("edit-message", "Editar e reenviar", "pen", "chat-option", key)
@@ -952,13 +984,7 @@ function msgView(m) {
         button("go", "Ver memória", "memory", "textlink", "memoria") +
         (undo ? button("undo-memory", "Desfazer", "", "textlink", m.id) : "") +
         "</div>"
-      : '<div class="msg-actions">' +
-        smallButton("copy", "Copiar mensagem", "copy", m.id) +
-        (speechAvailable()
-          ? smallButton("listen", "Ouvir ou parar leitura", "wave", m.id)
-          : "") +
-        smallButton("message-more", "Mais opções da resposta", "more", m.id) +
-        "</div>";
+      : "";
   return (
     '<article class="msg ' +
     (mine ? "user" : "assistant") +
@@ -966,9 +992,9 @@ function msgView(m) {
     '" data-message="' +
     esc(m.id) +
     '" ' +
-    (mine
-      ? 'tabindex="0" aria-haspopup="dialog" aria-description="Segure a mensagem ou pressione Enter para ver as opções."'
-      : 'aria-label="Resposta"') +
+    'tabindex="0" aria-haspopup="dialog" aria-description="Segure a mensagem ou pressione Enter para ver as opções." aria-label="' +
+    (mine ? "Sua mensagem" : "Resposta") +
+    '"' +
     ">" +
     '<div class="msg-text">' +
     (mine
@@ -1125,9 +1151,8 @@ function render() {
   };
   const viewKey = JSON.stringify([
     db.scope,
-    page,
-    cid,
-    page === "personalizacao" ? location.hash : "",
+    ["chat", "nova"].includes(page) ? "chat" : page,
+    page === "personalizacao" || page === "ajustes" ? location.hash : "",
   ]);
   const changed = main.dataset.screen !== viewKey;
   main.dataset.screen = viewKey;
@@ -1158,25 +1183,7 @@ function render() {
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
-  const hero = $(".hero");
-  if (hero && moves()) {
-    hero.onpointermove = (e) => {
-      if (e.pointerType !== "mouse") return;
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty(
-        "--rx",
-        ((e.clientX - r.left - r.width / 2) / r.width) * 7 + "deg",
-      );
-      hero.style.setProperty(
-        "--ry",
-        (-(e.clientY - r.top - r.height / 2) / r.height) * 5 + "deg",
-      );
-    };
-    hero.onpointerleave = () => {
-      hero.style.setProperty("--rx", "0deg");
-      hero.style.setProperty("--ry", "0deg");
-    };
-  }
+  updateSculpture($(".sculpt"), moves());
   resizePrompt();
   if (page === "chat") {
     void loadArt(db.scope);
@@ -1192,7 +1199,7 @@ function resizePrompt() {
   if (!a) return;
   a.style.height = "";
   if (a.value) {
-    a.style.height = Math.max(40, Math.min(170, a.scrollHeight)) + "px";
+    a.style.height = Math.max(42, Math.min(150, a.scrollHeight)) + "px";
   }
 }
 function chooser() {
@@ -1669,6 +1676,16 @@ async function submit(retry = false) {
       return;
     }
   }
+  const hello =
+    !retry &&
+    !attachment &&
+    !imageMode &&
+    !command &&
+    mode === "geral" &&
+    !settingValue("instructions") &&
+    ["off", "auto"].includes(db.pref("search-mode", "auto"))
+      ? instantGreeting(question, cid ? msgs(cid) : [], settingValue("name"))
+      : "";
   const request = {
     cid: cid || id(),
     scope: db.scope,
@@ -1708,6 +1725,17 @@ async function submit(retry = false) {
     page = "chat";
     window.history.replaceState(null, "", "#chat/" + cid);
     changeDraft(cid);
+    if (hello) {
+      await db.write("msg", id(), {
+        role: "assistant",
+        text: hello,
+        instant: true,
+        thread: request.cid,
+        time: Math.max(Date.now(), (msgs(cid).at(-1)?.time || 0) + 1),
+      });
+      scrollChat();
+      return;
+    }
     render();
     scrollChat();
     if (command) {
@@ -2203,6 +2231,40 @@ function updateSwitch(act, key, on) {
 }
 async function dispatch(act, key = "") {
   switch (act) {
+    case "update-app": {
+      if (job || quick || audioPending || attachment) {
+        notice("Conclua a atividade em andamento antes de atualizar.");
+        break;
+      }
+      const control = $('#main [data-act="update-app"]') || $(".release-link");
+      if (control) control.disabled = true;
+      try {
+        const result = await checkUpdate();
+        if (result === "ready")
+          show(
+            "Atualização disponível",
+            '<p class="help">Você pode atualizar agora ou abrir a nova versão na próxima vez que iniciar o aplicativo. Suas conversas e sua conta serão mantidas.</p><div class="dialog-foot">' +
+              button("close", "Depois") +
+              button("apply-update", "Atualizar agora", "refresh", "primary") +
+              "</div>",
+          );
+        else
+          notice(
+            result === "current"
+              ? "Você está usando a versão mais recente."
+              : "Não foi possível conferir a versão. Tente novamente com conexão.",
+          );
+      } finally {
+        if (control) control.disabled = false;
+      }
+      break;
+    }
+    case "apply-update":
+      if (!job && !quick && !attachment && !audioPending) {
+        sessionStorage.setItem("rx-updating", "1");
+        location.reload();
+      }
+      break;
     case "hide-limit":
       if (quota) quota.hidden = true;
       $(".limit-card")?.remove();
@@ -2516,7 +2578,13 @@ async function dispatch(act, key = "") {
       main.removeAttribute("data-arriving");
       document.body.classList.toggle("still", !moves());
       const motionButton = $('[data-act="motion"]');
-      if (motionButton) {
+      updateSculpture($(".sculpt"), moves());
+      if (motionButton?.classList.contains("hero-toggle")) {
+        const label = moves() ? "Pausar animação" : "Ativar animação";
+        motionButton.title = label;
+        motionButton.setAttribute("aria-label", label);
+        updateRegion(motionButton, icon(moves() ? "pause" : "play", 15));
+      } else if (motionButton) {
         motionButton.setAttribute("aria-checked", String(moves()));
         motionButton.textContent = moves() ? "Ativadas" : "Desativadas";
       }
@@ -2676,7 +2744,9 @@ let hold, suppressTap;
 document.addEventListener(
   "click",
   (event) => {
-    if (suppressTap?.contains(event.target) && event.detail) {
+    // On Android, the synthesized click may target the newly opened
+    // sheet or its backdrop instead of the original chat row.
+    if (suppressTap && event.detail) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -2691,23 +2761,36 @@ function cancelHold() {
 function optionsFor(target) {
   cancelHold();
   if (modal.open || !target.isConnected) return;
-  if (target.matches(".mini-thread")) threadActions(target.dataset.id);
+  if (target.matches('[data-act="thread"]')) threadActions(target.dataset.id);
   else messageActions(target.dataset.message);
 }
-const holdTargets = ".msg.user[data-message], .mini-thread";
-main.addEventListener("contextmenu", (e) => {
-  const item = e.target.closest(".msg.user[data-message]");
+const holdTargets = ".msg[data-message], .mini-thread, .thread-main";
+const holdTarget = (target) =>
+  target.closest(
+    "a,video,pre,code,input,textarea,.receipt-links,.sources,button:not([data-act=thread])",
+  )
+    ? null
+    : target.closest(holdTargets);
+document.addEventListener("contextmenu", (e) => {
+  const item = holdTarget(e.target);
   if (item) {
     e.preventDefault();
+    suppressTap = item;
     optionsFor(item);
   }
 });
+document.addEventListener(
+  "touchend",
+  (event) => {
+    if (suppressTap && event.cancelable) event.preventDefault();
+  },
+  { capture: true, passive: false },
+);
 document.addEventListener("pointerdown", (e) => {
   suppressTap = null;
   cancelHold();
-  const item = e.target.closest(holdTargets);
-  if (!item || !e.isPrimary || e.button !== 0 || e.pointerType === "mouse")
-    return;
+  const item = holdTarget(e.target);
+  if (!item || !e.isPrimary || e.button !== 0) return;
   hold = {
     x: e.clientX,
     y: e.clientY,
@@ -2729,8 +2812,14 @@ document.addEventListener(
 for (const type of ["pointercancel", "pointerup", "scroll"])
   document.addEventListener(type, cancelHold, true);
 window.addEventListener("blur", cancelHold);
-main.addEventListener("keydown", (e) => {
-  if (!e.target.matches(".msg.user[data-message]")) return;
+document.addEventListener("keydown", (e) => {
+  if (!e.target.matches(holdTargets)) return;
+  if (
+    e.target.matches('[data-act="thread"]') &&
+    !e.shiftKey &&
+    e.key !== "ContextMenu"
+  )
+    return;
   if (
     ["Enter", " ", "ContextMenu"].includes(e.key) ||
     (e.shiftKey && e.key === "F10")
@@ -2808,6 +2897,13 @@ document.addEventListener("submit", async (e) => {
     if (e.target.id === "memory-form") {
       const text = $("#memory-input").value.trim();
       if (!text) return;
+      if (sensitive(text)) {
+        $("#memory-input").setCustomValidity(
+          "Evite salvar senhas, chaves e dados bancários.",
+        );
+        $("#memory-input").reportValidity();
+        return;
+      }
       const key = e.target.dataset.id || id(),
         old = db.own("memory", key);
       await db.write("memory", key, {
@@ -2849,6 +2945,7 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "memory-input") e.target.setCustomValidity("");
   if (e.target.id === "prompt") {
     setDraft(e.target.value);
     resizePrompt();
@@ -2999,8 +3096,7 @@ async function init() {
   readRoute();
   window.dispatchEvent(new Event("rx-first-view"));
 
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  installUpdates();
   void discovering.then(() => {
     if (!job && !$("#prompt:focus") && !modal.open) render();
   });

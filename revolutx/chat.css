@@ -1,3 +1,12 @@
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --reading: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
 .chat-screen {
   overflow: hidden;
 }
@@ -54,34 +63,96 @@
   padding-block: 5px;
 }
 form.compact-compose {
-  padding: 5px 7px;
-  border-radius: 24px;
+  padding: 5px;
+  border-radius: 27px;
+  background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, var(--text) 6%);
+  font-family: var(--reading);
+}
+.chat-screen form.compact-compose:focus-within {
+  border-color: color-mix(in srgb, var(--line), var(--amber) 40%);
+  box-shadow: none;
 }
 .compose-row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 3px;
 }
 .compact-compose .toolbutton,
 .compact-compose .send {
   display: grid;
   place-items: center;
-  min-width: 40px;
-  width: 40px;
-  height: 40px;
+  min-width: 42px;
+  width: 42px;
+  height: 42px;
   padding: 0;
+  margin: 0;
   flex: none;
+  line-height: 1;
   border-radius: 50%;
 }
-.compact-compose textarea {
+.compact-compose .toolbutton {
+  color: var(--text);
+}
+.compact-compose .toolbutton svg.ico,
+.compact-compose .send svg.ico {
+  display: block;
+  width: 22px;
+  height: 22px;
+  transform: none;
+  stroke-width: 1.85;
+}
+.compact-compose [data-act="studio-tools"] svg.ico {
+  width: 26px;
+  height: 26px;
+}
+.compact-compose .send svg.ico {
+  stroke-width: 2.15;
+}
+.compact-compose textarea#prompt {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: 42px;
+  height: 42px;
   max-height: 150px;
+  padding: 9px 4px;
   margin: 0;
-  padding: 9px 3px;
-  line-height: 22px;
-  font-size: 16px;
+  font-size: 1rem;
+  line-height: 24px;
+  font-weight: 400;
+  font-family: var(--reading);
+}
+.compact-compose textarea#prompt::placeholder {
+  color: var(--soft);
+  opacity: 1;
+  text-overflow: ellipsis;
+}
+.compact-compose #attached .filechip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  word-break: break-word;
+  margin: 3px 4px 5px;
+}
+.compact-compose #attached .filechip .icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+@media (max-width: 360px) {
+  .compact-compose .toolbutton,
+  .compact-compose .send {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+  }
+  .compose-row {
+    gap: 0;
+  }
+  .compact-compose textarea#prompt {
+    padding-inline: 1px;
+  }
 }
 .compact-compose #attached:empty {
   display: none;
@@ -123,28 +194,10 @@ form.compact-compose {
     padding-inline: 12px;
     padding-bottom: max(6px, env(safe-area-inset-bottom));
   }
-  .compact-compose .toolbutton,
-  .compact-compose .send {
-    width: 42px;
-    min-width: 42px;
-    height: 42px;
-  }
-  .chat-screen .msg.user {
-    max-width: 88%;
-  }
-  .msg-actions .icon {
-    min-height: 32px;
-  }
 }
-
 /* Reserve the display typeface for the interface. Body text scales with reading preferences. */
 .msg.assistant .msg-text {
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: var(--reading);
   font-size: 1.055rem;
   font-weight: 400;
   line-height: 1.56;
@@ -264,20 +317,11 @@ body:has(.compact-compose) #toast {
 .chat-screen #topbar {
   border: 0;
   background: var(--bg);
-  height: 62px;
-  padding: 8px clamp(12px, 2vw, 28px);
+  height: calc(62px + env(safe-area-inset-top));
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-inline: clamp(12px, 2vw, 28px);
+  padding-bottom: 8px;
   gap: 14px;
-}
-.chat-screen .conversation-name {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 1rem;
-  letter-spacing: -0.025em;
-  font-weight: 620;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .chat-screen .topmenu,
 .chat-utilities {
@@ -292,6 +336,7 @@ body:has(.compact-compose) #toast {
   width: 42px;
 }
 .chat-utilities {
+  margin-left: auto;
   display: flex;
   align-items: center;
   padding: 0 2px;
@@ -311,7 +356,7 @@ body:has(.compact-compose) #toast {
 }
 .chat-screen .messages {
   padding: 18px 5px 22px;
-  gap: 26px;
+  gap: 24px;
   scrollbar-width: none;
   overflow-anchor: none;
 }
@@ -326,41 +371,38 @@ body:has(.compact-compose) #toast {
   min-width: 0;
 }
 .chat-screen .msg.user {
-  font:
-    400 1.02rem/1.5 system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
-  background: color-mix(in srgb, var(--text) 9%, var(--bg));
-  border: none;
-  border-radius: 21px;
-  max-width: 82%;
-  padding: 10px 16px;
-  -webkit-touch-callout: none;
+  align-self: flex-end;
+  text-align: end;
+  font: 400 1.035rem/1.5 var(--reading);
+  color: var(--text);
+  max-width: 83%;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.chat-screen .msg[data-message],
+.mini-thread,
+.thread-main {
+  touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
-  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout: none;
 }
-.chat-screen .msg.user:active {
-  background: color-mix(in srgb, var(--text) 14%, var(--bg));
+.chat-screen .msg[data-message] :is(pre, code, a) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
-.chat-screen .msg .msg-actions {
-  margin: 9px 0 -4px -8px;
-  gap: 2px;
+.chat-screen .msg[data-message]:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 4px;
 }
-.chat-screen .msg-actions .icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: var(--muted);
+.chat-screen .msg .msg-text {
+  transition: color 0.15s;
 }
-.chat-screen .msg-actions .icon:hover {
-  color: var(--text);
-}
-.chat-screen .msg-actions .ico {
-  width: 17px;
-  height: 17px;
+.chat-screen .msg[data-message]:active .msg-text {
+  color: color-mix(in srgb, var(--text) 88%, var(--bg));
 }
 .chat-screen .live-status:not(:empty) {
   display: inline-flex;
@@ -490,15 +532,6 @@ body:has(.compact-compose) #toast {
     width: calc(100vw - 24px);
     padding-bottom: 16px;
   }
-  /* An automatic title repeats the first message. Keep the heading
-     accessible and show only user-defined titles on small screens. */
-  .chat-screen .conversation-name.auto-title {
-    clip-path: inset(50%);
-  }
-  .chat-screen .conversation-name {
-    font-size: 0.94rem;
-    text-align: center;
-  }
   .chat-screen #topbar {
     gap: 11px;
   }
@@ -562,19 +595,20 @@ body:has(.compact-compose) #toast {
   background: color-mix(in srgb, var(--amber) 23%, var(--surface));
 }
 :root[data-theme="dark"] .chat-frame .composer {
-  background: #191a1c;
+  background: #252526;
   border-color: #2d2e31;
   box-shadow: none;
 }
 :root[data-theme="dark"] .chat-frame .composer:focus-within {
   border-color: #505154;
 }
-:root[data-theme="dark"] .chat-frame .msg.user {
-  background: #202124;
+:root[data-theme] .chat-frame .msg.user {
+  background: transparent;
+  border: 0;
 }
 :root[data-theme="dark"] .chat-utilities,
 :root[data-theme="dark"] .chat-screen .topmenu {
-  background: #1c1d1f;
+  background: #262627;
   border-color: #303134;
 }
 @media (max-height: 480px) {
@@ -588,5 +622,152 @@ body:has(.compact-compose) #toast {
   }
   .limit-link {
     height: 36px;
+  }
+}
+
+#sidebar > * {
+  flex: none;
+}
+#sidebar .side-hint {
+  display: block;
+  min-height: fit-content;
+}
+#sidebar .recent-scroll {
+  max-height: clamp(150px, 33dvh, 470px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.recent-item .mini-thread {
+  min-height: 44px;
+  font-size: 0.89rem;
+}
+.recent-item .mini-thread span {
+  min-width: 0;
+}
+.recent-item .icon {
+  min-width: 40px;
+}
+.recent-item .mini-thread:focus-visible {
+  outline-offset: -3px;
+}
+.memory-storage {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  max-width: 740px;
+  font-size: 0.92rem;
+  line-height: 1.58;
+  color: var(--soft);
+  margin: 18px 0;
+}
+.memory-storage svg {
+  flex: none;
+  margin-top: 3px;
+}
+.settings-tabs {
+  margin-top: 0;
+}
+:root[data-new-release] #update-available[hidden] {
+  display: inline !important;
+}
+@media (max-width: 735px) {
+  #sidebar .brand {
+    margin-bottom: 16px;
+  }
+  #sidebar .navlabel {
+    margin-block: 15px 5px;
+  }
+  #sidebar .navitem {
+    min-height: 42px;
+    padding-block: 8px;
+  }
+  #sidebar .side-bottom {
+    padding-top: 12px;
+  }
+  #sidebar .side-hint {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .chat-screen #main {
+    padding-inline: max(14px, env(safe-area-inset-left));
+  }
+  .chat-screen .messages {
+    padding: 16px 3px 28px;
+  }
+  .chat-screen .topmenu {
+    margin-left: 2px;
+  }
+  .chat-screen .chat-utilities {
+    margin-right: 2px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.still)
+    :is(
+      .switch,
+      .switch span,
+      .memory-row,
+      .prefs-nav a,
+      .navitem,
+      .pref-options button
+    ) {
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      opacity 0.2s,
+      transform 0.2s,
+      border-color 0.2s;
+  }
+  body:not(.still) dialog[open]::backdrop {
+    animation: soft-shade 0.22s ease-out;
+  }
+  body:not(.still) #dialog:has(.chat-options)[open] {
+    animation: slide-options 0.24s cubic-bezier(0.24, 0.74, 0.25, 1);
+  }
+  body:not(.still)
+    :is(.compact-compose, .chat-utilities, .chat-screen .topmenu) {
+    transition:
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  body:not(.still)
+    :is(.new, .send, .primary, .icon, .toolbutton, .chat-option):active {
+    transform: scale(0.955);
+  }
+  body:not(.still) .limit-card {
+    animation: slide-options 0.23s ease-out;
+  }
+}
+@keyframes slide-options {
+  from {
+    transform: translateY(15px);
+    opacity: 0.88;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes soft-shade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:root:not([data-new-release]) .release-link {
+  display: none;
+}
+.chat-screen [data-act="studio-tools"],
+.chat-screen [data-act="quick-voice"] {
+  align-self: center;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-screen .msg.assistant[data-message] {
+    user-select: text;
+    -webkit-user-select: text;
   }
 }

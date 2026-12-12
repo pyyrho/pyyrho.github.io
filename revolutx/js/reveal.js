@@ -41,7 +41,7 @@ export function createReveal(request, paint, motion) {
       return;
     }
     const elapsed = last ? Math.min(100, now - last) : 36;
-    const interval = start > 8000 ? 85 : 36;
+    const interval = start > 8000 ? 80 : 28;
     if (last && elapsed < interval) {
       schedule();
       return;

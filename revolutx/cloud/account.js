@@ -1,4 +1,4 @@
-import { externalCompletion, routing } from "./providers.js";
+import { externalCompletion, routing, quickTurn } from "./providers.js";
 import { ownerMembership, verifiedOwner } from "./owner.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -76,7 +76,13 @@ async function requestCompletion(tier, messages, env) {
     const timer = hasNext
       ? setTimeout(
           () => controller.abort(),
-          tier === "apex" ? 55000 : isPaid(tier) ? 30000 : 6000,
+          quickTurn(messages.at(-1).content)
+            ? 4500
+            : tier === "apex"
+              ? 55000
+              : isPaid(tier)
+                ? 30000
+                : 6000,
         )
       : null;
     let response;

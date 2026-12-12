@@ -6,14 +6,14 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #050506;
+  --bg: #000000;
   --side: #0d0e10;
   --surface: #121315;
   --field: #1a1b1d;
   --line: #2d2e30;
   --soft: #adadaf;
   --muted: #929395;
-  --text: #f0f0ed;
+  --text: #f5f5f5;
   --amber: #e5ac73;
   --sans: Manrope, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -677,7 +677,7 @@ main:not([data-arriving]) .view :is(.prefs-group, .mode-card, .template) {
 }
 .send svg {
   width: 17px;
-  transform: rotate(-30deg);
+  transform: none;
 }
 .send .stop-icon svg {
   transform: none;
@@ -1098,8 +1098,7 @@ dialog[open] {
   animation: open 0.2s ease-out;
 }
 dialog::backdrop {
-  background: #060708b8;
-  backdrop-filter: blur(5px);
+  background: #06070880;
 }
 .option-list {
   display: grid;
@@ -1478,23 +1477,22 @@ dialog::backdrop {
     --rail: 0px;
   }
   #sidebar {
-    width: min(280px, 85vw);
-    transform: translateX(-103%);
-    transition: transform 0.25s;
+    width: min(320px, 85vw);
     z-index: 21;
-    padding: 23px 15px 0;
+    padding: max(20px,env(safe-area-inset-top)) 14px max(6px,env(safe-area-inset-bottom));
+    transform:translate3d(-101%,0,0);
+    transition:transform .32s cubic-bezier(.22,.72,.18,1);
+    will-change:transform;
+    overscroll-behavior:contain;
   }
-  body.menu-open #sidebar {
-    transform: none;
+  body.menu-open #sidebar {transform:translate3d(0,0,0)}
+  #scrim {
+    display:block; position:fixed; inset:0; z-index:20;
+    pointer-events:none; opacity:0; background:rgba(0,0,0,.4);
+    transition:opacity .29s ease;
+    touch-action:none;
   }
-  body.menu-open #scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 20;
-    background: #050506a8;
-    backdrop-filter: blur(3px);
-  }
+  body.menu-open #scrim {opacity:1;pointer-events:auto}
   .topmenu {
     display: inline-grid !important;
   }
@@ -1894,7 +1892,59 @@ button[hidden],
   .side-bottom {
     padding-top: 10px;
   }
-  .side-hint {
-    display: none;
-  }
+  #sidebar .navitem {min-height:38px}
+  #sidebar .brand {margin-bottom:14px}
+}
+
+/* The logo is a live, beveled metal mesh. The vector stays visible on devices
+   without WebGL, including before the first frame. */
+.hero .sculpt {
+  width:45%;height:97%;top:1.5%;right:2%;
+  isolation:isolate;
+  pointer-events:none;
+}
+.sculpt #hero-emblem,.sculpt .metal-preview {
+  position:absolute;inset:0;width:100%;height:100%;z-index:1;
+}
+.sculpt #hero-emblem {opacity:0}
+.sculpt .metal-preview {
+  mask:url("./art/emblem.svg") center/contain no-repeat;
+  background:linear-gradient(117deg,#535965,#edf1f4 18%,#858b96 34%,white 49%,#606b72 68%,#f8f8f8 78%,#9c9fa3);
+  background-size:170% 100%;
+  animation:metal-turn 5.8s ease-in-out infinite;
+  scale:.87;
+}
+.sculpt.lit #hero-emblem {opacity:1}
+.sculpt.lit .metal-preview {visibility:hidden;animation:none}
+.sculpt .orbit {
+  position:absolute;width:min(96%,430px);aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(closest-side,#a9bbcf22,transparent 100%);
+  animation:orbit 9s linear infinite;
+}
+.sculpt .orbit:before,.sculpt .orbit:after {
+  content:"";position:absolute;inset:16%;border-radius:50%;
+  border:1px solid #a5b4c82b;border-right-color:transparent;
+  border-left-color:#bac9db88;
+}
+.sculpt .orbit:after {inset:11%;transform:rotate(156deg);border-width:1px;border-left-color:#bac9db66}
+.sculpt.paused * {animation-play-state:paused !important}
+@keyframes orbit {to{transform:rotate(360deg)}}
+@keyframes metal-turn{
+  0%,100%{transform:rotateY(0);background-position:50%}
+  25%{transform:rotateY(37deg) rotateX(9deg) rotateZ(8deg) translateY(-4%);background-position:0%}
+  75%{transform:rotateY(-37deg) rotateX(-9deg) rotateZ(-8deg) translateY(4%);background-position:100%}
+}
+@media(max-width:735px){
+ .hero:has(.sculpt) {height:auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:10px 16px 22px;background:radial-gradient(ellipse at 50% 25%,#252930,#111214 72%)}
+ .hero .sculpt {position:relative;inset:auto;width:100%;height:clamp(190px,56vw,256px);order:-1}
+ .hero .sculpt .orbit{width:min(90%,320px)}
+ .hero .hero-copy{width:100%;padding:0;text-align:center}
+ .hero .hero-copy .eyebrow,.hero .cross {display:none}
+ .hero .hero-copy h1{font-size:clamp(1.82rem,7.3vw,2.35rem);letter-spacing:-.055em;line-height:1.08;margin:4px auto 10px}
+ .hero .hero-copy h1 .desktop-em{display:none}
+ .hero .hero-copy h1 .mobile-em{display:inline}
+ .hero .hero-copy p{max-width:32ch;margin:auto;line-height:1.45;text-wrap:balance;font-size:.86rem}
+ .hero .hero-toggle{width:36px!important;height:36px!important;top:12px;right:12px}
+ :root[data-theme=light] .hero:has(.sculpt){background:radial-gradient(ellipse at 50% 25%,#c7cbd0,#fffefa 72%)}
 }

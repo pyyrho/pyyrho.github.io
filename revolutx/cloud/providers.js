@@ -50,10 +50,36 @@ export function routing(env, tier) {
   return choices;
 }
 
-// This Worker uses the June 2026 compatibility date. Manual mode keeps
-// credentials on the original host. Handle 3xx as failures via Response.ok.
+// Keep the purchased model. Lower its reasoning budget only for short,
+// self-contained, small-talk or simple definition requests. An attachment,
+// a proof, a coding task or a question with additional constraints opts out.
+export function quickTurn(content) {
+  if (content.length > 112 || /[\n\r;=+*{}<>∫∀∃]/.test(content)) return false;
+  const q = content
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:oi|ola|opa)[,!]\s+/, "");
+  if (
+    /\b(?:e|ou|mas|por que|porque|caso|com|sem|demonstre|prove|calcule|analise|codigo|escreva|argumente|compare|exemplo|detalhes|detalhadamente|rigor|formalmente|passo|pesquise|atual|hoje|agora)\b/.test(
+      q.replace(/^(?:(?:voce|vc) sabe )?(?:o que e|oq e|qual e) /, ""),
+    )
+  )
+    return false;
+  return (
+    /^(?:(?:oi+|ola+|opa|bom dia|boa tarde|boa noite)(?:[,! ]+(?:revolutx?|chat))?[,! ]*)?(?:tudo bem|como vai|como voce esta|beleza|tudo certo)?[!?. ]*$/.test(
+      q,
+    ) ||
+    /^(?:o que e|oq e|defina|(?:voce|vc) sabe (?:o que|oq) e|quem e voce|como voce se chama|obrigad[oa]|valeu|bom te ver)(?: [a-z0-9]+){0,6}[.!?]*$/.test(
+      q,
+    )
+  );
+}
+// Manual redirects keep credentials on the original host.
 export function externalCompletion(provider, tier, messages, env, signal) {
   const paid = tier !== "essential";
+  const quick = paid && quickTurn(messages.at(-1).content);
   const key = credential(env, provider);
   const headers = { "Content-Type": "application/json" };
   const options = { method: "POST", signal, redirect: "manual", headers };
@@ -87,7 +113,13 @@ export function externalCompletion(provider, tier, messages, env, signal) {
           generationConfig: {
             maxOutputTokens: tier === "apex" ? 16384 : paid ? 4800 : 2048,
             thinkingConfig: {
-              thinkingLevel: complex ? "xhigh" : paid ? "high" : "minimal",
+              thinkingLevel: quick
+                ? "low"
+                : complex
+                  ? "xhigh"
+                  : paid
+                    ? "high"
+                    : "minimal",
             },
           },
         }),
@@ -101,7 +133,7 @@ export function externalCompletion(provider, tier, messages, env, signal) {
       model: paid ? groqLarge : groqSmall,
       include_reasoning: false,
       max_completion_tokens: tier === "apex" ? 8192 : paid ? 4800 : 1400,
-      reasoning_effort: paid ? "high" : "low",
+      reasoning_effort: paid && !quick ? "high" : "low",
       messages,
       stream: true,
     }),

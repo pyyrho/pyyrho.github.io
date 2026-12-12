@@ -2,6 +2,12 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de texto e instalação como aplicativo web.
 
+## Atualizar o aplicativo instalado
+
+No mesmo navegador usado na instalação, abra [Atualizar o Revolutx](https://pyyrho.github.io/revolutx/atualizar.html). Quando aparecer a confirmação, feche a janela anterior em aplicativos recentes e abra o ícone de novo. No próprio aplicativo, **Configurações → Geral → Versão do aplicativo** mostra a versão e permite verificar atualizações. A atualização substitui os arquivos da interface e mantém o banco local, as preferências, o rascunho e a sessão.
+
+Segure o texto de uma mensagem para abrir as ações. Na lateral, segure o título em **Recentes** ou toque nos três pontos. Em **Configurações → Memória** é possível conferir o armazenamento, editar, desativar e excluir lembranças. Para saudações isoladas no início de uma conversa geral, o aplicativo dá as boas-vindas de imediato, sem uma chamada de IA ou consumo da cota. Perguntas, anexos e conversas com instruções personalizadas seguem para o servidor.
+
 ## Ativar pelo celular
 
 No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis. O GitHub Pages continua exibindo o site. A Cloudflare executa o servidor e protege as chaves. Os passos abaixo dispensam computador e terminal.

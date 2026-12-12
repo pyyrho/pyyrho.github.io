@@ -355,7 +355,7 @@ body:not(.still) .sculpt img {
 .view {
   --entry-x: 0px;
   --entry-y: 7px;
-  animation: enterView 0.32s cubic-bezier(0.2, 0.72, 0.25, 1) both;
+  animation: enterView 0.26s cubic-bezier(0.2, 0.72, 0.25, 1) both;
 }
 .view[data-page="personalizacao"],
 .view[data-page="biblioteca"] {
@@ -365,7 +365,7 @@ body:not(.still) .sculpt img {
 .view .prefs-group,
 .view .mode-card,
 .view .template {
-  animation: enterGroup 0.42s ease-out backwards;
+  animation: enterGroup 0.26s ease-out backwards;
 }
 .view :is(.prefs-group, .mode-card, .template):nth-child(2) {
   animation-delay: 45ms;
@@ -375,14 +375,12 @@ body:not(.still) .sculpt img {
 }
 @keyframes enterView {
   from {
-    opacity: 0;
-    transform: translate(var(--entry-x), var(--entry-y));
+    transform: translate3d(var(--entry-x), var(--entry-y),0);
   }
 }
 @keyframes enterGroup {
   from {
-    opacity: 0;
-    transform: translateY(7px);
+    transform: translateY(3px);
   }
 }
 :root[data-theme="light"] #topbar {

@@ -84,7 +84,7 @@ const packet = (text, done = true) =>
   );
 const sample = [
   { role: "system", content: "Responda em português." },
-  { role: "user", content: "Olá!" },
+  { role: "user", content: "Demonstre que há infinitos primos." },
 ];
 function serve(st = storage(), variables = env) {
   const jobs = [];
@@ -1513,4 +1513,107 @@ test("memória salva apenas por instrução explícita, sem segredos nem notas d
     ),
     "lógica",
   );
+});
+
+test("a saudação imediata não intercepta perguntas nem altera um assunto em curso", async () => {
+  const { instantGreeting } = await import("../js/greeting.js");
+  assert.equal(
+    instantGreeting("Olá, Revolutx!", [], "Ana Silva"),
+    "Olá, Ana! Como posso ajudar?",
+  );
+  assert.ok(instantGreeting("Oi 👋"));
+  assert.ok(
+    instantGreeting("Como vai?", [
+      { role: "user" },
+      { role: "assistant", instant: true },
+    ]),
+  );
+  for (const text of [
+    "Olá, explica o que é lógica?",
+    "Oi, tudo bem com a economia?",
+    "Oi\nresuma este texto",
+    "Escreva oi",
+    "Oi hoje",
+    "Olá, salve na memória que sou professor",
+    "Continue",
+  ])
+    assert.equal(instantGreeting(text), "");
+  assert.equal(
+    instantGreeting("Olá", [
+      { role: "user", text: "Traduza tudo que eu disser." },
+    ]),
+    "",
+  );
+  assert.ok(!instantGreeting("oi", [], "**nome**").includes("**"));
+});
+test("perguntas rápidas usam o modelo contratado e preservam o raciocínio para tarefas complexas", async (t) => {
+  const { quickTurn, externalCompletion } = await import("./providers.js");
+  for (const text of [
+    "Olá!",
+    "Como vai?",
+    "O que é álgebra?",
+    "vc sabe oq é lógica de primeira ordem?",
+    "Oi, o que é lógica?",
+  ])
+    assert.equal(quickTurn(text), true, text);
+  for (const text of [
+    "Demonstre o teorema dos números primos.",
+    "O que é lógica e qual sua aplicação?",
+    "O que é código?",
+    "O que é lógica?\n\nAnexo de texto: ...",
+    "Defina formalmente a completude",
+    "Compare os modelos",
+    "Prove que 2+2=4",
+  ])
+    assert.equal(quickTurn(text), false, text);
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    sent = { url, body: JSON.parse(opts.body) };
+    return packet("Ok");
+  });
+  const ask = (provider, tier, text) =>
+    externalCompletion(
+      provider,
+      tier,
+      conversation(text),
+      { ...env, GEMINI_API_KEY: "fixture" },
+      AbortSignal.timeout(1500),
+    );
+  await ask("gemini", "apex", "O que é lógica de primeira ordem?");
+  assert.match(sent.url, /gemini-4-hydrogen/);
+  assert.equal(sent.body.generationConfig.thinkingConfig.thinkingLevel, "low");
+  await ask("groq", "prisma", "Como vai?");
+  assert.equal(sent.body.model, "openai/gpt-oss-120b");
+  assert.equal(sent.body.reasoning_effort, "low");
+  await ask("groq", "prisma", "Implemente em Python uma busca binária.");
+  assert.equal(sent.body.reasoning_effort, "high");
+  await ask("gemini", "apex", "Prove que há infinitos números primos.");
+  assert.equal(
+    sent.body.generationConfig.thinkingConfig.thinkingLevel,
+    "xhigh",
+  );
+});
+test("o manifesto de módulos do aplicativo cobre as dependências da versão instalada", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const root = new URL("../", import.meta.url);
+  const read = (name) => readFile(new URL(name, root), "utf8");
+  const html = await read("index.html");
+  const { imports } = JSON.parse(
+    html.match(/<script type="importmap">([\s\S]+?)<\/script>/)[1],
+  );
+  const release = html.match(/name="rx-release" content="([\d.]+)"/)[1];
+  const worker = await read("sw.js");
+  assert.ok(worker.includes('const release = "' + release + '"'));
+  const cacheList = worker
+    .match(/"app catalog [\w -]+"/)[0]
+    .slice(1, -1)
+    .split(" ")
+    .map((n) => "./js/" + n + ".js");
+  assert.deepEqual(Object.keys(imports).sort(), cacheList.sort());
+  for (const [name, uri] of Object.entries(imports)) {
+    assert.equal(uri, name + "?rx=" + release);
+    const source = await read(name);
+    for (const [, dep] of source.matchAll(/from\s+["']\.\/([^"']+\.js)["']/g))
+      assert.ok(imports["./js/" + dep], name + " imports " + dep);
+  }
 });
