@@ -968,6 +968,10 @@ body:has(.compact-compose) #toast {
 .voice-options .ico {
   flex: none;
 }
+#voice-state {
+  margin: 14px 0 0;
+  line-height: 1.5;
+}
 .attachment-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1129,16 +1133,72 @@ body:has(.compact-compose) #toast {
 #quick-voice .toolbutton {
   flex: none;
 }
+#quick-voice.retrying .quick-bars {
+  display: none;
+}
+#quick-voice.retrying .quick-label {
+  flex: 1;
+  white-space: normal;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+#quick-voice .retry-audio {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.87rem;
+  border-radius: 22px;
+  font-weight: 600;
+  background: var(--text);
+  color: var(--field);
+}
 #attached:not(:empty),
 #attached[aria-busy="true"] {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 2px 5px 9px;
-  max-height: 20dvh;
+  max-height: clamp(112px, 22dvh, 200px);
   overflow-y: auto;
 }
+#attached:has(.attachment-card + .attachment-card) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#attached .attachment-open {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 5px 0 5px 9px;
+}
+#attached .attachment-open img {
+  width: 32px;
+  height: 32px;
+}
+#attached .attachment-open > span {
+  min-width: 0;
+  line-height: 1.35;
+}
+#attached .attachment-open small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#attached [data-act="unfile"] {
+  padding: 0;
+  flex: none;
+}
+@media (max-width: 365px) {
+  #attached .attachment-open {
+    font-size: 0.8rem;
+    padding-left: 6px;
+    gap: 4px;
+  }
+  #attached .attachment-open img {
+    width: 24px;
+    height: 24px;
+  }
+}
 #attached[aria-busy="true"]::after {
+  grid-column: 1 / -1;
   content: "Preparando anexos…";
   color: var(--soft);
   font-size: 0.87rem;
@@ -1153,6 +1213,9 @@ body:has(.compact-compose) #toast {
   border-radius: 15px;
   color: var(--text);
   vertical-align: middle;
+}
+.compact-compose.listening > #attached:not(:empty) {
+  display: none;
 }
 .msg .attachment-card {
   margin-top: 8px;

@@ -8,12 +8,30 @@ const ext = (name) => name.split(".").pop().toLowerCase();
 const types = {
   pdf: "application/pdf",
   mp3: "audio/mpeg",
+  m4a: "audio/m4a",
+  aac: "audio/aac",
+  aif: "audio/aiff",
+  aiff: "audio/aiff",
   flac: "audio/flac",
   wav: "audio/wav",
   ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
   mp4: "video/mp4",
   webm: "video/webm",
 };
+// Phone recorders and clipboard items sometimes have no file extension.
+const mediaTypes = new Map(Object.values(types).map((type) => [type, type]));
+for (const [type, canonical] of Object.entries({
+  "audio/webm": "audio/webm",
+  "audio/mp4": "audio/m4a",
+  "audio/x-m4a": "audio/m4a",
+  "audio/x-wav": "audio/wav",
+  "audio/mp3": "audio/mpeg",
+  "audio/x-flac": "audio/flac",
+  "audio/opus": "audio/ogg",
+}))
+  mediaTypes.set(type, canonical);
 const office = /^(docx|xlsx|pptx|odt|odp|ods)$/;
 export const entries = (file) =>
   Array.isArray(file?.items) ? file.items : file ? [file] : [];
@@ -165,7 +183,8 @@ async function photo(file) {
 }
 async function prepare(file) {
   const name = file.name.slice(0, 180),
-    kind = ext(file.name);
+    kind = ext(file.name),
+    mimeHint = mediaTypes.get(file.type.split(";")[0].toLowerCase());
   if (!file.size) err("O arquivo está vazio.");
   const image =
     (/^image\//.test(file.type) ||
@@ -182,8 +201,8 @@ async function prepare(file) {
     text = "",
     local = false;
   if (image) blob = await photo(file);
-  else if (Object.hasOwn(types, kind) || file.type === "application/pdf") {
-    blob = file.slice(0, file.size, types[kind] || "application/pdf");
+  else if (Object.hasOwn(types, kind) || mimeHint) {
+    blob = file.slice(0, file.size, mimeHint || types[kind]);
     if (
       blob.type === "application/pdf" &&
       !((await blob.slice(0, 5).text()) === "%PDF-")
@@ -328,7 +347,13 @@ export function fileList(file, editing = false) {
             ? "Texto"
             : isPhoto(item)
               ? "Foto"
-              : esc(ext(item.name).toUpperCase())) +
+              : item.mime?.startsWith("audio/")
+                ? "Áudio"
+                : item.mime?.startsWith("video/")
+                  ? "Vídeo"
+                  : item.mime === "application/pdf"
+                    ? "PDF"
+                    : esc(ext(item.name).toUpperCase())) +
         "</small></span></button>" +
         (editing
           ? '<button type="button" data-act="unfile" data-id="' +

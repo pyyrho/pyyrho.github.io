@@ -87,6 +87,7 @@ import {
   videoRequest,
   audioLanguage,
 } from "./hosting.js";
+import { imageRequest, visualReference } from "./visual.js";
 import { playIntro } from "./intro.js";
 import { renderReply } from "./rich-text.js";
 import {
@@ -1732,22 +1733,6 @@ function scrollChat() {
     if (box) box.scrollTop = box.scrollHeight;
   });
 }
-function visualReference(turns) {
-  const question = turns.at(-1)?.text || "";
-  if (
-    !/\b(?:isso|disso|dessa|desse|deste|dela|dele|delas|deles|essa|esse|nela|nele|mesm[ao]s?|anterior|acima|refa[çc]a|outra vez|repita|ele|ela|eles|elas|descrit[oa]|conversamos)\b/i.test(
-      question,
-    )
-  )
-    return "";
-  return turns
-    .slice(0, -1)
-    .filter((m) => !m.memoryEvent && !m.file && !m.imageId && m.text)
-    .slice(-3)
-    .map((m) => m.text.slice(0, 650))
-    .join("\n")
-    .slice(-1600);
-}
 async function submit(retry = false) {
   if (readingFiles) {
     notice("Aguarde a preparação dos arquivos.");
@@ -1817,10 +1802,7 @@ async function submit(retry = false) {
   const wantsImage = retry
     ? Boolean(lastTurn?.art)
     : imageMode ||
-      (!attachment &&
-        /^(?:gere|gerar|crie|criar|desenhe)\s+(?:(?:uma?|a)\s+)?(?:imagem|ilustração|foto|desenho)\b/i.test(
-          question,
-        ));
+      (!attachment && imageRequest(question, cid ? msgs(cid) : []));
   if (wantsImage && !toolReady("image")) {
     notice("A criação de imagens depende da ativação do servidor do estúdio.");
     return;
@@ -1829,7 +1811,7 @@ async function submit(retry = false) {
     notice("Remova os anexos para criar uma imagem a partir de texto.");
     return;
   }
-  if (wantsImage && question.length > 2048) {
+  if (wantsImage && (retry ? lastTurn.text : question).length > 2048) {
     notice("Use uma descrição de até 2048 caracteres para criar a imagem.");
     return;
   }
@@ -2205,9 +2187,18 @@ function drawVoice() {
   }
   const row = $("#quick-voice");
   const active = quick.state === "Gravando" || quick.state === "Ouvindo";
+  const retry = Boolean(quick.retry);
   row.classList.toggle("active", active);
+  row.classList.toggle("retrying", retry);
   row.querySelector(".quick-label").textContent = quick.state;
-  row.querySelector(".send").disabled = !active;
+  const finish = row.querySelector('[data-act="finish-quick"]');
+  finish.className = retry ? "retry-audio" : "send";
+  finish.setAttribute(
+    "aria-label",
+    retry ? "Tentar transcrever novamente" : "Concluir e transcrever",
+  );
+  finish.innerHTML = retry ? "Tentar de novo" : icon("check");
+  finish.disabled = !active && !retry;
   row.querySelector("time").hidden = !active;
   updateVoiceTime();
 }
@@ -2231,6 +2222,10 @@ function endQuick(message = "") {
   if (message) notice(message);
 }
 function finishQuick() {
+  if (quick?.retry) {
+    void quick.retry();
+    return;
+  }
   if (!quick || !quick.start || quick.state === "Transcrevendo…") return;
   quick.state = "Transcrevendo…";
   drawVoice();
@@ -2281,24 +2276,56 @@ async function quickVoice() {
         if (!valid()) return;
         if (!file.size || file.size > 6 * 1024 * 1024)
           return fail("Grave novamente um trecho mais curto, de até 6 MB.");
-        active.state = "Transcrevendo…";
-        drawVoice();
-        clearTimeout(active.limit);
-        active.limit = setTimeout(
-          () => fail("A transcrição demorou demais. Tente novamente."),
-          90000,
-        );
-        try {
-          const result = await mediaRequest(
-            "audio",
-            file,
-            id(),
-            active.abort.signal,
-          );
-          done(result.text);
-        } catch (e) {
-          fail(e.message);
+        clearInterval(active.timer);
+        // Keep the recording only in this draft's live session. A lost
+        // response can be recovered using the same server reservation.
+        const requestId = id(),
+          expires = Date.now() + 5 * 60 * 1000;
+        const expire = () => fail("A gravação expirou. Grave novamente.");
+        async function sendRecording() {
+          if (!valid()) return;
+          if (Date.now() >= expires) return expire();
+          clearTimeout(active.limit);
+          active.retry = null;
+          active.state = "Transcrevendo…";
+          active.abort = new AbortController();
+          drawVoice();
+          active.limit = setTimeout(() => active.abort.abort(), 90000);
+          try {
+            const result = await mediaRequest(
+              "audio",
+              file,
+              requestId,
+              active.abort.signal,
+            );
+            done(result.text);
+          } catch (e) {
+            if (!valid()) return;
+            clearTimeout(active.limit);
+            if (
+              !active.abort.signal.aborted &&
+              e.code &&
+              !["media_error", "duplicate", "unavailable", "busy"].includes(
+                e.code,
+              )
+            )
+              return fail(e.message);
+            if (Date.now() >= expires) return expire();
+            active.retry = sendRecording;
+            active.state =
+              e.code === "duplicate" ? "Em análise…" : "Áudio mantido";
+            active.limit = setTimeout(expire, expires - Date.now());
+            drawVoice();
+            notice(
+              active.abort.signal.aborted
+                ? "A transcrição demorou demais. Tente de novo sem regravar."
+                : e.code === "duplicate"
+                  ? "O áudio ainda está sendo processado. Aguarde alguns segundos e tente de novo."
+                  : e.message || "Não consegui transcrever. Tente de novo.",
+            );
+          }
         }
+        await sendRecording();
       },
       (message, recording) => (recording ? started("Gravando") : fail(message)),
       (level) => {
@@ -2349,7 +2376,13 @@ async function quickVoice() {
 }
 window.addEventListener("pagehide", () => endQuick());
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && quick && quick.state !== "Transcrevendo…") endQuick();
+  if (
+    document.hidden &&
+    quick &&
+    !quick.retry &&
+    quick.state !== "Transcrevendo…"
+  )
+    endQuick();
 });
 
 function voiceDialog() {
@@ -2434,7 +2467,10 @@ async function transcribe(file) {
     ? mime
     : types[file.name?.split(".").pop()?.toLowerCase()];
   if (!type || !file.size || file.size > 6 * 1024 * 1024) {
-    notice("Escolha um arquivo de áudio compatível de até 6 MB.");
+    const message = "Escolha um arquivo de áudio compatível de até 6 MB.";
+    const state = $("#voice-state");
+    if (state) state.textContent = message;
+    else notice(message);
     return;
   }
   audioPending = true;
@@ -2618,7 +2654,7 @@ async function dispatch(act, key = "", target) {
           ) +
           tool("modes", "Modo de resposta", "sliders", modes[mode].name) +
           tool("go", "Bases de pesquisa", "library", "", "pesquisa") +
-          '</div><p class="file-hint">Até 4 anexos por envio, com 6 MB no total. Fotos, PDFs, documentos, planilhas, texto e código.</p></div>',
+          '</div><p class="file-hint">Até 4 anexos e 6 MB por envio. Fotos, PDFs, documentos, planilhas, texto, código, áudio e vídeo.</p></div>',
       );
       break;
     }

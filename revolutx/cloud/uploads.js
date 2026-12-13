@@ -9,6 +9,13 @@ const signatures = {
   "image/heic": (s) => /^....ftyp(heic|heix|hevc|hevx|mif1|msf1)/s.test(s),
   "application/pdf": (s) => s.startsWith("%PDF-"),
   "audio/wav": (s) => s.startsWith("RIFF") && s.slice(8, 12) === "WAVE",
+  "audio/m4a": (s) => s.slice(4, 8) === "ftyp",
+  "audio/aac": (s) =>
+    s.startsWith("ID3") ||
+    (s.charCodeAt(0) === 255 && (s.charCodeAt(1) & 246) === 240),
+  "audio/aiff": (s) =>
+    s.startsWith("FORM") && ["AIFF", "AIFC"].includes(s.slice(8, 12)),
+  "audio/webm": (s) => s.startsWith("\x1a\x45\xdf\xa3"),
   "audio/mpeg": (s) =>
     s.startsWith("ID3") ||
     (s.charCodeAt(0) === 255 && (s.charCodeAt(1) & 224) === 224),
@@ -35,10 +42,14 @@ export function validateFiles(files) {
       typeof data !== "string" ||
       data.length < 12 ||
       data.length % 4 ||
-      (size += data.length) > 8388608 ||
+      data.length > 8388608 ||
       /[^A-Za-z0-9+/]/.test(data.replace(/={1,2}$/, ""))
     )
       invalid();
+    // Each part has its own base64 padding. Enforce the limit in actual bytes.
+    const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+    size += (data.length / 4) * 3 - padding;
+    if (size > 6 * 1024 * 1024) invalid();
     if (!signatures[mimeType](atob(data.slice(0, 48)))) invalid();
     return { mimeType, data };
   });

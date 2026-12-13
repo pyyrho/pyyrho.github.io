@@ -2003,3 +2003,102 @@ test("o seletor e a atividade de conversas antigas usam apenas a identidade do p
     assert.doesNotMatch(html, /Modelo principal|gemini|groq|gpt-oss/i);
   }
 });
+
+test("pedidos de nova versão mantêm a cena e ignoram intervenções sem relação", async () => {
+  const { imageRequest, visualReference } = await import("../js/visual.js");
+  const render = (id, text) => [
+    { id, role: "user", art: true, text },
+    { role: "assistant", imageId: id, text: "Imagem criada." },
+  ];
+  const history = [
+    ...render("old", "Crie uma imagem de um trem"),
+    ...render("base", "Faça uma imagem de uma casa verde"),
+    { role: "user", text: "Quanto é dois mais dois?" },
+    ...render("v2", "Refaça a imagem com janelas azuis"),
+    {
+      role: "user",
+      art: true,
+      id: "failed",
+      text: "Crie uma foto de uma moto",
+    },
+  ];
+  const text = "Por favor, refaça a imagem à noite.";
+  assert.equal(imageRequest(text, history), true);
+  assert.equal(imageRequest(text, []), false);
+  for (const q of [
+    "Como refaço a imagem?",
+    "Refaça a imagem?",
+    "Não gere uma imagem",
+    "Refaça a resposta",
+  ])
+    assert.equal(imageRequest(q, history), false);
+  assert.equal(imageRequest("Crie uma imagem de uma praia", []), true);
+  const reference = visualReference([...history, { text }]);
+  assert.match(reference, /casa verde/);
+  assert.match(reference, /janelas azuis/);
+  assert.doesNotMatch(reference, /trem|dois|moto/);
+  assert.equal(
+    visualReference([...history, { text: "Crie uma imagem de uma praia" }]),
+    "",
+  );
+});
+
+test("uma nova versão recupera a descrição da história sem anexos nem memórias", async () => {
+  const { visualReference } = await import("../js/visual.js");
+  const history = [
+    { role: "user", text: "anexo pessoal", file: { name: "foto.jpg" } },
+    { role: "user", text: "minha senha é confidencial" },
+    { role: "user", text: "minha cor favorita", memoryEvent: true },
+    { role: "assistant", text: "Uma cidade flutuante sobre o mar." },
+    {
+      role: "user",
+      text: "Crie uma imagem dessa história",
+      art: true,
+      id: "a",
+    },
+    { role: "assistant", imageId: "a", text: "Imagem criada." },
+  ];
+  const context = visualReference([
+    ...history,
+    { text: "Refaz essa imagem ao entardecer" },
+  ]);
+  assert.match(context, /cidade flutuante/);
+  assert.doesNotMatch(context, /pessoal|confidencial|favorita/);
+});
+
+test("anexos de áudio usam os formatos de celulares e passam pela validação binária", async () => {
+  const { addFiles } = await import("../js/attachments.js");
+  const { validateFiles } = await import("./uploads.js");
+  for (const [name, type, want, signature] of [
+    ["voz.m4a", "audio/mp4", "audio/m4a", "\0\0\0 ftypM4A "],
+    ["voz", "audio/webm;codecs=opus", "audio/webm", "\x1a\x45\xdf\xa3sample"],
+    ["voz.aac", "", "audio/aac", "\xff\xf1test-data"],
+    ["voz.aiff", "", "audio/aiff", "FORM\0\0\0\0AIFF"],
+    ["voz.opus", "", "audio/ogg", "OggSOpusHead"],
+  ]) {
+    const sample = Buffer.from(signature, "latin1");
+    const {
+      items: [item],
+    } = await addFiles(null, [new File([sample], name, { type })]);
+    assert.equal(item.mime, want);
+    const payload = { mimeType: item.mime, data: sample.toString("base64") };
+    assert.deepEqual(validateFiles([payload]), [payload]);
+    assert.throws(
+      () => validateFiles([{ ...payload, data: btoa("não e audio") }]),
+      { code: "invalid_file" },
+    );
+  }
+});
+
+test("o limite dos anexos considera bytes originais, inclusive no último byte", async () => {
+  const { validateFiles } = await import("./uploads.js");
+  const pdf = (size) => ({
+    mimeType: "application/pdf",
+    data: btoa("%PDF-" + "x".repeat(size - 5)),
+  });
+  const large = pdf(6 * 1024 * 1024 - 10);
+  assert.equal(validateFiles([large, pdf(10)]).length, 2);
+  assert.throws(() => validateFiles([large, pdf(11)]), {
+    code: "invalid_file",
+  });
+});
