@@ -6,6 +6,7 @@ import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
 
+import { validateFiles, chatLimit } from "./uploads.js";
 import { audioTypes, uuidPattern } from "./media.js";
 async function identity(request) {
   const token = request.headers.get("Authorization") || "";
@@ -67,7 +68,7 @@ async function chatBody(request) {
     throw new ServiceError(415, "format", "Envie uma conversa em JSON.");
   let data;
   try {
-    data = JSON.parse(await (await limitedBody(request, 410000)).text());
+    data = JSON.parse(await (await limitedBody(request, chatLimit)).text());
   } catch (e) {
     if (e instanceof ServiceError) throw e;
   }
@@ -94,6 +95,7 @@ async function chatBody(request) {
     );
   return JSON.stringify({
     id: data.id,
+    ...(data.files !== undefined ? { files: validateFiles(data.files) } : {}),
     ...(data.effort ? { effort: modeKey(data.effort) } : {}),
     ...(data.tone ? { tone: toneKey(data.tone) } : {}),
     ...(["natural", "prose", "structured"].includes(data.format)
@@ -119,7 +121,7 @@ export default {
       Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization, X-Request-Id",
+        "Content-Type, Authorization, X-Request-Id, X-Audio-Language",
       "Access-Control-Expose-Headers": "X-Revolutx-Plan",
     };
     let res;
@@ -152,18 +154,13 @@ export default {
         res = Response.json({
           service: "revolutx-ai",
           version: 4,
-          ...keys,
-          preferred: {
-            essential: routing(env, "essential")[0] || null,
-            prisma: routing(env, "prisma")[0] || null,
-            apex: routing(env, "apex")[0] || null,
-          },
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           tools: {
             research: true,
+            files: !!keys.gemini,
             video: Boolean(env.AI_GATEWAY_API_KEY),
             web: keys.tavily || keys.serper,
             image: Boolean(env.AI),
@@ -414,13 +411,19 @@ export default {
             throw new ServiceError(415, "format", "Formato incompatível.");
           const blob = await limitedBody(
             request,
-            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 12000,
+            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 24000,
           );
           if (url.pathname === "/api/image") {
             try {
               const value = JSON.parse(await blob.text());
               if (typeof value?.prompt !== "string") throw Error();
-              body = JSON.stringify({ prompt: value.prompt });
+              body = JSON.stringify({
+                prompt: value.prompt,
+                context:
+                  typeof value.context === "string"
+                    ? value.context.slice(-1600)
+                    : "",
+              });
             } catch {
               throw new ServiceError(400, "invalid", "Descrição inválida.");
             }
@@ -428,6 +431,10 @@ export default {
           forwardHeaders = {
             ...forwardHeaders,
             "X-Request-Id": mediaId,
+            "X-Audio-Language":
+              request.headers.get("X-Audio-Language") === "auto"
+                ? "auto"
+                : "pt",
             "Content-Type": type,
           };
         }

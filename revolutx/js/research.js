@@ -77,7 +77,7 @@ export function searchQuery(text) {
   )
     return "";
   return String(text)
-    .split(/\n\nAnexo de texto/i)[0]
+    .split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0]
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
     .replace(/https?:\/\/[^\s]+/gi, (raw) => {
       try {

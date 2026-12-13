@@ -1,14 +1,14 @@
 import { workerOrigin, publicGoogleClient } from "./service-config.js";
 import { plans } from "./plan-catalog.js";
-const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+  globalThis.location?.hostname,
+);
 let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false,
   billingApex = false;
-let preferred = {};
 let mail = false;
 export const hasRecoveryMail = () => mail;
-export const primaryModel = (tier) => preferred[tier];
 let features = {},
   googleId = publicGoogleClient;
 export const googleClient = () => googleId;
@@ -77,7 +77,9 @@ export const hasPlanBackend = () => Boolean(backend);
 export const hasBilling = (tier = "prisma") =>
   tier === "apex" ? billingApex : billing;
 export async function discoverWorker() {
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+    globalThis.location?.hostname,
+  );
   const address =
     (local ? location.origin : workerOrigin) ||
     (location.hostname.endsWith(".workers.dev") ? location.origin : "");
@@ -101,7 +103,6 @@ export async function discoverWorker() {
     if ([3, 4].includes(status.version) && status.service === "revolutx-ai") {
       googleId = status.googleClientId || "";
       features = status.tools || {};
-      preferred = status.preferred || {};
       backend = url.origin;
       ready = status.ready === true;
       mail = status.recoveryEmail === true;
@@ -123,7 +124,9 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(mediaId ? { "X-Request-Id": mediaId } : {}),
-      ...(blob ? { "Content-Type": blob.type } : {}),
+      ...(blob
+        ? { "Content-Type": blob.type, "X-Audio-Language": audioLanguage() }
+        : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
   });
@@ -178,18 +181,35 @@ export async function billingLink(action, tier) {
     throw new Error("O endereço de pagamento não pôde ser confirmado.");
   return destination.href;
 }
-export async function mediaRequest(kind, value, id, signal) {
+export function audioLanguage() {
+  try {
+    return localStorage.getItem("rx-audio-language") === "auto" ? "auto" : "pt";
+  } catch {
+    return "pt";
+  }
+}
+export async function mediaRequest(kind, value, id, signal, context = "") {
   if (!toolReady(kind))
     throw new Error("O estúdio ainda não ativou esta ferramenta.");
-  const opts = kind === "audio" ? { blob: value } : { body: { prompt: value } };
-  return (
-    await api(kind, {
+  const opts =
+    kind === "audio" ? { blob: value } : { body: { prompt: value, context } };
+  try {
+    const res = await api(kind, {
       ...opts,
       mediaId: id,
       method: "POST",
       signal: signal || AbortSignal.timeout(100000),
-    })
-  ).json();
+    });
+    return await res.json();
+  } catch (e) {
+    if (kind === "audio" && e instanceof TypeError)
+      throw Error(
+        "A conexão caiu durante a transcrição. Confira a internet ou use o ditado pelo navegador.",
+      );
+    if (kind === "audio" && e.name === "TimeoutError")
+      throw Error("A transcrição demorou demais. Tente um áudio mais curto.");
+    throw e;
+  }
 }
 export async function hostedReply(
   messages,
@@ -204,6 +224,7 @@ export async function hostedReply(
     method: "POST",
     body: {
       messages,
+      ...(options.files?.length ? { files: options.files } : {}),
       id,
       format: options.format,
       effort: options.effort,

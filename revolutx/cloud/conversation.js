@@ -61,7 +61,7 @@ function title(text) {
     return "";
   return name;
 }
-const plain = (s) => s.split("\n\nAnexo de texto")[0].trim();
+const plain = (s) => s.split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0].trim();
 const safeSubject = (s) => {
   if (
     !s ||

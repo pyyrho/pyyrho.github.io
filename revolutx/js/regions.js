@@ -26,7 +26,7 @@ function merge(node, next) {
   }
   // Preserve the live WebGL canvas, its drawing buffer and animation clock.
   if (node.classList.contains("sculpt") && next.classList.contains("sculpt")) return;
-  if (node.dataset.art || node.isEqualNode(next)) return;
+  if (node.dataset.art || (node.dataset.photo && node.dataset.photo === next.dataset.photo && node.querySelector("img")) || node.isEqualNode(next)) return;
   for (const name of node.getAttributeNames()) {
     if (
       !next.hasAttribute(name) &&

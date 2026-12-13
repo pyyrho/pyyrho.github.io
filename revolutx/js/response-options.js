@@ -38,8 +38,3 @@ const instructions = {
   rigorous: formal + " " + precise,
 };
 export const toneInstruction = (value) => instructions[toneKey(value)];
-export const modelNames = {
-  essential: "Gemini 3.5 Flash Lite",
-  prisma: "GPT-OSS 120B",
-  apex: "Gemini 4 Hydrogen",
-};

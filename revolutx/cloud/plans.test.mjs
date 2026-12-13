@@ -424,9 +424,8 @@ test("autenticação no servidor vincula a conta; campos do navegador não escol
 });
 
 test("pesquisa distingue pedidos atuais, escritos, acadêmicos e relatos", async () => {
-  const { routeSearch, searchQuery, trustedUrl, relevantDates } = await import(
-    "../js/research.js"
-  );
+  const { routeSearch, searchQuery, trustedUrl, relevantDates } =
+    await import("../js/research.js");
   for (const [q, intent] of [
     ["Qual é o preço atual?", "web"],
     ["Procure artigos de lógica formal", "academic"],
@@ -937,15 +936,14 @@ test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados"
   const normal = await status();
   assert.equal(calls.mock.callCount(), 0);
   assert.equal(normal.ready, true);
-  assert.equal(normal.groq, false);
-  assert.equal(normal.gemini, true);
+  assert.equal(normal.tools.files, true);
+  assert.doesNotMatch(JSON.stringify(normal), /gemini|groq|preferred/i);
   assert.equal(normal.tools.web, true);
   assert.equal(normal.tools.audio, false);
-  assert.equal(normal.preferred.essential, "gemini");
   const data = await status("?verify=1");
   assert.deepEqual(data.catalog, {
-    gemini: "available",
-    groq: "missing",
+    essential: "available",
+    prisma: "missing",
     apex: "available",
   });
   assert.doesNotMatch(
@@ -969,7 +967,7 @@ test("diagnóstico reconhece Gemini sem Groq e mantém valores e erros privados"
     PRISMA_GEMINI_API_KEY: "",
     GROQ_API_KEY: "private-key",
   });
-  assert.equal(denied.catalog.groq, "denied");
+  assert.equal(denied.catalog.prisma, "denied");
   assert.doesNotMatch(JSON.stringify(denied), /private-/);
 });
 
@@ -994,8 +992,8 @@ test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma 
   });
   const id = crypto.randomUUID();
   const response = await chat(id);
-  assert.equal(response.headers.get("X-Revolutx-Provider"), "groq");
-  assert.equal(response.headers.get("X-Revolutx-Fallback"), "gemini:429");
+  assert.equal(response.headers.get("X-Revolutx-Provider"), null);
+  assert.equal(response.headers.get("X-Revolutx-Fallback"), null);
   assert.match(await response.text(), /Recebido/);
   assert.match(await (await chat(id)).text(), /Recebido/);
   assert.equal(account.ledger.usage("essential").used, 1);
@@ -1031,7 +1029,7 @@ test("Prisma mantém o raciocínio alto ao usar a reserva após falha na Groq", 
     return packet("Prisma");
   });
   const response = await chat(crypto.randomUUID());
-  assert.equal(response.headers.get("X-Revolutx-Provider"), "gemini");
+  assert.equal(response.headers.get("X-Revolutx-Provider"), null);
   assert.match(await response.text(), /Prisma/);
   assert.deepEqual(seen, [
     ["openai/gpt-oss-120b", "high"],
@@ -1100,7 +1098,7 @@ test("SSE nativo do Gemini reúne trechos visíveis e termina sem marcador da Gr
   });
   const res = await chat(crypto.randomUUID());
   const stream = await res.text();
-  assert.equal(res.headers.get("X-Revolutx-Provider"), "gemini");
+  assert.equal(res.headers.get("X-Revolutx-Provider"), null);
   assert.equal(res.headers.get("X-Revolutx-Fallback"), null);
   assert.match(stream, /Boa .*tarde.*DONE/s);
   assert.doesNotMatch(stream, /oculto/);
@@ -1466,9 +1464,8 @@ test("o último envio já sinaliza a renovação, sem esperar outro pedido", asy
   assert.equal((await excess.json()).usage.remaining, 0);
 });
 test("memória salva apenas por instrução explícita, sem segredos nem notas desativadas", async () => {
-  const { memoryCommand, chooseNotes, memoryKey } = await import(
-    "../js/chat-memory.js"
-  );
+  const { memoryCommand, chooseNotes, memoryKey } =
+    await import("../js/chat-memory.js");
   for (const prefix of [
     "Salve na sua memória que ",
     "Chat, guarde na memória: ",
@@ -1619,9 +1616,8 @@ test("o manifesto de módulos do aplicativo cobre as dependências da versão in
 });
 
 test("os sete tons chegam às instruções do modelo sem conceder outro plano", async (t) => {
-  const { toneLabels, toneInstruction } = await import(
-    "../js/response-options.js"
-  );
+  const { toneLabels, toneInstruction } =
+    await import("../js/response-options.js");
   const { account } = serve(storage(), fullEnv);
   const inputs = [];
   t.mock.method(globalThis, "fetch", async (raw, opts) => {
@@ -1746,7 +1742,10 @@ test("Prisma e Ápice aplicam cada modo à pergunta original e relatam apenas ev
       assert.equal(r.headers.get("X-Revolutx-Plan"), tier);
       const stream = await r.text();
       assert.match(stream, /"status":"generating"/);
-      assert.doesNotMatch(stream, /não exibir|searching|reading/);
+      assert.doesNotMatch(
+        stream,
+        /não exibir|searching|reading|gemini|groq|gpt-oss|"model"/i,
+      );
       assert.match(stream, /resposta/);
       assert.equal(
         request.reasoning_effort ||
@@ -1831,4 +1830,176 @@ test("a notificação abre somente a conversa correspondente no escopo do app", 
   await click(thread);
   assert.equal(opened.length, 1);
   assert.deepEqual(messages, [{ type: "rx-open-reply", thread }]);
+});
+
+test("ditado usa português e recupera uma falha do serviço com uma só reserva", async (t) => {
+  const requests = [];
+  const { account } = serve(storage(), {
+    ...env,
+    AI: {
+      run: async (_, body) => {
+        requests.push(body);
+        return { text: "Olá, tudo bem?" };
+      },
+    },
+  });
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    requests.push(
+      [...init.body.keys()].reduce(
+        (v, k) => ({ ...v, [k]: init.body.get(k) }),
+        {},
+      ),
+    );
+    return new Response(null, { status: 429 });
+  });
+  const id = crypto.randomUUID();
+  for (let i = 0; i < 2; i++) {
+    const res = await account.fetch(
+      mediaReq("audio", id, "audio", "audio/wav"),
+    );
+    assert.equal((await res.json()).text, "Olá, tudo bem?");
+  }
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].language, "pt");
+  assert.equal(requests[0].temperature, "0");
+  assert.deepEqual(requests[1], {
+    language: "pt",
+    audio: btoa("audio"),
+    task: "transcribe",
+  });
+  const usage = await (
+    await account.fetch(new Request("https://internal/api/account"))
+  ).json();
+  assert.equal(usage.tools.audio.used, 1);
+});
+test("detecção automática é opcional e gravações sem fala não gastam cota", async (t) => {
+  const { account } = serve();
+  const audio = mediaReq("audio", crypto.randomUUID(), "silence", "audio/webm");
+  audio.headers.set("X-Audio-Language", "auto");
+  let language;
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    language = init.body.get("language");
+    return Response.json({
+      text: "Ruído",
+      segments: [{ no_speech_prob: 0.96, avg_logprob: -1 }],
+    });
+  });
+  const res = await account.fetch(audio);
+  assert.equal(language, null);
+  assert.equal(res.status, 422);
+  assert.equal((await res.json()).code, "no_speech");
+  assert.equal(
+    (
+      await (
+        await account.fetch(new Request("https://internal/api/account"))
+      ).json()
+    ).tools.audio.used,
+    0,
+  );
+});
+test("imagem aproveita referência explícita e conserva o pedido se a preparação falhar", async (t) => {
+  const { visualPrompt } = await import("./media.js");
+  let request;
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    request = JSON.parse(JSON.parse(init.body).contents[0].parts[0].text);
+    return Response.json({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: { parts: [{ text: "Red cup on a table." }] },
+        },
+      ],
+    });
+  });
+  const e = { GEMINI_API_KEY: "fixture" };
+  assert.equal(
+    await visualPrompt(e, "Essa na mesa", "Xícara vermelha"),
+    "Red cup on a table.",
+  );
+  assert.deepEqual(request, {
+    request: "Essa na mesa",
+    context: "Xícara vermelha",
+  });
+  assert.equal(
+    await visualPrompt({}, "Retrato de uma mulher", ""),
+    "Retrato de uma mulher",
+  );
+});
+test("anexos limitam formato, tamanho e quantidade, sem incluir texto ou nome na pesquisa", async () => {
+  const { validateFiles } = await import("./uploads.js");
+  const { attachmentText } = await import("../js/attachments.js");
+  const pdf = { mimeType: "application/pdf", data: btoa("%PDF-1.4\nsample") };
+  assert.deepEqual(validateFiles([pdf]), [pdf]);
+  for (const f of [
+    [{ ...pdf, data: "___________!" }],
+    [{ ...pdf, mimeType: "image/png" }],
+    [{ ...pdf, mimeType: "constructor" }],
+    [{ ...pdf, data: "a".repeat(8388612) }],
+    Array(5).fill(pdf),
+    null,
+  ]) {
+    assert.throws(() => validateFiles(f), { code: "invalid_file" });
+  }
+  const ask = "Pesquise o que é astronomia";
+  const files = {
+    items: [
+      { name: "secreto.txt", text: "ingrediente privado" },
+      { name: "teste.pdf", mime: pdf.mimeType },
+    ],
+  };
+  const q = interpret(
+    conversation(ask + attachmentText(files, true)),
+    "web",
+  ).query;
+  assert.equal(q, interpret(conversation(ask), "web").query);
+  assert.doesNotMatch(q, /privado|secreto|teste/);
+});
+test("anexos chegam ao modelo junto da pergunta, sem nomes internos no fluxo de resposta", async (t) => {
+  let parts, url;
+  const { account } = serve(storage(), { ...env, GEMINI_API_KEY: "fixture" });
+  t.mock.method(globalThis, "fetch", async (target, init) => {
+    url = target;
+    parts = JSON.parse(init.body).contents.at(-1).parts;
+    return new Response(
+      'data: {"candidates":[{"content":{"parts":[{"text":"Arquivo recebido."}]},"finishReason":"STOP"}]}\n\n',
+    );
+  });
+  const pdf = { mimeType: "application/pdf", data: btoa("%PDF-1.4\nsample") };
+  const res = await account.fetch(
+    new Request("https://account.internal/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        messages: conversation("Analise o documento"),
+        files: [pdf],
+        search: "off",
+      }),
+    }),
+  );
+  const reply = await res.text();
+  assert.match(url, /streamGenerateContent/);
+  assert.deepEqual(parts.at(-1), { inlineData: pdf });
+  assert.match(parts.at(-2).text, /Analise o documento/);
+  assert.match(reply, /Arquivo recebido/);
+  assert.doesNotMatch(reply, /gemini|groq|gpt-oss/i);
+});
+test("o seletor e a atividade de conversas antigas usam apenas a identidade do plano", async () => {
+  const { modePicker, activityRows, selectorLabel } =
+    await import("../js/activity.js");
+  for (const tier of ["essential", "prisma", "apex"]) {
+    const html =
+      selectorLabel(tier, "max") +
+      modePicker("max") +
+      activityRows({
+        tier,
+        mode: "max",
+        model: "GPT-OSS 120B",
+        times: { generating: 150 },
+      });
+    assert.match(html, /Revolutx/);
+    assert.match(html, /Automático/);
+    assert.match(html, /Instantâneo/);
+    assert.match(html, /Máximo/);
+    assert.doesNotMatch(html, /Modelo principal|gemini|groq|gpt-oss/i);
+  }
 });

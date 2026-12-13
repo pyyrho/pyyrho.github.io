@@ -1,6 +1,6 @@
 import { esc, icon } from "./icons.js";
 import { plans, isPaid } from "./plan-catalog.js";
-import { modeKey, responseModes, modelNames } from "./response-options.js";
+import { modeKey, responseModes } from "./response-options.js";
 
 const descriptions = {
   auto: "Ajusta o esforço à pergunta. Prioriza rapidez nas conversas do dia a dia.",
@@ -23,23 +23,9 @@ export function selectorLabel(tier, effort) {
     icon("down", 14)
   );
 }
-export function modePicker(tier, effort, provider) {
-  const model =
-    provider === "cloudflare"
-      ? isPaid(tier)
-        ? "Llama 3.3 70B"
-        : "Gemma 4 26B"
-      : provider === "groq"
-        ? isPaid(tier)
-          ? "GPT-OSS 120B"
-          : "GPT-OSS 20B"
-        : provider === "gemini" && tier === "prisma"
-          ? "Gemini 3.8 Flash"
-          : modelNames[tier];
+export function modePicker(effort) {
   return (
-    '<p class="help">Modelo principal · ' +
-    model +
-    '</p><div class="mode-choices">' +
+    '<div class="mode-choices">' +
     Object.entries(responseModes)
       .map(
         ([key, label]) =>
@@ -64,7 +50,7 @@ const stages = {
   sent: "Pedido enviado",
   searching: "Buscando fontes",
   reading: "Fontes encontradas",
-  generating: "Modelo conectado",
+  generating: "Preparando a resposta",
   writing: "Início da resposta",
   complete: "Resposta concluída",
   stopped: "Resposta interrompida",
@@ -93,8 +79,6 @@ export function stage(request, kind, event) {
       ? request.firstTextMs
       : Math.round(performance.now() - request.started);
   if (kind === "reading") request.activity.count = event?.sources?.length || 0;
-  if (kind === "generating" && typeof event?.model === "string")
-    request.activity.model = event.model.slice(0, 80);
 }
 export function thinking(item, live = false) {
   const data = item.activity;
@@ -138,8 +122,6 @@ export function activityRows(data) {
             data.count === 1
               ? "1 fonte encontrada"
               : data.count + " fontes encontradas";
-        if (k === "generating" && data.model)
-          label += "<small>" + esc(String(data.model)) + "</small>";
         return (
           "<li><span>" +
           label +

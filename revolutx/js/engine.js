@@ -1,3 +1,4 @@
+import { attachmentText } from "./attachments.js";
 import { chooseNotes } from "./chat-memory.js";
 import { modes } from "./catalog.js";
 import { hostedReply } from "./hosting.js";
@@ -37,9 +38,7 @@ export function context(messages, memories, mode, local, preferences = "") {
             )
             .join("\n")
         : "") +
-      (m.file
-        ? "\n\nAnexo de texto (" + m.file.name + "):\n" + m.file.text
-        : "");
+      (m.file ? attachmentText(m.file, m === messages.at(-1)) : "");
     if (
       history.length >= 198 ||
       (history.length && used + content.length > remaining)

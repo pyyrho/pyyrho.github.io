@@ -26,7 +26,7 @@ import {
   notifyReply,
 } from "./mobile.js";
 import { updateRegion } from "./regions.js";
-import { googleClient, selectOwnerPlan, primaryModel } from "./hosting.js";
+import { googleClient, selectOwnerPlan } from "./hosting.js";
 import {
   displayName,
   avatar,
@@ -69,7 +69,24 @@ import {
   speechAvailable,
 } from "./studio-tools.js";
 import { authForm, mountGoogle, videoForm, videoMarkup } from "./native-ui.js";
-import { enter, leave, savedSession, videoRequest } from "./hosting.js";
+import {
+  addFiles,
+  entries,
+  label as fileNames,
+  persistFiles,
+  inlineFiles,
+  fileList,
+  showFile,
+  thumbnails,
+  eraseFiles,
+} from "./attachments.js";
+import {
+  enter,
+  leave,
+  savedSession,
+  videoRequest,
+  audioLanguage,
+} from "./hosting.js";
 import { playIntro } from "./intro.js";
 import { renderReply } from "./rich-text.js";
 import {
@@ -425,6 +442,7 @@ function empty(ico, title, desc, action = "", label = "") {
     "</div>"
   );
 }
+let readingFiles = false;
 let imageMode = false,
   audioPending = false,
   voiceCycle = 0;
@@ -521,10 +539,7 @@ function refreshSelector() {
   const target = $("#effort");
   if (target) updateRegion(target, selectorLabel(currentTier(), effort()));
   if (modal.open && modal.querySelector(".mode-choices"))
-    show(
-      plans[currentTier()].name,
-      modePicker(currentTier(), effort(), primaryModel(currentTier())),
-    );
+    show(plans[currentTier()].name, modePicker(effort()));
 }
 function composer() {
   const isJob =
@@ -562,13 +577,7 @@ function composer() {
   );
 }
 function fileChip() {
-  return attachment
-    ? '<span class="filechip">' +
-        icon("file", 14) +
-        esc(attachment.name) +
-        smallButton("unfile", "Remover anexo", "close") +
-        "</span>"
-    : "";
+  return fileList(attachment, true);
 }
 function cards() {
   return (
@@ -869,7 +878,7 @@ function about() {
     '<section class="section"><div class="section-header"><h2>Como o estúdio trabalha</h2></div><div class="list">' +
     setting(
       "Conversa com contexto",
-      "O modelo recebe as mensagens recentes que cabem no contexto e os anexos de texto incluídos no pedido.",
+      "O modelo recebe as mensagens recentes que cabem no contexto e os anexos compatíveis enviados com o pedido.",
       button("new", "Abrir console", "chat"),
     ) +
     setting(
@@ -913,7 +922,7 @@ function settings() {
       "Configurações",
       "Gerencie sua conta, o motor de IA e os dados do estúdio.",
     ) +
-    '<h2 class="group-title">Inteligência e interface</h2><div class="list">' +
+    '<h2 class="group-title">Inteligência e interface</h2><div class="list settings-list">' +
     setting(
       "Plano e consumo",
       "Consulte as mensagens disponíveis e gerencie sua assinatura.",
@@ -926,7 +935,7 @@ function settings() {
       button("go", "Personalizar", "sliders", "outline", "personalizacao"),
     ) +
     "</div>" +
-    '<h2 class="group-title">Conta e dados</h2><div class="list">' +
+    '<h2 class="group-title">Conta e dados</h2><div class="list settings-list">' +
     setting(
       "Perfil",
       user
@@ -1072,12 +1081,7 @@ function msgView(m) {
     imageMarkup(m) +
     videoMarkup(m) +
     sourceList(m.sources) +
-    (m.file
-      ? '<span class="filechip">' +
-        icon("file", 13) +
-        esc(m.file.name) +
-        "</span>"
-      : "") +
+    fileList(m.file) +
     (m.interrupted
       ? '<small class="muted">Resposta interrompida</small>'
       : "") +
@@ -1266,6 +1270,7 @@ function render() {
     changed,
   );
   if (quick) drawVoice();
+  void thumbnails(db.scope, attachment);
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
@@ -1727,7 +1732,27 @@ function scrollChat() {
     if (box) box.scrollTop = box.scrollHeight;
   });
 }
+function visualReference(turns) {
+  const question = turns.at(-1)?.text || "";
+  if (
+    !/\b(?:isso|disso|dessa|desse|deste|dela|dele|delas|deles|essa|esse|nela|nele|mesm[ao]s?|anterior|acima|refa[çc]a|outra vez|repita|ele|ela|eles|elas|descrit[oa]|conversamos)\b/i.test(
+      question,
+    )
+  )
+    return "";
+  return turns
+    .slice(0, -1)
+    .filter((m) => !m.memoryEvent && !m.file && !m.imageId && m.text)
+    .slice(-3)
+    .map((m) => m.text.slice(0, 650))
+    .join("\n")
+    .slice(-1600);
+}
 async function submit(retry = false) {
+  if (readingFiles) {
+    notice("Aguarde a preparação dos arquivos.");
+    return;
+  }
   if (quick) return;
   if (job) {
     notice("Há uma resposta em andamento.");
@@ -1792,14 +1817,19 @@ async function submit(retry = false) {
   const wantsImage = retry
     ? Boolean(lastTurn?.art)
     : imageMode ||
-      /^(?:gere|gerar|crie|criar|desenhe)\s+(?:(?:uma?|a)\s+)?(?:imagem|ilustração|foto|desenho)\b/i.test(
-        question,
-      );
+      (!attachment &&
+        /^(?:gere|gerar|crie|criar|desenhe)\s+(?:(?:uma?|a)\s+)?(?:imagem|ilustração|foto|desenho)\b/i.test(
+          question,
+        ));
   if (wantsImage && !toolReady("image")) {
     notice("A criação de imagens depende da ativação do servidor do estúdio.");
     return;
   }
-  if (wantsImage && (question.length > 2048 || attachment)) {
+  if (wantsImage && !retry && attachment) {
+    notice("Remova os anexos para criar uma imagem a partir de texto.");
+    return;
+  }
+  if (wantsImage && question.length > 2048) {
     notice("Use uma descrição de até 2048 caracteres para criar a imagem.");
     return;
   }
@@ -1851,10 +1881,23 @@ async function submit(retry = false) {
   };
   job = request;
   try {
+    const attached = retry ? lastTurn?.file : attachment;
+    const payload = await inlineFiles(request.scope, attached);
+    if (payload.length && !toolReady("files"))
+      throw Error(
+        "A leitura de mídias está indisponível. Aguarde e tente novamente.",
+      );
+    const stored = retry ? null : await persistFiles(request.scope, attached);
+    if (
+      request.scope !== db.scope ||
+      (cid && cid !== request.cid) ||
+      request.controller.signal.aborted
+    )
+      return;
     if (!cid) {
       cid = request.cid;
       await db.write("thread", cid, {
-        title: (question || attachment?.name || "Conversa")
+        title: (question || attached?.name || "Conversa")
           .replace(/\s+/g, " ")
           .slice(0, 66),
         mode,
@@ -1865,8 +1908,12 @@ async function submit(retry = false) {
     if (!retry) {
       await db.write("msg", id(), {
         role: "user",
-        text: question || "Analise o arquivo anexado.",
-        file: attachment,
+        text:
+          question ||
+          (entries(attached).length > 1
+            ? "Analise os arquivos anexados."
+            : "Analise o arquivo anexado."),
+        file: stored,
         search: db.pref("search-mode", "auto"),
         art: wantsImage,
         ...(command ? { memoryEvent: true } : {}),
@@ -1907,6 +1954,7 @@ async function submit(retry = false) {
         turnId,
         request.scope,
         request.controller.signal,
+        visualReference(turns),
       );
       if (db.scope === request.scope)
         await db.write("msg", id(), {
@@ -1968,11 +2016,15 @@ async function submit(retry = false) {
       },
       turnId,
       {
+        files: payload,
         format: settingValue("format"),
         effort: request.activity.mode,
         tone: settingValue("tone"),
         onStage: (event) => refreshActivity(request, event.status, event),
-        search: turns.at(-1)?.search || db.pref("search-mode", "auto"),
+        search:
+          attached && turns.at(-1)?.search === "auto"
+            ? "off"
+            : turns.at(-1)?.search || db.pref("search-mode", "auto"),
         onUsage: (data) => updateQuota(data, request.scope),
         onSources: (rows) => {
           request.sources = uniqueSources(rows, 8);
@@ -2249,11 +2301,24 @@ async function quickVoice() {
         }
       },
       (message, recording) => (recording ? started("Gravando") : fail(message)),
+      (level) => {
+        if (!valid() || active.state !== "Gravando") return;
+        const bars = $("#quick-voice .quick-bars");
+        if (!bars) return;
+        bars.classList.add("live-level");
+        const levels = (active.levels ??= Array(9).fill(0));
+        levels.shift();
+        levels.push(level);
+        Array.from(bars.children).forEach(
+          (bar, i) => (bar.style.height = 3 + levels[i] * 23 + "px"),
+        );
+      },
     );
   } else {
     try {
       const speech = (active.speech = new Speech());
-      speech.lang = "pt-BR";
+      speech.lang =
+        audioLanguage() === "pt" ? "pt-BR" : navigator.language || "pt-BR";
       speech.continuous = true;
       speech.interimResults = true;
       let text = "";
@@ -2261,8 +2326,17 @@ async function quickVoice() {
       speech.onresult = (e) => {
         text = Array.from(e.results, (row) => row[0].transcript).join(" ");
       };
-      speech.onerror = () =>
-        fail("Confira a permissão do microfone e tente novamente.");
+      speech.onerror = (e) => {
+        if (text.trim()) done(text);
+        else
+          fail(
+            e.error === "no-speech"
+              ? "Não ouvi sua fala. Aproxime o microfone e tente novamente."
+              : e.error === "network"
+                ? "O ditado do navegador perdeu a conexão. Tente gravar novamente."
+                : "Confira a permissão do microfone e tente novamente.",
+          );
+      };
       speech.onend = () => done(text);
       active.limit = setTimeout(() => {
         if (valid()) finishQuick();
@@ -2284,7 +2358,17 @@ function voiceDialog() {
     window.SpeechRecognition || window.webkitSpeechRecognition;
   show(
     "Áudio e ditado",
-    '<p class="help">A transcrição entra no rascunho para você revisar antes de enviar.</p><div class="option-list">' +
+    '<p class="help">Revise o texto no rascunho antes de enviar.</p><div class="option-list voice-options">' +
+      (available && user
+        ? button(
+            "speech-language",
+            "Idioma · " +
+              (audioLanguage() === "pt"
+                ? "Português (Brasil)"
+                : "Detectar idioma"),
+            "globe",
+          )
+        : "") +
       (available
         ? user
           ? (recordingAvailable()
@@ -2376,7 +2460,7 @@ function dictate() {
   const r = new Speech();
   const cycle = voiceCycle;
   dictation = r;
-  r.lang = "pt-BR";
+  r.lang = audioLanguage() === "pt" ? "pt-BR" : navigator.language || "pt-BR";
   r.interimResults = false;
   r.onresult = (e) => {
     if (cycle === voiceCycle) mergeTranscript(e.results[0][0].transcript);
@@ -2405,7 +2489,7 @@ function updateSwitch(act, key, on) {
   element.setAttribute("aria-checked", String(on));
   element.closest(".memory-row")?.classList.toggle("inactive", !on);
 }
-async function dispatch(act, key = "") {
+async function dispatch(act, key = "", target) {
   switch (act) {
     case "notifications": {
       try {
@@ -2419,10 +2503,7 @@ async function dispatch(act, key = "") {
       break;
     }
     case "effort":
-      show(
-        plans[currentTier()].name,
-        modePicker(currentTier(), effort(), primaryModel(currentTier())),
-      );
+      show(plans[currentTier()].name, modePicker(effort()));
       break;
     case "choose-effort":
       if (!Object.hasOwn(responseModes, key)) break;
@@ -2499,36 +2580,48 @@ async function dispatch(act, key = "") {
       render();
       break;
     }
-    case "studio-tools":
+    case "studio-tools": {
+      const tool = (act, name, glyph, value = "", arg = "") =>
+        '<button type="button" data-act="' +
+        act +
+        '" data-id="' +
+        arg +
+        '">' +
+        icon(glyph, 20) +
+        "<span>" +
+        esc(name) +
+        "</span>" +
+        (value ? "<small>" + esc(value) + "</small>" : "") +
+        icon("chevron", 16) +
+        "</button>";
       show(
         "Ferramentas de conversa",
-        '<div class="option-list">' +
-          button(
-            "search-settings",
-            "Pesquisa · " + searchModes[db.pref("search-mode", "auto")],
-            "globe",
-          ) +
-          button("modes", "Modo de resposta · " + modes[mode].name, "sliders") +
-          button("file", "Anexar texto ou código", "clip") +
-          button("voice-tools", "Áudio e ditado", "mic") +
-          (toolReady("video")
-            ? button("video-form", "Criar vídeo", "image")
-            : "") +
-          button(
+        '<div class="tool-sections"><div class="attachment-choices">' +
+          button("photo", "Fotos", "image", "outline") +
+          button("file", "Arquivos", "clip", "outline") +
+          '</div><div class="tool-rows">' +
+          tool(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
-            "image",
+            "spark",
           ) +
-          button(
-            "go",
-            "Abrir bases de pesquisa",
-            "library",
-            "outline",
-            "pesquisa",
+          tool("voice-tools", "Áudio e ditado", "mic") +
+          (toolReady("video")
+            ? tool("video-form", "Criar vídeo", "play")
+            : "") +
+          '</div><div class="tool-rows">' +
+          tool(
+            "search-settings",
+            "Pesquisa",
+            "globe",
+            searchModes[db.pref("search-mode", "auto")],
           ) +
-          "</div>",
+          tool("modes", "Modo de resposta", "sliders", modes[mode].name) +
+          tool("go", "Bases de pesquisa", "library", "", "pesquisa") +
+          '</div><p class="file-hint">Até 4 anexos por envio, com 6 MB no total. Fotos, PDFs, documentos, planilhas, texto e código.</p></div>',
       );
       break;
+    }
     case "search-settings":
       show(
         "Pesquisa na conversa",
@@ -2563,6 +2656,11 @@ async function dispatch(act, key = "") {
         );
         break;
       }
+      if (!imageMode && attachment) {
+        dismiss();
+        notice("Remova os anexos para iniciar a criação por texto.");
+        break;
+      }
       imageMode = !imageMode;
       dismiss();
       render();
@@ -2580,27 +2678,16 @@ async function dispatch(act, key = "") {
     case "voice-tools":
       voiceDialog();
       break;
-    case "start-voice": {
-      if (audioPending || !user || !toolReady("audio")) break;
-      const state = $("#voice-state");
-      if (!state) break;
-      const cycle = voiceCycle;
-      const group = state.previousElementSibling;
-      group.innerHTML =
-        button("finish-voice", "Concluir e transcrever", "check") +
-        button("close", "Descartar gravação", "close");
-      await startVoice(
-        (file) => {
-          if (cycle === voiceCycle) void transcribe(file);
-        },
-        (msg) => {
-          if (state.isConnected) state.textContent = msg;
-        },
-      );
+    case "start-voice":
+      dismiss();
+      await quickVoice();
       break;
-    }
-    case "finish-voice":
-      stopVoice();
+    case "speech-language":
+      safeStorage.set(
+        "rx-audio-language",
+        audioLanguage() === "pt" ? "auto" : "pt",
+      );
+      voiceDialog();
       break;
     case "pick-audio":
       if (!audioPending) $("#audio-upload").click();
@@ -2771,13 +2858,26 @@ async function dispatch(act, key = "") {
       $("#prompt")?.focus();
       break;
     case "file":
+    case "photo":
       dismiss();
-      $("#file").click();
+      document.getElementById(act).click();
       break;
-    case "unfile":
-      attachment = null;
-      $("#attached").innerHTML = "";
+    case "open-file": {
+      const row = target.closest("[data-message]");
+      const doc = row ? db.own("msg", row.dataset.message)?.file : attachment;
+      try {
+        await showFile(db.scope, entries(doc)[Number(key)]);
+      } catch (e) {
+        notice(e.message);
+      }
       break;
+    }
+    case "unfile": {
+      const items = entries(attachment).filter((item, i) => i !== Number(key));
+      attachment = items.length ? { items, name: fileNames({ items }) } : null;
+      render();
+      break;
+    }
     case "stop":
       job?.controller.abort();
       break;
@@ -2920,6 +3020,7 @@ async function dispatch(act, key = "") {
       }
       for (const msg of msgs(key)) {
         if (msg.imageId) await eraseArt(db.scope, msg.imageId);
+        if (msg.file) await eraseFiles(db.scope, msg.file);
         await db.write("msg", msg.id, null);
       }
       await db.write("thread", key, null);
@@ -3096,7 +3197,9 @@ document.addEventListener("click", (e) => {
   const target = e.target.closest("[data-act]");
   if (!target) return;
   e.preventDefault();
-  void dispatch(target.dataset.act, target.dataset.id || "").catch(failure);
+  void dispatch(target.dataset.act, target.dataset.id || "", target).catch(
+    failure,
+  );
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -3233,27 +3336,58 @@ $("#audio-upload").addEventListener("change", (e) => {
   e.target.value = "";
   if (f) void transcribe(f);
 });
-$("#file").addEventListener("change", async (e) => {
-  const f = e.target.files?.[0];
-  e.target.value = "";
-  if (!f) return;
-  if (
-    f.size > 48 * 1024 ||
-    !/\.(txt|md|csv|json|js|ts|py|html|css|log)$/i.test(f.name)
-  ) {
-    notice("Escolha um arquivo de texto de até 48 KB.");
+async function attachFiles(files) {
+  if (!files.length || readingFiles || !$("#composer")) return;
+  if (quick || job) {
+    notice("Conclua o pedido atual antes de anexar.");
     return;
   }
+  const scope = db.scope,
+    key = draftKey,
+    previous = attachment;
+  readingFiles = true;
+  const slot = $("#attached");
+  slot.setAttribute("aria-busy", "true");
   try {
-    const text = await f.text();
-    if (text.includes("\u0000")) throw new Error();
-    attachment = { name: f.name, text };
-    $("#attached").innerHTML = fileChip();
-    $("#prompt")?.focus();
-  } catch {
-    notice("Não foi possível ler o arquivo como texto.");
+    const pending = await addFiles(previous, files);
+    if (scope !== db.scope || draftKey !== key || previous !== attachment)
+      return;
+    attachment = pending;
+    imageMode = false;
+    render();
+    if (entries(pending).some((i) => i.local))
+      notice(
+        "Formato sem leitura automática. O arquivo fica no aparelho e só o nome vai ao chat.",
+      );
+  } catch (e) {
+    notice(e.message || "Não consegui abrir o anexo.");
+  } finally {
+    readingFiles = false;
+    slot.removeAttribute("aria-busy");
   }
+}
+for (const el of [$("#file"), $("#photo")])
+  el.onchange = () => {
+    const files = Array.from(el.files || []);
+    el.value = "";
+    void attachFiles(files);
+  };
+document.addEventListener("paste", (e) => {
+  if (!e.target.closest("#composer") || !e.clipboardData?.files.length) return;
+  e.preventDefault();
+  void attachFiles(Array.from(e.clipboardData.files));
 });
+for (const name of ["dragover", "drop"])
+  document.addEventListener(name, (e) => {
+    if (
+      !$("#composer") ||
+      modal.open ||
+      !e.dataTransfer?.types.includes("Files")
+    )
+      return;
+    e.preventDefault();
+    if (name === "drop") void attachFiles(Array.from(e.dataTransfer.files));
+  });
 modal.addEventListener("click", (e) => {
   if (e.target === modal) {
     const r = modal.getBoundingClientRect();

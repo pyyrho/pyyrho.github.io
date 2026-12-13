@@ -54,7 +54,7 @@ async function cloudflareCompletion(tier, messages, env) {
     const reason =
       detail === "3036"
         ? "A franquia diária de IA do estúdio foi usada."
-        : "A Cloudflare não conseguiu iniciar a resposta.";
+        : "O Revolutx não conseguiu iniciar a resposta.";
     throw new ServiceError(
       detail === "3036" ? 429 : 503,
       "hosted_model",
@@ -65,16 +65,19 @@ async function cloudflareCompletion(tier, messages, env) {
   }
 }
 async function requestCompletion(tier, messages, env, level) {
-  const providers = routing(env, tier);
+  const providers = routing(env, tier).filter(
+    (name) => !messages.at(-1).files?.length || name === "gemini",
+  );
+  if (!providers.length)
+    throw new ServiceError(
+      503,
+      "files_unavailable",
+      "A leitura de anexos está indisponível. Tente novamente em instantes.",
+    );
   const deadline = AbortSignal.timeout(110000);
-  const failures = [];
   for (const [index, provider] of providers.entries()) {
     if (provider === "cloudflare")
-      return {
-        response: await cloudflareCompletion(tier, messages, env),
-        provider,
-        failures,
-      };
+      return cloudflareCompletion(tier, messages, env);
     const hasNext = index + 1 < providers.length;
     const controller = new AbortController();
     deadline.addEventListener("abort", () => controller.abort(), {
@@ -108,14 +111,11 @@ async function requestCompletion(tier, messages, env, level) {
       );
     } catch (error) {
       if (!hasNext || deadline.aborted) throw error;
-      failures.push(
-        provider + (controller.signal.aborted ? ":timeout" : ":network"),
-      );
       continue;
     } finally {
       clearTimeout(timer);
     }
-    if (response.ok || !hasNext) return { response, provider, failures };
+    if (response.ok || !hasNext) return response;
     const retryable =
       [301, 302, 303, 307, 308, 401, 403, 404, 408, 429].includes(
         response.status,
@@ -127,8 +127,7 @@ async function requestCompletion(tier, messages, env, level) {
         (d) => d.reason === "API_KEY_INVALID" || d.reason === "API_KEY_EXPIRED",
       );
     }
-    if (!retryable && !badKey) return { response, provider, failures };
-    failures.push(provider + ":" + response.status);
+    if (!retryable && !badKey) return response;
     if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
   }
   throw new ServiceError(
@@ -418,6 +417,7 @@ export class RevolutxAccount {
       const {
         id,
         messages,
+        files,
         search = "auto",
         format,
         tone,
@@ -463,7 +463,11 @@ export class RevolutxAccount {
             JSON.stringify(extra),
         },
         ...messages.slice(1, -1),
-        { role: "user", content: messages.at(-1).content + criteria },
+        {
+          role: "user",
+          content: messages.at(-1).content + criteria,
+          ...(files?.length ? { files } : {}),
+        },
       ];
       const now = Date.now();
       const entry = this.ctx.storage.transactionSync(() =>
@@ -484,19 +488,8 @@ export class RevolutxAccount {
         );
       }
       const level = effortLevel(entry.tier, messages.at(-1).content, effort);
-      let model;
       const complete = async (history) => {
-        const {
-          response: r,
-          provider,
-          failures,
-        } = await requestCompletion(entry.tier, history, this.env, level);
-        model = providerModel(provider, entry.tier);
-        if (intent === "off") {
-          headers["X-Revolutx-Provider"] = provider;
-          if (failures.length)
-            headers["X-Revolutx-Fallback"] = failures.join(",");
-        }
+        const r = await requestCompletion(entry.tier, history, this.env, level);
         if (!r.ok)
           throw new ServiceError(
             r.status === 429 ? 429 : 503,
@@ -542,7 +535,7 @@ export class RevolutxAccount {
                   });
                   upstream = await complete(verified);
                 }
-                if (isPaid(entry.tier)) emit({ status: "generating", model });
+                if (isPaid(entry.tier)) emit({ status: "generating" });
                 for await (const text of streamParts(upstream)) {
                   answer += text;
                   if (answer.length > 128000) throw new Error("oversize");

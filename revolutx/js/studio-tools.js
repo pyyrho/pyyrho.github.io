@@ -1,3 +1,4 @@
+import { openViewer } from "./viewer.js";
 import { mediaRequest } from "./hosting.js";
 import { esc, icon } from "./icons.js";
 import {
@@ -147,7 +148,7 @@ function artDatabase() {
     r.onerror = () => reject(r.error);
   }));
 }
-async function art(scope, id, action, value) {
+export async function art(scope, id, action, value) {
   const db = await artDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(
@@ -168,10 +169,10 @@ async function art(scope, id, action, value) {
   });
 }
 export const eraseArt = (scope, id) => art(scope, id, "delete");
-export async function makeArt(prompt, id, scope, signal) {
+export async function makeArt(prompt, id, scope, signal, context = "") {
   const prior = await art(scope, id, "get");
   if (prior) return;
-  const data = await mediaRequest("image", prompt, id, signal);
+  const data = await mediaRequest("image", prompt, id, signal, context);
   if (
     typeof data.image !== "string" ||
     data.image.length > 1600000 ||
@@ -195,84 +196,204 @@ export async function loadArt(scope) {
     a.download = "Revolutx.jpg";
     a.className = "outline";
     a.textContent = "Baixar imagem";
-    el.replaceChildren(img, a);
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "open-art";
+    preview.setAttribute("aria-label", "Abrir e ampliar imagem");
+    preview.append(img);
+    preview.onclick = () => openViewer(image);
+    el.replaceChildren(preview, a);
   }
 }
 let recorderSession = null;
 export function closeVoice() {
-  if (recorderSession) {
-    recorderSession.discard = true;
-    recorderSession.stop?.();
-    recorderSession = null;
-  }
-}
-export async function startVoice(onBlob, status) {
-  closeVoice();
-  const session = { discard: false };
-  recorderSession = session;
-  let stream, timer;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (session.discard) {
-      stream.getTracks().forEach((t) => t.stop());
-      return;
-    }
-    const type = [
-      "audio/webm;codecs=opus",
-      "audio/mp4",
-      "audio/ogg;codecs=opus",
-    ].find((x) => MediaRecorder.isTypeSupported(x));
-    const rec = new MediaRecorder(
-        stream,
-        type ? { mimeType: type } : undefined,
-      ),
-      chunks = [];
-    let size = 0;
-    session.stop = () => {
-      clearTimeout(timer);
-      if (rec.state !== "inactive") rec.stop();
-      stream.getTracks().forEach((t) => t.stop());
-    };
-    rec.ondataavailable = (e) => {
-      size += e.data.size;
-      chunks.push(e.data);
-      if (size > 6 * 1024 * 1024) session.stop();
-    };
-    rec.onerror = () => {
-      session.discard = true;
-      session.stop();
-      status("Falha no microfone. Você pode escolher um arquivo.");
-    };
-    rec.onstop = () => {
-      clearTimeout(timer);
-      stream.getTracks().forEach((t) => t.stop());
-      if (recorderSession === session) recorderSession = null;
-      if (!session.discard)
-        onBlob(
-          new Blob(chunks, {
-            type: (
-              rec.mimeType ||
-              chunks[0]?.type ||
-              type ||
-              "audio/webm"
-            ).split(";")[0],
-          }),
-        );
-    };
-    rec.start(500);
-    timer = setTimeout(session.stop, 90000);
-    status("Gravando… Toque em Concluir quando terminar.", true);
-  } catch {
-    stream?.getTracks().forEach((t) => t.stop());
-    if (recorderSession === session) recorderSession = null;
-    status(
-      "O microfone está indisponível. Confira a permissão do navegador ou escolha um arquivo.",
-    );
-  }
+  const current = recorderSession;
+  if (!current) return;
+  recorderSession = null;
+  current.discard = true;
+  current.stop?.();
 }
 export function stopVoice() {
   recorderSession?.stop?.();
 }
+
+// Some mobile recorders label AAC/Opus inconsistently. Where decoding is
+// available, send one standard mono 16 kHz WAV, otherwise keep native bytes.
+export async function prepareVoice(blob) {
+  if (!blob?.size)
+    throw Error("Não recebi áudio. Grave novamente após o microfone abrir.");
+  const Offline =
+    window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Offline) return blob;
+  let buffer;
+  try {
+    buffer = await new Offline(1, 1, 16000).decodeAudioData(
+      await blob.arrayBuffer(),
+    );
+  } catch {
+    return blob;
+  }
+  if (!buffer || buffer.duration > 93) return blob;
+  if (buffer.duration < 0.33)
+    throw Error("A gravação foi muito curta. Fale após aparecer Gravando.");
+  const samples = buffer.length,
+    pcm = new Float32Array(samples);
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const source = buffer.getChannelData(ch);
+    for (let i = 0; i < samples; i++)
+      pcm[i] += source[i] / buffer.numberOfChannels;
+  }
+  let peak = 0,
+    voiced = 0;
+  for (const v of pcm) {
+    peak = Math.max(peak, Math.abs(v));
+    if (Math.abs(v) > 0.002) voiced++;
+  }
+  if (peak < 0.003 || voiced < 40)
+    throw Error(
+      "Não captei sua voz. Aproxime o microfone ou confira o fone conectado.",
+    );
+  const gain = Math.min(6, 0.93 / peak);
+  const wav = new ArrayBuffer(44 + samples * 2),
+    view = new DataView(wav);
+  const str = (n, s) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(n + i, s.charCodeAt(i));
+  };
+  const u16 = (n, v) => view.setUint16(n, v, true),
+    u32 = (n, v) => view.setUint32(n, v, true);
+  str(0, "RIFF");
+  u32(4, wav.byteLength - 8);
+  str(8, "WAVEfmt ");
+  u32(16, 16);
+  u16(20, 1);
+  u16(22, 1);
+  u32(24, buffer.sampleRate);
+  u32(28, 2 * buffer.sampleRate);
+  u16(32, 2);
+  u16(34, 16);
+  str(36, "data");
+  u32(40, 2 * samples);
+  for (let i = 0; i < samples; i++)
+    view.setInt16(44 + i * 2, Math.round(pcm[i] * gain * 32767), true);
+  return new Blob([wav], { type: "audio/wav" });
+}
+export async function startVoice(onBlob, status, onLevel) {
+  closeVoice();
+  const session = { discard: false };
+  recorderSession = session;
+  let stream,
+    ctx,
+    meter,
+    timer,
+    rec,
+    stopped = false;
+  function cleanup() {
+    clearTimeout(timer);
+    clearInterval(meter);
+    stream?.getTracks().forEach((t) => t.stop());
+    if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
+    ctx = null;
+  }
+  function fail(message) {
+    cleanup();
+    if (recorderSession !== session) return;
+    recorderSession = null;
+    session.discard = true;
+    status(message);
+  }
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (Audio && onLevel)
+      try {
+        ctx = new Audio();
+        void ctx.resume().catch(() => {});
+      } catch {}
+    session.stop = () => {
+      if (stopped) return;
+      stopped = true;
+      if (rec?.state === "recording") rec.stop();
+      cleanup();
+    };
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: { ideal: 1 },
+        autoGainControl: { ideal: true },
+        echoCancellation: { ideal: true },
+        noiseSuppression: { ideal: true },
+      },
+    });
+    if (session.discard || stopped) {
+      cleanup();
+      return;
+    }
+    const types = [
+      "audio/webm;codecs=opus",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+    ];
+    for (const type of types) {
+      if (!MediaRecorder.isTypeSupported?.(type)) continue;
+      try {
+        rec = new MediaRecorder(stream, {
+          mimeType: type,
+          audioBitsPerSecond: 96000,
+        });
+        break;
+      } catch {}
+    }
+    rec ??= new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    rec.onerror = () =>
+      fail(
+        "O microfone foi interrompido. Reconecte o fone ou tente outra vez.",
+      );
+    rec.onstop = async () => {
+      cleanup();
+      if (session.discard) return;
+      try {
+        const type = (rec.mimeType || chunks[0]?.type || "audio/webm")
+          .split(";")[0]
+          .toLowerCase();
+        const file = await prepareVoice(new Blob(chunks, { type }));
+        if (session.discard) return;
+        if (recorderSession === session) recorderSession = null;
+        await onBlob(file);
+      } catch (error) {
+        fail(error.message);
+      }
+    };
+    rec.start();
+    timer = setTimeout(session.stop, 90000);
+    status("Gravando… Toque em Concluir quando terminar.", true);
+    if (ctx && onLevel)
+      try {
+        const node = ctx.createAnalyser(),
+          source = ctx.createMediaStreamSource(stream);
+        node.fftSize = 1024;
+        source.connect(node);
+        const arr = new Uint8Array(node.fftSize);
+        meter = setInterval(() => {
+          if (ctx?.state !== "running") return;
+          node.getByteTimeDomainData(arr);
+          let sum = 0;
+          for (const v of arr) sum += (v - 128) ** 2;
+          onLevel(Math.min(1, Math.sqrt(sum / arr.length) / 13));
+        }, 65);
+      } catch {}
+  } catch (error) {
+    fail(
+      error.name === "NotAllowedError"
+        ? "Permita o microfone nas configurações do navegador e do aparelho."
+        : error.name === "NotReadableError"
+          ? "O microfone está ocupado. Feche outros apps de gravação e tente novamente."
+          : "Microfone indisponível. Confira o dispositivo ou escolha um arquivo de áudio.",
+    );
+  }
+}
+
 export function speechAvailable() {
   return Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 }
@@ -300,6 +421,7 @@ export async function eraseAccountImages(id) {
     tx.onerror = tx.onabort = () => reject(tx.error);
   });
   db.close();
+  images = null;
 }
 
 export async function copyAccountImages(from, to) {
@@ -326,4 +448,5 @@ export async function copyAccountImages(from, to) {
     tx.onabort = tx.onerror = () => reject(tx.error);
   });
   db.close();
+  images = null;
 }

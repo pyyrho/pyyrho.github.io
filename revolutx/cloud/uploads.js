@@ -1,0 +1,45 @@
+import { ServiceError } from "./billing.js";
+
+// Inline data goes only to the answering model, never to search or sync.
+export const chatLimit = 410000 + 8 * 1024 * 1024;
+const signatures = {
+  "image/jpeg": (s) => s.startsWith("\xff\xd8\xff"),
+  "image/png": (s) => s.startsWith("\x89PNG\r\n\x1a\n"),
+  "image/webp": (s) => s.startsWith("RIFF") && s.slice(8, 12) === "WEBP",
+  "image/heic": (s) => /^....ftyp(heic|heix|hevc|hevx|mif1|msf1)/s.test(s),
+  "application/pdf": (s) => s.startsWith("%PDF-"),
+  "audio/wav": (s) => s.startsWith("RIFF") && s.slice(8, 12) === "WAVE",
+  "audio/mpeg": (s) =>
+    s.startsWith("ID3") ||
+    (s.charCodeAt(0) === 255 && (s.charCodeAt(1) & 224) === 224),
+  "audio/ogg": (s) => s.startsWith("OggS"),
+  "audio/flac": (s) => s.startsWith("fLaC"),
+  "video/mp4": (s) => s.slice(4, 8) === "ftyp",
+  "video/webm": (s) => s.startsWith("\x1a\x45\xdf\xa3"),
+};
+export function validateFiles(files) {
+  const invalid = () => {
+    throw new ServiceError(
+      400,
+      "invalid_file",
+      "Confira o formato dos anexos. Envie até 4 arquivos com 6 MB no total.",
+    );
+  };
+  if (!Array.isArray(files) || files.length > 4) invalid();
+  let size = 0;
+  return files.map((file) => {
+    const { data, mimeType } = file || {};
+    if (
+      typeof mimeType !== "string" ||
+      !Object.hasOwn(signatures, mimeType) ||
+      typeof data !== "string" ||
+      data.length < 12 ||
+      data.length % 4 ||
+      (size += data.length) > 8388608 ||
+      /[^A-Za-z0-9+/]/.test(data.replace(/={1,2}$/, ""))
+    )
+      invalid();
+    if (!signatures[mimeType](atob(data.slice(0, 48)))) invalid();
+    return { mimeType, data };
+  });
+}

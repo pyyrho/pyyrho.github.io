@@ -1,6 +1,6 @@
 # Revolutx Studio
 
-Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de texto e instalação como aplicativo web.
+Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
 ## Atualizar o aplicativo instalado
 
@@ -55,7 +55,7 @@ A política de resposta e os testes cobrem os seguintes critérios.
 | Imagens | 1 | 5 | 5 |
 | Transcrições | 4 | 20 | 20 |
 
-Pesquisa no chat integra a mensagem. Imagem e áudio têm contadores separados. Um pedido concluído pode ser recuperado no servidor por até 15 minutos. O áudio bruto é encaminhado à Groq para transcrição. No estúdio, o arquivo de áudio não é salvo no histórico. O texto entra no rascunho e só é enviado ao chat após sua confirmação. A imagem gerada é salva neste navegador e pode ser baixada como JPEG. O histórico sincroniza a indicação de que uma imagem foi criada. O botão **Ouvir** usa as vozes disponíveis no navegador. O ditado usa o serviço de voz do navegador quando compatível.
+Pesquisa no chat integra a mensagem. Imagem e áudio têm contadores separados. Um pedido concluído pode ser recuperado no servidor por até 15 minutos. O ditado prioriza português e permite detecção automática. A gravação é convertida para WAV mono de 16 kHz quando possível e enviada para transcrição à Groq, com alternativa no Workers AI. A tentativa alternativa usa a mesma reserva de cota. No estúdio, o arquivo de áudio não é salvo no histórico. O texto entra no rascunho e só é enviado ao chat após sua confirmação. A imagem gerada é salva neste navegador e pode ser baixada como JPEG. O histórico sincroniza a indicação de que uma imagem foi criada. O botão **Ouvir** usa as vozes disponíveis no navegador. O ditado usa o serviço de voz do navegador quando compatível.
 
 ## Publicação
 
@@ -83,7 +83,7 @@ Cada mensagem, memória e favorito é um registro independente no IndexedDB. Ao 
 
 No celular, segure uma mensagem sua para copiar, editar e reenviar ou guardar uma lembrança. O menu de três pontos no chat e em **Recentes** permite renomear, fixar e excluir a conversa. Para salvar uma preferência sem usar mensagens da cota, escreva “Salve na sua memória que prefiro exemplos curtos”. O recibo permite desfazer. Para revisar, desativar ou excluir uma lembrança, abra **Memória**. Excluir uma conversa não apaga as lembranças salvas separadamente.
 
-Só entram no contexto as lembranças ativas com a opção geral ligada. Salvar uma resposta como memória exige confirmação do texto. Anexos suportados são arquivos de texto de até 48 KB. A seleção do modelo determina quanto do histórico e do anexo cabe na entrada.
+Só entram no contexto as lembranças ativas com a opção geral ligada. Salvar uma resposta como memória exige confirmação do texto. O botão **+** aceita até quatro anexos por mensagem, 6 MB no conjunto após o tratamento de fotos e 48 mil caracteres de texto extraído. Fotos, PDF e mídias compatíveis são enviados à análise multimodal. O navegador lê texto, código e documentos DOCX, XLSX, PPTX, ODT, ODS e ODP sem executar macros. Em documentos complexos, prefira PDF para manter o layout. Outros binários levam o aviso **Somente neste aparelho** e enviam apenas o nome. O histórico sincroniza texto e metadados, sem as cópias binárias. Abra imagens com um toque para ampliar ou baixar. A seleção do modelo determina quanto do histórico e do anexo cabe na entrada.
 
 O manifesto inclui ícones e atalhos. No Android e no computador, use a opção de instalação do navegador. No Safari do iPhone, use Compartilhar e Adicionar à Tela de Início. Esta distribuição é uma PWA. A abertura do aplicativo e a consulta aos dados locais podem funcionar sem conexão após a primeira visita.
 
@@ -117,9 +117,7 @@ Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOW
 
 ### Conferir as chaves
 
-O campo `ready` indica se há armazenamento e pelo menos um caminho de resposta, inclusive Workers AI. Os campos `gemini`, `groq`, `serper` e `tavily` indicam se cada chave foi encontrada. A seção `preferred` mostra o provedor que o servidor tentará primeiro em cada plano.
-
-Com `?verify=1`, a seção `catalog` consulta os catálogos do Gemini e da Groq. O resultado pode ficar em cache por um minuto. `available` indica que o modelo está visível para a chave. Para confirmar uma resposta, use o chat. Uma mensagem sem pesquisa traz o provedor que respondeu no cabeçalho HTTP `X-Revolutx-Provider`. Se houve troca, `X-Revolutx-Fallback` identifica o motivo pelo código HTTP, por `timeout` (demora) ou `network` (falha de conexão).
+O campo `ready` indica se há armazenamento e ao menos uma opção de resposta disponível. Em /api/status?verify=1, catalog informa a disponibilidade do modelo principal por plano (essential, prisma, apex). A consulta pode ficar em cache por um minuto. A disponibilidade no catálogo não garante uma resposta. O servidor escolhe o provedor internamente e informa apenas o plano no cabeçalho X-Revolutx-Plan.
 
 * `missing` indica que a chave está ausente ou vazia. Verifique a versão ativa em Produção.
 * `denied` indica que o serviço recusou o acesso. Confira a validade e as restrições da chave.

@@ -159,6 +159,8 @@ export function externalCompletion(
       if (contents.at(-1)?.role !== role) contents.push({ role, parts: [] });
       contents.at(-1).parts.push({ text: message.content });
     }
+    for (const inlineData of messages.at(-1).files || [])
+      contents.at(-1).parts.push({ inlineData });
     return fetch(
       googleBase + "/models/" + model + ":streamGenerateContent?alt=sse",
       {
@@ -230,7 +232,7 @@ export async function verifyProviders(env) {
     catalog(env, "gemini"),
     catalog(env, "groq"),
     catalog(env, "gemini", apexModel),
-  ]).then(([gemini, groq, apex]) => ({ gemini, groq, apex }));
+  ]).then(([essential, prisma, apex]) => ({ essential, prisma, apex }));
   catalogCache.set(env, { until: Date.now() + 60000, result });
   return result;
 }
