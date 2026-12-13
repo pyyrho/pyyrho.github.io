@@ -1362,3 +1362,138 @@ body:has(.compact-compose) #toast {
 body:has(dialog.rx-view[open]) {
   overflow: hidden;
 }
+
+/* References belong to the answer that used them. Keep the text selectable. */
+.answer-actions,
+.answer-sources,
+.site-stack,
+.source-site {
+  display: flex;
+  align-items: center;
+}
+.answer-actions {
+  margin: 7px 0 0 -7px;
+  flex-wrap: wrap;
+  gap: 2px;
+  color: var(--soft);
+  font: 550 0.89rem/1.3 var(--reading);
+  user-select: none;
+}
+.answer-actions button.icon {
+  width: 39px;
+  height: 42px;
+  color: inherit;
+}
+.answer-actions .ico {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.75;
+}
+.answer-sources {
+  gap: 8px;
+  min-height: 42px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.answer-actions button:is(:hover, :focus-visible) {
+  background: var(--field);
+  color: var(--text);
+}
+.site-mark {
+  display: inline-grid;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  color: white;
+  font: 650 11px/1 var(--reading);
+}
+.site-mark svg {
+  width: 78%;
+  height: 78%;
+}
+.site-stack .site-mark + .site-mark {
+  margin-left: -6px;
+}
+#dialog:has(.answer-source-list) {
+  background: var(--surface);
+  border-color: var(--line);
+  padding: 0;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  margin: 12px 12px 12px auto;
+  max-height: calc(100dvh - 24px);
+  height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+  font-family: var(--reading);
+}
+#dialog:has(.answer-source-list) .dialog-head {
+  margin: 0;
+  padding: 14px 16px 12px 21px;
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.answer-source-list {
+  padding: 0 12px max(18px, env(safe-area-inset-bottom));
+  margin: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.answer-source-list li + li {
+  border-top: 1px solid var(--line);
+}
+.answer-source-list a {
+  display: grid;
+  gap: 7px;
+  padding: 14px 10px;
+  margin-block: 4px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.answer-source-list a:is(:hover, :focus-visible) {
+  background: var(--field);
+}
+.source-site {
+  gap: 7px;
+  font-size: 0.82rem;
+}
+.source-site .site-mark {
+  border: 0;
+  width: 20px;
+  height: 20px;
+}
+.answer-source-list strong {
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 610;
+}
+.answer-source-list small {
+  color: var(--muted);
+}
+@media (max-width: 735px) {
+  #dialog:has(.answer-source-list) {
+    height: auto;
+    max-height: 82dvh;
+    width: 100vw;
+    margin: auto 0 0;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+  }
+}
+@media (max-width: 370px) {
+  .answer-actions button.icon {
+    width: 36px;
+  }
+  .answer-sources {
+    gap: 5px;
+    padding-inline: 4px;
+  }
+}

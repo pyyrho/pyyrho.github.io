@@ -53,7 +53,6 @@ import {
 import { searchModes, uniqueSources } from "./research.js";
 import { toolReady, mediaRequest } from "./hosting.js";
 import {
-  sourceList,
   searchSettings,
   researchPage,
   lookup,
@@ -89,7 +88,8 @@ import {
 } from "./hosting.js";
 import { imageRequest, visualReference } from "./visual.js";
 import { playIntro } from "./intro.js";
-import { renderReply } from "./rich-text.js";
+import { messageText, renderReply } from "./rich-text.js";
+import { answerSources, sourcesButton, sourcesPanel } from "./sources.js";
 import {
   discoverWorker,
   hasHostedEngine,
@@ -1043,6 +1043,7 @@ function threadActions(key) {
 function messageActions(key) {
   const m = db.own("msg", key);
   if (!m || m.thread !== cid) return;
+  const sources = answerSources(m);
   show(
     m.role === "user" ? "Sua mensagem" : "Resposta",
     (m.instant
@@ -1050,6 +1051,9 @@ function messageActions(key) {
       : "") +
       '<div class="chat-options">' +
       button("copy", "Copiar", "copy", "chat-option", key) +
+      (sources.length
+        ? button("answer-sources", "Ver fontes", "library", "chat-option", key)
+        : "") +
       (m.role === "user"
         ? button("edit-message", "Editar e reenviar", "pen", "chat-option", key)
         : "") +
@@ -1060,8 +1064,25 @@ function messageActions(key) {
       "</div>",
   );
 }
+function sourceActions(id, sources) {
+  if (!sources.length) return "";
+  return (
+    '<div class="answer-actions" role="group" aria-label="Ações da resposta">' +
+    smallButton("copy", "Copiar resposta", "copy", id) +
+    (speechAvailable()
+      ? smallButton("listen", "Ouvir ou parar leitura", "speaker", id)
+      : "") +
+    (navigator.share
+      ? smallButton("share-answer", "Compartilhar resposta", "share", id)
+      : "") +
+    smallButton("message-more", "Mais opções da resposta", "more", id) +
+    sourcesButton(id, sources) +
+    "</div>"
+  );
+}
 function msgView(m) {
   const mine = m.role === "user";
+  const sources = answerSources(m);
   const saved = m.memoryId && db.own("memory", m.memoryId);
   const undo = saved && m.savedAt === saved.time;
   const receipt = m.memoryEvent && !mine;
@@ -1090,17 +1111,17 @@ function msgView(m) {
       ? esc(m.text)
       : renderReply(
           m.memoryId && !saved ? "Lembrança removida." : m.text,
-          m.sources,
+          sources,
         )) +
     "</div>" +
     imageMarkup(m) +
     videoMarkup(m) +
-    sourceList(m.sources) +
     fileList(m.file) +
     (m.interrupted
       ? '<small class="muted">Resposta interrompida</small>'
       : "") +
     controls +
+    sourceActions(m.id, sources) +
     "</article>"
   );
 }
@@ -1127,7 +1148,7 @@ function liveView() {
     liveActivity(job) +
     "</div>" +
     '<div class="msg-text" id="live-text">' +
-    renderReply(job.visible, job.sources) +
+    renderReply(job.visible, job.sources, true) +
     '</div><div class="live-status" id="live-status" role="status">' +
     esc(job.progress) +
     "</div></article>"
@@ -1981,7 +2002,7 @@ async function submit(retry = false) {
         box.scrollHeight - box.clientHeight - box.scrollTop < 78 &&
         settingValue("autoScroll") !== "no";
       if (request.visible)
-        paintBlocks(target, renderReply(request.visible, request.sources));
+        paintBlocks(target, renderReply(request.visible, request.sources, true));
       const label = $("#live-status");
       if (label) label.textContent = request.visible ? "" : request.progress;
       if (stick) box.scrollTop = box.scrollHeight;
@@ -2625,6 +2646,26 @@ async function dispatch(act, key = "", target) {
     case "message-more":
       messageActions(key);
       break;
+    case "answer-sources": {
+      const message = db.own("msg", key);
+      if (message?.thread !== cid) break;
+      const sources = answerSources(message);
+      if (!sources.length) break;
+      show("Fontes", sourcesPanel(sources));
+      modal.scrollTop = 0;
+      break;
+    }
+    case "share-answer": {
+      const message = db.own("msg", key);
+      if (message?.role !== "assistant" || message.thread !== cid) break;
+      try {
+        await navigator.share({ text: messageText(message) });
+      } catch (error) {
+        if (error.name !== "AbortError")
+          notice("Não foi possível compartilhar. Use a opção de copiar.");
+      }
+      break;
+    }
     case "undo-memory": {
       const rec = db.own("msg", key);
       const saved = rec?.memoryId && db.own("memory", rec.memoryId);
@@ -2750,7 +2791,7 @@ async function dispatch(act, key = "", target) {
       break;
     case "listen":
       dismiss();
-      readAloud(db.own("msg", key)?.text || "");
+      readAloud(messageText(db.own("msg", key)));
       break;
     case "owner-plan": {
       if (!user || openingPayment) break;
@@ -3117,7 +3158,7 @@ async function dispatch(act, key = "", target) {
     case "copy":
       dismiss();
       try {
-        await navigator.clipboard.writeText(db.own("msg", key).text);
+        await navigator.clipboard.writeText(messageText(db.own("msg", key)));
         notice("Mensagem copiada.");
       } catch {
         notice(
@@ -3131,7 +3172,7 @@ async function dispatch(act, key = "", target) {
         notice("Evite guardar senhas e dados sensíveis na memória.");
         break;
       }
-      memoryDialog("", db.own("msg", key).text.slice(0, 1000));
+      memoryDialog("", messageText(db.own("msg", key)).slice(0, 1000));
       break;
   }
 }
