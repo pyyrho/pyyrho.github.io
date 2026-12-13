@@ -21,9 +21,33 @@
 #google-entry > div {
   display: flex;
   justify-content: center;
+  min-height: 40px;
   overflow: clip;
   max-width: 100%;
   border-radius: 6px;
+}
+#google-entry .google-direct {
+  display: grid;
+  grid-template-columns: 20px 1fr 20px;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  text-align: center;
+  text-decoration: none;
+  font: 500 14px/20px Roboto, Arial, sans-serif;
+}
+:root[data-theme="dark"] #google-entry .google-direct {
+  color: #e3e3e3;
+  background: #131314;
+  border-color: #8e918f;
+}
+#google-entry .google-direct:focus-visible {
+  outline-offset: -3px;
 }
 .google-feedback {
   color: var(--soft);

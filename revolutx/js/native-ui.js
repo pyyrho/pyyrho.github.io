@@ -49,6 +49,35 @@ function loadGoogle() {
     });
   return gis;
 }
+// Start only the script download for guests. Account selection still requires
+// an explicit action in the sign-in dialog.
+export function warmGoogle() {
+  if (googleClient()) void loadGoogle().catch(() => {});
+}
+
+function googleAccessLink() {
+  const link = document.createElement("a");
+  link.href = "./google-access.html";
+  link.onclick = () => {
+    try {
+      sessionStorage.setItem("rx-login-route", location.hash);
+    } catch {}
+  };
+  return link;
+}
+
+function immediateGoogleOption() {
+  const link = googleAccessLink();
+  link.className = "google-direct";
+  link.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/>
+    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.99.66-2.25 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/>
+    <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/>
+    <path fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/>
+  </svg>Continuar com o Google`;
+  return link;
+}
+
 export async function mountGoogle(target, onCredential, fallback = true) {
   if (!googleClient() || !target?.isConnected) return;
   const status = document.createElement("p"),
@@ -59,25 +88,26 @@ export async function mountGoogle(target, onCredential, fallback = true) {
   if (fallback && target.closest("dialog")) {
     const help = document.createElement("details"),
       summary = document.createElement("summary"),
-      link = document.createElement("a");
+      link = googleAccessLink();
     help.className = "google-recovery";
     summary.textContent = "Problemas com o Google?";
-    link.href = "./google-access.html";
     link.textContent = "Acessar em tela inteira";
-    link.onclick = () => {
-      try {
-        sessionStorage.setItem("rx-login-route", location.hash);
-      } catch {}
-    };
     help.append(summary, link);
     target.append(help);
+    if (!window.google?.accounts?.id) slot.append(immediateGoogleOption());
   }
   let timer,
     observer,
     width = 0;
+  const dialog = target.closest("dialog");
+  // A queued close event may arrive after the same dialog has reopened.
+  const onClose = () => {
+    if (!dialog.open || !target.isConnected) reset();
+  };
   const reset = () => {
     clearTimeout(timer);
     observer?.disconnect();
+    dialog?.removeEventListener("close", onClose);
     if (activeGoogle === attempt) activeGoogle = null;
   };
   const attempt = {
@@ -92,11 +122,12 @@ export async function mountGoogle(target, onCredential, fallback = true) {
       }
     },
   };
-  const dialog = target.closest("dialog");
-  dialog?.addEventListener("close", reset, { once: true });
+  dialog?.addEventListener("close", onClose);
   try {
-    status.textContent = "Carregando acesso pelo Google…";
-    await loadGoogle();
+    if (!window.google?.accounts?.id) {
+      if (!slot.firstChild) status.textContent = "Carregando acesso pelo Google…";
+      await loadGoogle();
+    }
     if (!target.isConnected || (dialog && !dialog.open)) return;
     activeGoogle = attempt;
     if (configuredId !== googleClient()) {

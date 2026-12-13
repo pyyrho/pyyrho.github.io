@@ -121,9 +121,11 @@ body:not(.still) .sculpt img {
 .pref-panels {
   max-width: 1060px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .prefs-group {
+  container-type: inline-size;
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 16px;
@@ -193,6 +195,45 @@ body:not(.still) .sculpt img {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+@media (min-width: 736px) {
+  .pref-row:not(.themes) {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  }
+  .pref-row:not(.themes) .pref-options {
+    display: grid;
+    align-items: stretch;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  .pref-row:not(.themes) .pref-options button {
+    padding-inline: clamp(6px, 1cqi, 12px);
+    white-space: normal;
+  }
+  .pref-row .pref-options:has([data-id^="landing/"], [data-id^="opening/"]) {
+    grid-auto-columns: auto;
+  }
+  .pref-row .pref-options:has(> :nth-child(7)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .pref-options > :nth-child(7):last-child {
+    grid-column: span 2;
+  }
+  @container (max-width: 40rem) {
+    .pref-row:not(.themes) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+  }
+  @supports not selector(:has(*)) {
+    .pref-row:not(.themes) .pref-options {
+      display: flex;
+      width: 100%;
+    }
+  }
 }
 .themes {
   display: block;
@@ -525,7 +566,7 @@ body:not(.still) .sculpt img {
   }
   .prefs-nav a {
     padding: 6px 5px;
-    font-size: 0.78rem;
+    font-size: min(0.78rem, 4.1vw);
   }
   .prefs-nav {
     margin-bottom: 16px;

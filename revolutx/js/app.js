@@ -8,7 +8,7 @@ import {
 import { eraseAccountImages, copyAccountImages } from "./studio-tools.js";
 import { updateSculpture } from "./sculpture.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
-import { instantGreeting } from "./greeting.js";
+import { homeGreeting, instantGreeting } from "./greeting.js";
 import { plans, isPaid } from "./plan-catalog.js";
 import { modeKey, responseModes } from "./response-options.js";
 import {
@@ -68,7 +68,7 @@ import {
   readAloud,
   speechAvailable,
 } from "./studio-tools.js";
-import { authForm, mountGoogle, videoForm, videoMarkup } from "./native-ui.js";
+import { authForm, mountGoogle, warmGoogle, videoForm, videoMarkup } from "./native-ui.js";
 import {
   addFiles,
   entries,
@@ -606,10 +606,24 @@ function cards() {
     "</div>"
   );
 }
+let greetingTimer;
+function refreshHomeGreeting() {
+  clearTimeout(greetingTimer);
+  if (document.hidden || page !== "inicio") return;
+  const title = $(".hero-copy h1");
+  if (!title) return;
+  const now = new Date();
+  updateRegion(title, homeGreeting(now.getHours()));
+  const next = new Date(now);
+  next.setHours(now.getHours() + 1, 0, 0, 0);
+  greetingTimer = setTimeout(refreshHomeGreeting, next - now);
+}
 function home() {
   const active = moves();
   return (
-    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>Inteligência<span class="desktop-em"> em</span><br><em><span class="mobile-em">em </span>movimento.</em></h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div><canvas id="hero-emblem"></canvas></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
+    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>' +
+    homeGreeting() +
+    '</h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div><canvas id="hero-emblem"></canvas></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
     (active ? "Pausar animação" : "Ativar animação") +
     '" title="' +
     (active ? "Pausar animação" : "Ativar animação") +
@@ -1189,9 +1203,11 @@ async function refreshPlan() {
   }
 }
 window.addEventListener("pageshow", () => {
+  refreshHomeGreeting();
   if (page === "planos") void refreshPlan();
 });
 document.addEventListener("visibilitychange", () => {
+  refreshHomeGreeting();
   if (!document.hidden && page === "planos") void refreshPlan();
 });
 function render() {
@@ -1270,6 +1286,7 @@ function render() {
       "</div>",
     changed,
   );
+  if (changed) refreshHomeGreeting();
   if (quick) drawVoice();
   void thumbnails(db.scope, attachment);
   document.title = pages[page][0] + " · Revolutx";
@@ -3533,6 +3550,7 @@ async function init() {
   discovering = discoverWorker();
   viewportHeight();
   user = savedSession()?.user || null;
+  if (!user) warmGoogle();
   bindProfile(user?.uuid);
   await importLocalAccount(user);
   await db.useScope(user ? "user-" + user.uuid : "guest");

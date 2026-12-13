@@ -1,3 +1,9 @@
+export function homeGreeting(hour = new Date().getHours()) {
+  if (hour < 5) return "E aí, coruja!<br><em>Qual é o plano?</em>";
+  const hello = hour < 12 ? "Bom dia!" : hour < 18 ? "Boa tarde!" : "Boa noite!";
+  return hello + "<br><em>Como te ajudo?</em>";
+}
+
 // A small welcome in the UI, never a model completion. Match a whole
 // greeting, and only before the user has asked about anything else.
 const hello =

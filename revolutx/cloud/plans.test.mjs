@@ -1512,6 +1512,19 @@ test("memória salva apenas por instrução explícita, sem segredos nem notas d
   );
 });
 
+test("a visão geral acompanha a hora local, inclusive na virada da madrugada", async () => {
+  const { homeGreeting } = await import("../js/greeting.js");
+  for (const [start, end, text] of [
+    [0, 4, "E aí, coruja!"],
+    [5, 11, "Bom dia!"],
+    [12, 17, "Boa tarde!"],
+    [18, 23, "Boa noite!"],
+  ]) {
+    for (let hour = start; hour <= end; hour++)
+      assert.ok(homeGreeting(hour).startsWith(text));
+  }
+});
+
 test("a saudação imediata não intercepta perguntas nem altera um assunto em curso", async () => {
   const { instantGreeting } = await import("../js/greeting.js");
   assert.equal(
