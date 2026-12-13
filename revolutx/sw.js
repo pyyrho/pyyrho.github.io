@@ -42,9 +42,20 @@ const known = new Set([...core, ...optional]);
 async function precache() {
   const cache = await caches.open(key);
   async function put(path) {
-    const uri = page(path);
+    // Both hosts serve the directory URL. The Worker redirects index.html,
+    // which would otherwise fail the entire offline installation.
+    const uri = page(path === "index.html" ? "./" : path);
     uri.searchParams.set("rx", release);
-    const response = await fetch(uri, { cache: "no-store", redirect: "error" });
+    const html = path.endsWith(".html") && path !== "index.html";
+    let response = await fetch(uri, {
+      cache: "no-store",
+      redirect: html ? "manual" : "error",
+    });
+    if (html && response.type === "opaqueredirect") {
+      // Try only the corresponding same-origin path, never a redirect target.
+      uri.pathname = uri.pathname.slice(0, -5);
+      response = await fetch(uri, { cache: "no-store", redirect: "error" });
+    }
     const type = response.headers.get("Content-Type") || "";
     if (!response.ok || (type.includes("text/html") && !path.endsWith(".html")))
       throw Error(path);
@@ -100,7 +111,8 @@ self.addEventListener("fetch", (event) => {
     request.headers.has("Authorization")
   )
     return;
-  const path = url.pathname.slice(base.pathname.length) || "index.html";
+  let path = url.pathname.slice(base.pathname.length) || "index.html";
+  if (known.has(path + ".html")) path += ".html";
   if (!known.has(path)) return;
   // An earlier tab can finish loading its own revision without mixing modules.
   if (url.searchParams.has("rx") && url.searchParams.get("rx") !== release)

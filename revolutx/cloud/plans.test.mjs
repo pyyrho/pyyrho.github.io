@@ -2102,3 +2102,58 @@ test("o limite dos anexos considera bytes originais, inclusive no último byte",
     code: "invalid_file",
   });
 });
+
+test("a instalação funciona na raiz e em subpastas mesmo com redirecionamento de HTML", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const code = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  const page = await readFile(
+    new URL("../index.html", import.meta.url),
+    "utf8",
+  );
+  for (const base of [
+    "https://app.example/",
+    "https://app.example/revolutx/",
+  ]) {
+    const events = {},
+      cached = new Map();
+    const caches = {
+      open: async () => ({ put: (url, res) => cached.set(url.href, res) }),
+      match: async (url) => cached.get(url.href),
+    };
+    const self = {
+      location: { href: base + "sw.js" },
+      addEventListener: (name, fn) => {
+        events[name] = fn;
+      },
+      skipWaiting() {},
+    };
+    const fetch = async (url, opts) => {
+      assert.ok(url.href.startsWith(base));
+      if (url.pathname.endsWith(".html") && base === "https://app.example/") {
+        if (opts.redirect === "error") throw Error("redirect");
+        return { type: "opaqueredirect" };
+      }
+      return new Response(url.pathname.endsWith("/") ? page : url.pathname);
+    };
+    runInNewContext(code, { self, caches, URL, fetch });
+    let pending;
+    events.install({
+      waitUntil: (promise) => {
+        pending = promise;
+      },
+    });
+    await pending;
+    assert.ok(cached.has(base + "index.html"));
+    assert.ok(cached.has(base + "js/visual.js"));
+    assert.ok(cached.has(base + "privacidade.html"));
+    const req = new Request(base + "privacidade");
+    events.fetch({
+      request: req,
+      respondWith: (promise) => {
+        pending = promise;
+      },
+    });
+    assert.equal(await pending, cached.get(base + "privacidade.html"));
+  }
+});
