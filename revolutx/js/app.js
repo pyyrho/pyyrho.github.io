@@ -67,7 +67,13 @@ import {
   readAloud,
   speechAvailable,
 } from "./studio-tools.js";
-import { authForm, mountGoogle, warmGoogle, videoForm, videoMarkup } from "./native-ui.js";
+import {
+  authForm,
+  mountGoogle,
+  warmGoogle,
+  videoForm,
+  videoMarkup,
+} from "./native-ui.js";
 import {
   addFiles,
   entries,
@@ -86,7 +92,13 @@ import {
   videoRequest,
   audioLanguage,
 } from "./hosting.js";
-import { imageRequest, visualReference } from "./visual.js";
+import {
+  imageRequest,
+  visualReference,
+  attachmentEdit,
+  recentArt,
+  revisionRequest,
+} from "./visual.js";
 import { playIntro } from "./intro.js";
 import { messageText, renderReply } from "./rich-text.js";
 import { answerSources, sourcesButton, sourcesPanel } from "./sources.js";
@@ -545,7 +557,11 @@ function refreshSelector() {
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
-  const placeholder = imageMode ? "Sua imagem" : "Mensagem";
+  const placeholder = imageMode
+    ? attachment
+      ? "O que quer mudar?"
+      : "Sua imagem"
+    : "Mensagem";
   return (
     '<form class="composer compact-compose" id="composer"><div id="attached">' +
     fileChip() +
@@ -1316,7 +1332,29 @@ function render() {
   updateSculpture($(".sculpt"), moves());
   resizePrompt();
   if (page === "chat") {
-    void loadArt(db.scope);
+    void loadArt(db.scope, async (url) => {
+      if (!toolReady("imageEdit"))
+        return notice("A edição com referências está indisponível no momento.");
+      if (job || readingFiles)
+        return notice("Conclua o pedido em andamento primeiro.");
+      const scope = db.scope;
+      const previous = attachment;
+      try {
+        const [kind, payload] = url.split(",");
+        const mime = kind.split(":")[1].split(";")[0];
+        const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+        await attachFiles([
+          new File([bytes], "Revolutx." + mime.split("/")[1], { type: mime }),
+        ]);
+        if (db.scope !== scope || attachment === previous || !attachment)
+          return;
+        imageMode = true;
+        render();
+        $("#prompt")?.focus();
+      } catch {
+        notice("Não consegui preparar a imagem. Tente anexar a foto.");
+      }
+    });
     const box = $(".messages");
     if (box)
       box.scrollTop = oldId !== cid || atEnd ? box.scrollHeight : previousTop;
@@ -1840,13 +1878,33 @@ async function submit(retry = false) {
   const wantsImage = retry
     ? Boolean(lastTurn?.art)
     : imageMode ||
-      (!attachment && imageRequest(question, cid ? msgs(cid) : []));
+      (attachment
+        ? attachmentEdit(question)
+        : imageRequest(question, cid ? msgs(cid) : []));
   if (wantsImage && !toolReady("image")) {
     notice("A criação de imagens depende da ativação do servidor do estúdio.");
     return;
   }
-  if (wantsImage && !retry && attachment) {
-    notice("Remova os anexos para criar uma imagem a partir de texto.");
+  const artFiles = retry ? lastTurn?.file : attachment;
+  const priorArt =
+    wantsImage && !artFiles && revisionRequest(retry ? lastTurn.text : question)
+      ? recentArt(cid ? msgs(cid) : [])
+      : "";
+  if (wantsImage && (artFiles || priorArt) && !toolReady("imageEdit")) {
+    notice(
+      "A edição com referências está indisponível. A cota foi preservada.",
+    );
+    return;
+  }
+  if (
+    wantsImage &&
+    artFiles &&
+    ((!retry && !question) ||
+      entries(artFiles).some((f) => f.mime !== "image/jpeg"))
+  ) {
+    notice(
+      "Para editar, descreva a alteração e use apenas fotos em JPG, PNG ou WebP.",
+    );
     return;
   }
   if (wantsImage && (retry ? lastTurn.text : question).length > 2048) {
@@ -1903,7 +1961,7 @@ async function submit(retry = false) {
   try {
     const attached = retry ? lastTurn?.file : attachment;
     const payload = await inlineFiles(request.scope, attached);
-    if (payload.length && !toolReady("files"))
+    if (!wantsImage && payload.length && !toolReady("files"))
       throw Error(
         "A leitura de mídias está indisponível. Aguarde e tente novamente.",
       );
@@ -1967,7 +2025,8 @@ async function submit(retry = false) {
     const turns = msgs(cid).filter((turn) => !turn.interrupted);
     const turnId = turns.at(-1)?.id;
     if (wantsImage) {
-      request.progress = "Criando imagem…";
+      request.progress =
+        payload.length || priorArt ? "Editando imagem…" : "Criando imagem…";
       render();
       await makeArt(
         turns.at(-1).text,
@@ -1975,11 +2034,14 @@ async function submit(retry = false) {
         request.scope,
         request.controller.signal,
         visualReference(turns),
+        payload,
+        priorArt,
       );
       if (db.scope === request.scope)
         await db.write("msg", id(), {
           role: "assistant",
-          text: "Imagem criada.",
+          text:
+            payload.length || priorArt ? "Imagem editada." : "Imagem criada.",
           imageId: turnId,
           thread: request.cid,
           time: Date.now(),
@@ -2002,7 +2064,10 @@ async function submit(retry = false) {
         box.scrollHeight - box.clientHeight - box.scrollTop < 78 &&
         settingValue("autoScroll") !== "no";
       if (request.visible)
-        paintBlocks(target, renderReply(request.visible, request.sources, true));
+        paintBlocks(
+          target,
+          renderReply(request.visible, request.sources, true),
+        );
       const label = $("#live-status");
       if (label) label.textContent = request.visible ? "" : request.progress;
       if (stick) box.scrollTop = box.scrollHeight;
@@ -2037,6 +2102,7 @@ async function submit(retry = false) {
       turnId,
       {
         files: payload,
+        memoryEnabled: db.pref("useMemory", true),
         format: settingValue("format"),
         effort: request.activity.mode,
         tone: settingValue("tone"),
@@ -2750,9 +2816,13 @@ async function dispatch(act, key = "", target) {
         );
         break;
       }
-      if (!imageMode && attachment) {
+      if (
+        !imageMode &&
+        attachment &&
+        entries(attachment).some((f) => f.mime !== "image/jpeg")
+      ) {
         dismiss();
-        notice("Remova os anexos para iniciar a criação por texto.");
+        notice("Para criar uma imagem, use apenas fotos como referência.");
         break;
       }
       imageMode = !imageMode;
@@ -3447,7 +3517,8 @@ async function attachFiles(files) {
     if (scope !== db.scope || draftKey !== key || previous !== attachment)
       return;
     attachment = pending;
-    imageMode = false;
+    if (entries(pending).some((f) => f.mime !== "image/jpeg"))
+      imageMode = false;
     render();
     if (entries(pending).some((i) => i.local))
       notice(

@@ -51,6 +51,7 @@ const stages = {
   searching: "Buscando fontes",
   reading: "Fontes encontradas",
   generating: "Preparando a resposta",
+  calculated: "Cálculo conferido no servidor",
   writing: "Início da resposta",
   complete: "Resposta concluída",
   stopped: "Resposta interrompida",

@@ -1,3 +1,4 @@
+import { googleImages } from "./art-direction.js";
 import { configured } from "./providers.js";
 import { plans } from "../js/plan-catalog.js";
 
@@ -10,7 +11,10 @@ export function availableTools(env) {
     files: keys.gemini,
     video: Boolean(env.AI_GATEWAY_API_KEY),
     web: keys.tavily || keys.serper,
-    image: Boolean(env.AI),
+    image: Boolean(env.AI) || googleImages(env),
+    imageEdit:
+      Boolean(env.AI && env.DISABLE_FLUX2 !== "1") || googleImages(env),
+    calculator: true,
     audio: Boolean(keys.groq || env.AI),
   };
 }
@@ -51,6 +55,10 @@ export function toolContext(
       "Criação de imagens a partir de texto por pedido direto ou em Criar imagem",
       "image",
     ) + ".",
+    tools.imageEdit
+      ? "Em Criar imagem é possível anexar até quatro fotos de referência ou pedir uma alteração na última imagem gerada neste dispositivo. Requer conta e usa a cota de imagens. A semelhança pode variar. A opção Editar texto na arte é local, sem cota."
+      : "Edição por referência indisponível.",
+    "O servidor dispõe de uma calculadora restrita para expressões, datas e estatísticas. Sem terminal, navegador interativo, execução de programas gerais ou acesso a pastas. Só relate um cálculo da ferramenta se houver resultados locais.",
     media("Transcrição de áudio", "audio") + ".",
     tools.files
       ? "O aplicativo aceita fotos e PDFs anexados."

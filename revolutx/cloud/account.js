@@ -9,12 +9,7 @@ import {
   sandboxReady,
   conflictPresent,
 } from "./security.js";
-import {
-  externalCompletion,
-  routing,
-  effortLevel,
-  providerModel,
-} from "./providers.js";
+import { externalCompletion, routing, providerModel } from "./providers.js";
 import { ownerMembership, verifiedOwner } from "./owner.js";
 import { handleProfile } from "./profile.js";
 import { initIdentity, checkSession, syncRecords } from "./identity.js";
@@ -24,6 +19,7 @@ import { Billing, ServiceError, canBill } from "./billing.js";
 
 import { research } from "./search.js";
 import { toolContext } from "./capabilities.js";
+import { planTurn, selectEffort, runTurn } from "./agent.js";
 import { interpret } from "./conversation.js";
 import { responseRules, evidenceContext, factPlan } from "../js/research.js";
 import { initMedia, cleanMedia, handleMedia, mediaUsage } from "./media.js";
@@ -33,7 +29,7 @@ const dayMs = 86400000,
 export function quotaDay(now) {
   return Math.floor((now - offset) / dayMs);
 }
-async function cloudflareCompletion(tier, messages, env) {
+async function cloudflareCompletion(tier, messages, env, signal) {
   const name = providerModel("cloudflare", tier);
   const conversation = [];
   for (const message of messages) {
@@ -42,11 +38,15 @@ async function cloudflareCompletion(tier, messages, env) {
     else conversation.push({ ...message });
   }
   try {
-    const stream = await env.AI.run(name, {
-      messages: conversation,
-      stream: true,
-      max_tokens: isPaid(tier) ? 3600 : 1400,
-    });
+    const stream = await env.AI.run(
+      name,
+      {
+        messages: conversation,
+        stream: true,
+        max_tokens: isPaid(tier) ? 3600 : 1400,
+      },
+      { signal },
+    );
     return new Response(stream, {
       headers: { "Content-Type": "text/event-stream" },
     });
@@ -65,7 +65,7 @@ async function cloudflareCompletion(tier, messages, env) {
     );
   }
 }
-async function requestCompletion(tier, messages, env, level) {
+async function requestCompletion(tier, messages, env, level, deadline) {
   const providers = routing(env, tier).filter(
     (name) => !messages.at(-1).files?.length || name === "gemini",
   );
@@ -75,10 +75,11 @@ async function requestCompletion(tier, messages, env, level) {
       "files_unavailable",
       "A leitura de anexos está indisponível. Tente novamente em instantes.",
     );
-  const deadline = AbortSignal.timeout(110000);
+
   for (const [index, provider] of providers.entries()) {
+    if (deadline.aborted) throw Error("timeout");
     if (provider === "cloudflare")
-      return cloudflareCompletion(tier, messages, env);
+      return cloudflareCompletion(tier, messages, env, deadline);
     const hasNext = index + 1 < providers.length;
     const controller = new AbortController();
     deadline.addEventListener("abort", () => controller.abort(), {
@@ -420,22 +421,30 @@ export class RevolutxAccount {
         messages,
         files,
         search = "auto",
+        memoryEnabled,
         format,
         tone,
         effort,
       } = await request.json();
       const { intent, query, guidance, criteria } = interpret(
         messages,
-        search,
+        files?.length && search === "auto" ? "off" : search,
         format,
         tone,
       );
+      const task = planTurn(messages.at(-1).content, {
+        intent,
+        files: files?.length,
+        history: messages.length - 2,
+      });
       const extra = messages[0].content;
       const verified = [
         {
           role: "system",
           content:
             responseRules +
+            "\n" +
+            task.instructions +
             "\n" +
             guidance +
             "\n" +
@@ -448,6 +457,12 @@ export class RevolutxAccount {
               files?.length,
               request.headers.get("X-RX-Guest") === "1",
             ) +
+            (typeof memoryEnabled === "boolean"
+              ? "\nUso de lembranças segundo a preferência do aplicativo: " +
+                (memoryEnabled
+                  ? "ligado. Use só lembranças que chegaram como contexto."
+                  : "desligado. Ainda há o contexto desta conversa.")
+              : "") +
             (effort === "instant"
               ? "\nPriorize uma resposta imediata e concisa, sem omitir detalhes solicitados."
               : effort === "max"
@@ -498,14 +513,29 @@ export class RevolutxAccount {
           { headers },
         );
       }
-      const level =
-        intent !== "off" &&
-        entry.tier === "essential" &&
-        (!effort || effort === "auto")
-          ? "low"
-          : effortLevel(entry.tier, messages.at(-1).content, effort);
+      const remaining = this.ledger.usage(entry.tier, now).remaining;
+      verified[0].content +=
+        "\nCota após esta resposta se for concluída: " +
+        remaining +
+        " de " +
+        plans[entry.tier].daily +
+        " mensagens disponíveis no período diário, com renovação à meia-noite de Brasília.";
+      const deadline = AbortSignal.timeout(112000);
+      const level = selectEffort(
+        entry.tier,
+        messages.at(-1).content,
+        effort,
+        task,
+        intent,
+      );
       const complete = async (history) => {
-        const r = await requestCompletion(entry.tier, history, this.env, level);
+        const r = await requestCompletion(
+          entry.tier,
+          history,
+          this.env,
+          level,
+          deadline,
+        );
         if (!r.ok)
           throw new ServiceError(
             r.status === 429 ? 429 : 503,
@@ -561,7 +591,18 @@ export class RevolutxAccount {
                   upstream = await complete(verified);
                 }
                 if (isPaid(entry.tier)) emit({ status: "generating" });
-                for await (const text of streamParts(upstream)) {
+                const calculation = () => {
+                  if (isPaid(entry.tier)) emit({ status: "calculated" });
+                };
+                if (task.receipt) calculation();
+                const parts = runTurn(
+                  streamParts(upstream),
+                  task,
+                  verified,
+                  async (next) => streamParts(await complete(next)),
+                  calculation,
+                );
+                for await (const text of parts) {
                   answer += text;
                   if (answer.length > 128000) throw new Error("oversize");
                   emit({ response: text });

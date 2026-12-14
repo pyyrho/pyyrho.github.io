@@ -83,6 +83,38 @@ export function factPlan(text, now = Date.now()) {
           .trim() || dated;
   return { today, year, fresh, result, goty, live, main };
 }
+// These are about the current session or private input, not public events.
+// An urgent request for help must never fail with "no sources".
+function localTurn(q) {
+  if (
+    /\b(?:quero me matar|quero morrer|vou me machucar|estou em perigo|nao consigo respirar|nao esta respirando|estou (?:com )?(?:muita )?dor no peito|me ajude agora estou em risco)\b/.test(
+      q,
+    )
+  )
+    return true;
+  if (
+    /^(?:por favor[, ]+)?(?:resuma (?:o texto|o trecho|este|isso|isto|essa|esse|esta)|transcreva|traduza|tradu[zc]|reescreva|repita|reproduza|translate|rewrite)\b/.test(
+      q,
+    ) &&
+    !/(?:pesquise|consulte|busque|verifique) (?:primeiro|tambem|antes|na web)/.test(
+      q,
+    )
+  )
+    return true;
+  if (
+    /^(?:(?:oi|chat|revolutx)[,! ]+)?(?:quais (?:sao )?(?:os |as )?(?:seus |suas |meus |minhas )?(?:recursos|ferramentas|capacidades|limites|funcoes)|(?:voce|vc|tu) (?:consegue|pode|tem como|tem acesso a) (?:editar imagens?|editar fotos?|ver (?:a )?minha tela|ler (?:meus )?arquivos|acessar (?:meu computador|minha camera|meu celular)|executar codigo|gerar videos?|analisar planilhas?)|quantas? (?:mensagens|imagens|fotos) (?:ainda )?(?:tenho|restam|posso (?:gerar|criar|enviar)))(?: (?:estao|disponiveis|aqui|por dia|agora|hoje|nesse plano|no meu plano|ainda))*[?!. ]*$/.test(
+      q,
+    )
+  )
+    return true;
+  if (
+    !/[+%*/×÷-]|\b(?:calcule|resolva|quantos dias|what is|calculate)\b/.test(q)
+  )
+    return false;
+  return /^(?:(?:quanto (?:e|da|fica)|calcule|resolva|quantos dias (?:ha )?entre|what is|calculate)\s*:?[ ]*)?\d[0-9 :%.,?*+()×÷/^-]*(?:(?:de|e|ate) [0-9 :%.,?*+()×÷/^-]+)?$/.test(
+    q,
+  );
+}
 export function routeSearch(text, mode = "auto") {
   if (!Object.hasOwn(searchModes, mode)) mode = "auto";
   const q = normalize(text).trim();
@@ -98,6 +130,7 @@ export function routeSearch(text, mode = "auto") {
     )
   )
     return "off";
+  if (mode === "auto" && localTurn(q)) return "off";
   if (mode !== "auto") return mode;
   if (
     /^(?:(?:por favor|chat)[, ]+)?(?:traduza|tradu[zc]|reescreva|transcreva|corrija (?:o texto|essa frase)|repita|reproduza|translate|rewrite)\b/.test(
@@ -252,10 +285,19 @@ export function searchTurn(messages, mode = "auto") {
     .slice(-6)
     .reverse()
     .map((x) => plain(x.content));
-  const allowed = mode !== "off" && routeSearch(text, "web") !== "off";
+  const restricted =
+    !searchQuery(text) ||
+    (mode === "auto" &&
+      (localTurn(q) || text !== messages.at(-1).content.trim()));
+  const allowed =
+    !restricted && mode !== "off" && routeSearch(text, "web") !== "off";
 
   const follow = allowed ? continuation(previous, q) : "";
-  const intent = mode === "auto" && follow ? "web" : routeSearch(text, mode);
+  const intent = !allowed
+    ? "off"
+    : mode === "auto" && follow
+      ? "web"
+      : routeSearch(text, mode);
   return { text, q, previous, allowed, follow, intent };
 }
 
@@ -264,7 +306,10 @@ export function outgoingSearch(messages, mode = "auto", files) {
   const last = messages.at(-1)?.content || "";
   if (files?.length || plain(last) !== last.trim()) return "off";
   const { intent, allowed, follow } = searchTurn(messages, mode);
-  if (!allowed) return "off";
+  if (!allowed)
+    return routeSearch(last, "web") === "off" || !searchQuery(last)
+      ? "off"
+      : "auto";
   if (intent === "web" && (follow || factPlan(last).fresh)) return "web";
   return "auto";
 }
@@ -470,7 +515,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "Revolutx/11.0 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "Revolutx/11.1 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

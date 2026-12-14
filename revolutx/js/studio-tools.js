@@ -1,5 +1,5 @@
-import { generatedImageType } from "./visual.js";
-import { openViewer } from "./viewer.js";
+import { generatedImageType, lettering } from "./visual.js";
+import { artRecord, mountArt, referenceFile } from "./lettering.js";
 import { mediaRequest } from "./hosting.js";
 import { esc, icon } from "./icons.js";
 import {
@@ -170,45 +170,62 @@ export async function art(scope, id, action, value) {
   });
 }
 export const eraseArt = (scope, id) => art(scope, id, "delete");
-export async function makeArt(prompt, id, scope, signal, context = "") {
-  const prior = await art(scope, id, "get");
-  if (prior) return;
-  const data = await mediaRequest("image", prompt, id, signal, context);
+export async function makeArt(
+  prompt,
+  id,
+  scope,
+  signal,
+  context = "",
+  payload = [],
+  previous = "",
+) {
+  if (await art(scope, id, "get")) return;
+  const prior = previous ? artRecord(await art(scope, previous, "get")) : null;
+  if (previous && !prior)
+    throw Error(
+      "A imagem anterior não está neste aparelho. Anexe a foto para editar. A cota foi preservada.",
+    );
+  const references = [];
+  if (prior) references.push(await referenceFile(prior.base));
+  for (const file of payload)
+    references.push(
+      await referenceFile("data:" + file.mimeType + ";base64," + file.data),
+    );
+  const layer =
+    lettering(prompt) ||
+    (/\bsem (?:texto|letras)\b/i.test(prompt) ? null : prior?.layer);
+  const data = await mediaRequest(
+    "image",
+    prompt,
+    id,
+    signal,
+    references.length ? "" : context,
+    { references, overlay: Boolean(layer) },
+  );
   const type = generatedImageType(data.image);
   if (!type) throw Error("O servidor não retornou uma imagem válida.");
-  await art(scope, id, "put", "data:image/" + type + ";base64," + data.image);
+  if (references.length && data.referencesUsed !== references.length)
+    throw Error(
+      "O servidor não confirmou as referências. Atualize o aplicativo.",
+    );
+  const base = "data:image/" + type + ";base64," + data.image;
+  await art(scope, id, "put", layer && data.overlay ? { base, layer } : base);
 }
-export async function loadArt(scope) {
+export async function loadArt(scope, attach) {
   for (const el of document.querySelectorAll("[data-art]")) {
     if (el.querySelector("img")) continue;
-    const image = await art(scope, el.dataset.art, "get").catch(() => null);
-    if (
-      !el.isConnected ||
-      !/^data:image\/(?:jpeg|png|webp);base64,/.test(image)
-    )
-      continue;
-    const img = document.createElement("img");
-    img.alt = "Imagem criada pelo Revolutx";
-    img.loading = "lazy";
-    img.src = image;
-    const a = document.createElement("a");
-    a.href = image;
-    a.download =
-      "Revolutx." +
-      (image.startsWith("data:image/png")
-        ? "png"
-        : image.startsWith("data:image/webp")
-          ? "webp"
-          : "jpg");
-    a.className = "outline";
-    a.textContent = "Baixar imagem";
-    const preview = document.createElement("button");
-    preview.type = "button";
-    preview.className = "open-art";
-    preview.setAttribute("aria-label", "Abrir e ampliar imagem");
-    preview.append(img);
-    preview.onclick = () => openViewer(image, a.download);
-    el.replaceChildren(preview, a);
+    const id = el.dataset.art;
+    const record = artRecord(await art(scope, id, "get").catch(() => null));
+    if (!el.isConnected || !record || el.querySelector("img")) continue;
+    await mountArt(
+      el,
+      record,
+      async (value) => {
+        if (!el.isConnected) throw Error();
+        await art(scope, id, "put", value);
+      },
+      attach,
+    );
   }
 }
 let recorderSession = null;

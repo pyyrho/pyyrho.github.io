@@ -27,7 +27,39 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 | `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
 | `STRIPE_SECRET_KEY` e preços `STRIPE_PRICE_ID` e `STRIPE_APEX_PRICE_ID` | Cobrança do Prisma e do Ápice | [Stripe](https://dashboard.stripe.com/) |
 
-**Imagens.** O Worker já declara a ligação `AI` com Cloudflare Workers AI. Essa ligação autentica a geração de imagens na sua conta. O formato padrão usa FLUX.1 Schnell. Para pedidos verticais ou horizontais, inclusive 9:16 e 16:9, o Worker usa [FLUX.2 Klein 4B](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) em 432 × 768 ou 768 × 432. A variável opcional `DISABLE_FLUX2=1` mantém o gerador anterior para todos os formatos. Cada envio executa um gerador uma vez. Aqui nenhuma chave extra de imagem precisa ser copiada. O plano gratuito da Cloudflare inclui uma franquia diária compartilhada. [Modelo](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) · [Franquia](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+## Imagens e edições
+
+**Ferramentas → Criar imagem** aceita uma descrição de até 2.048 caracteres e até quatro fotos. Peça uma alteração concreta como “troque apenas o fundo da foto por um jardim ao entardecer”. Para uma revisão da última imagem gerada, “refaça a imagem à noite” aproveita os pixels guardados no aparelho. Para escolher outra arte, use **Usar como referência**. Uma imagem anterior que só existe em outro aparelho precisa ser anexada de novo. Um pedido de análise continua no chat.
+
+Para incluir letras editáveis, peça por exemplo `Crie um cartaz 4:5 com título "Festival da Praça" e preço "R$ 12,50"`. **Editar texto na arte** permite escrever, mudar tamanho, cor, contraste, alinhamento e posição ou remover a camada. Salve e toque em **Baixar imagem**. O texto fica separado da base no navegador, e o PNG baixado reúne os dois. O editor não separa letras que já vieram desenhadas em uma foto. A edição local não consome a cota. Cada nova geração ou edição com IA consome uma imagem quando concluída.
+
+**Configuração padrão.** A ligação AI da Cloudflare atende o FLUX.1 Schnell em cenas simples e o [FLUX.2 Klein 4B](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) em edições, composições detalhadas e formatos selecionados. O app reduz referências para JPEG de até 496 pixels no maior lado. A orientação segue primeiro a proporção explícita, depois o formato pedido e por fim a primeira referência, dentro dos limites de saída. A edição generativa pode alterar detalhes. O Worker verifica partes do resumo visual e recupera o original quando detecta omissões. A opção DISABLE_FLUX2=1 desliga o Klein e bloqueia edições que dependeriam dele. A [franquia da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/) é compartilhada.
+
+**Provedor opcional.** O adaptador [Gemini Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation) exige simultaneamente IMAGE_PROVIDER=google e o segredo dedicado GEMINI_IMAGE_API_KEY no Worker. Vem desligado. Verifique disponibilidade, preços e tratamento de dados antes de habilitar. O adaptador usa Interactions com store desativado e recebe as referências. A chave de chat não habilita esse gerador. Não há nova tentativa automática com outro gerador.
+
+## Como o agente trabalha
+
+Todos os planos usam o mesmo conjunto de verificações. O modelo de conversa, o esforço escolhido e os limites de cada plano continuam separados. O servidor informa o estado da pesquisa, o horário de Brasília, as ferramentas configuradas, as cotas disponíveis e a preferência de memória informada pelo aplicativo. O modelo recebe trechos recentes, arquivos disponíveis e o pedido atual. O histórico pode ser truncado. A seleção de verificações não concede acesso ou autorização para agir.
+
+O classificador em cloud/train.mjs aprende com 181 frases sintéticas em 12 categorias. Pesos de palavras e prefixos são ajustados pela frequência nos exemplos. Até duas categorias compatíveis recebem orientações adicionais. Há uma base geral para assuntos novos, ambiguidades, correções, instruções em material externo, risco e limites de capacidade. Esse treinamento só altera o classificador. Nenhum histórico pessoal alimenta o treino. As instruções reduzem erros, mas ainda dependem do modelo de conversa.
+
+O espaço de trabalho é temporário e restrito a cálculos. Aceita aritmética racional, diferenças de datas e estatísticas. Tabelas simples têm cabeçalho e até 500 linhas. Colunas ausentes, com texto ou separador de milhar ambíguo ficam de fora. Em uma pergunta numérica o modelo pode solicitar até cinco operações em uma rodada adicional. A resposta final usa a mesma reserva de mensagem, mesmo com duas chamadas ao motor. Falhas devolvem a reserva e a repetição com o mesmo identificador recupera o resultado disponível. O agente não tem terminal, acesso livre a arquivos, monitoramento contínuo ou controle do aparelho.
+
+Para reproduzir, execute a partir da pasta revolutx com Node 24.
+
+```sh
+node cloud/train.mjs
+node cloud/train.mjs --check
+node --test cloud/*.test.mjs
+```
+
+A avaliação em cloud/assessment.test.mjs usa 48 enunciados separados para verificar a classificação. Ela não mede a taxa de acerto factual dos modelos. Os testes de integração simulam provedores externos. Em /api/status, agentVersion 1 identifica esta versão e tools.imageEdit indica suporte configurado a referências.
+
+Referências de arquitetura e avaliação
+* [OpenAI, agentes](https://developers.openai.com/api/docs/guides/agents-api/overview) e [avaliações](https://developers.openai.com/api/docs/guides/model-optimization)
+* [Anthropic, ambientes](https://platform.claude.com/docs/en/managed-agents/choosing-an-environment)
+* [Google, ferramentas](https://ai.google.dev/gemini-api/docs/get-started)
+* [xAI, ferramentas integradas e funções próprias](https://docs.x.ai/developers/tools/overview)
 
 ## Como funcionam as respostas
 
@@ -35,7 +67,7 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 
 Uma consulta pode retomar termos de perguntas recentes na mesma conversa. O chat leva em conta o calendário de Brasília. Em “quem ganhou o GOTY esse ano?” e “e no ano passado?”, cada pergunta consulta a edição correspondente. O código não guarda o nome do vencedor. Uma consulta pontual depende da cobertura e do atraso dos índices. Pesquisar “agora” não cria monitoramento contínuo.
 
-No chat, a versão 11.0 faz no máximo uma busca básica pela Tavily por pedido. Se a evidência for fraca, o Worker pode usar Serper, quando configurado, e consultar GDELT ou introduções da Wikipédia em português e inglês. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+No chat, a versão 11.1 faz no máximo uma busca básica pela Tavily por pedido. Se a evidência for fraca, o Worker pode usar Serper, quando configurado, e consultar GDELT ou introduções da Wikipédia em português e inglês. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
 A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 3` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
 

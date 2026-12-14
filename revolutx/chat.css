@@ -1497,3 +1497,74 @@ body:has(dialog.rx-view[open]) {
     padding-inline: 4px;
   }
 }
+.generated-art {
+  width: min(100%, 32rem);
+  min-width: 0;
+}
+.generated-art .open-art img {
+  aspect-ratio: auto;
+  max-height: 70svh;
+}
+.art-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.art-actions .outline,
+.art-actions .primary {
+  padding: 0.6rem 0.78rem;
+  min-height: 42px;
+  text-decoration: none;
+  margin: 0;
+}
+.art-type {
+  margin-block: 0.65rem 0.25rem;
+}
+.art-type summary {
+  cursor: pointer;
+  color: var(--soft);
+  font-size: 0.9rem;
+  padding-block: 0.45rem;
+}
+.art-type[open] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.3rem 0.9rem 0.9rem;
+}
+.art-type label,
+.art-type small {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.83rem;
+  color: var(--soft);
+  margin-top: 0.6rem;
+}
+.art-type :is(textarea, select, input:not([type="checkbox"])) {
+  font-size: 1rem;
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem;
+  min-height: 42px;
+  accent-color: var(--text);
+}
+.art-type textarea {
+  resize: vertical;
+}
+.art-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  column-gap: 0.7rem;
+}
+.art-type .art-shade {
+  display: flex;
+  align-items: center;
+  margin-block: 0.65rem;
+  min-height: 32px;
+}

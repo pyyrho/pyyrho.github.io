@@ -97,6 +97,9 @@ async function chatBody(request) {
   return JSON.stringify({
     id: data.id,
     ...(data.files !== undefined ? { files: validateFiles(data.files) } : {}),
+    ...(typeof data.memoryEnabled === "boolean"
+      ? { memoryEnabled: data.memoryEnabled }
+      : {}),
     ...(data.effort ? { effort: modeKey(data.effort) } : {}),
     ...(data.tone ? { tone: toneKey(data.tone) } : {}),
     ...(["natural", "prose", "structured"].includes(data.format)
@@ -159,6 +162,7 @@ export default {
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           researchVersion: 3,
+          agentVersion: 1,
           tools: availableTools(env),
           recoveryEmail: mailReady(env),
           sandbox: sandboxReady(env),
@@ -406,7 +410,7 @@ export default {
             throw new ServiceError(415, "format", "Formato incompatível.");
           const blob = await limitedBody(
             request,
-            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 24000,
+            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 1960000,
           );
           if (url.pathname === "/api/image") {
             try {
@@ -414,6 +418,10 @@ export default {
               if (typeof value?.prompt !== "string") throw Error();
               body = JSON.stringify({
                 prompt: value.prompt,
+                ...(value.references !== undefined
+                  ? { references: value.references }
+                  : {}),
+                ...(value.overlay === true ? { overlay: true } : {}),
                 context:
                   typeof value.context === "string"
                     ? value.context.slice(-1600)

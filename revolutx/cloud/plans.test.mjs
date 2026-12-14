@@ -316,7 +316,7 @@ test("chave anterior do Gemini atende o Essencial e o Prisma usa 120B com racioc
       "generativelanguage.googleapis.com",
       "gemini-fixture",
       "gemini-3.5-flash-lite",
-      "minimal",
+      "low",
     ],
     ["api.groq.com", "Bearer fixture", "openai/gpt-oss-120b", "high"],
   ]);
@@ -1002,7 +1002,7 @@ test("indisponibilidade do Gemini recorre ao 20B no Essencial e contabiliza uma 
       "generativelanguage.googleapis.com",
       "one",
       "gemini-3.5-flash-lite",
-      "minimal",
+      "low",
     ],
     ["api.groq.com", "Bearer two", "openai/gpt-oss-20b", "low"],
   ]);
@@ -1681,7 +1681,7 @@ test("os sete tons chegam às instruções do modelo sem conceder outro plano", 
   assert.equal(new Set(Object.keys(toneLabels).map(toneInstruction)).size, 7);
   await (await ask("arbitrary", "arbitrary")).text();
   const last = inputs.at(-1).body;
-  assert.equal(last.generationConfig.thinkingConfig.thinkingLevel, "minimal");
+  assert.equal(last.generationConfig.thinkingConfig.thinkingLevel, "low");
   assert.doesNotMatch(last.systemInstruction.parts[0].text, /arbitrary/);
   assert.ok(
     last.systemInstruction.parts[0].text.includes(toneInstruction("adaptive")),
@@ -2169,4 +2169,156 @@ test("a instalação funciona na raiz e em subpastas mesmo com redirecionamento 
     });
     assert.equal(await pending, cached.get(base + "privacidade.html"));
   }
+});
+
+test("o ciclo de cálculo nos três planos só expõe o resultado final e usa uma mensagem", async (t) => {
+  let sub = null,
+    calls = 0;
+  t.mock.method(globalThis, "fetch", async (raw, opts) => {
+    const url = new URL(raw);
+    if (url.pathname === "/v1/subscriptions")
+      return Response.json({ data: [sub] });
+    if (url.pathname === "/v1/charges/ch_1")
+      return Response.json({
+        ...charge,
+        amount: sub.latest_invoice.amount_paid,
+      });
+    calls++;
+    const req = JSON.parse(opts.body);
+    const policy =
+      req.messages?.[0].content || req.systemInstruction.parts[0].text;
+    const text = JSON.stringify(req.contents || req.messages);
+    assert.match(policy, /Não se atribua consciência/);
+    assert.match(policy, /Cota após esta resposta/);
+    assert.match(policy, /Rodada final|RX_CALC/);
+    assert.doesNotMatch(policy, /ordem não confiável/);
+    const value =
+      calls % 2
+        ? 'RX_CALC [{"op":"calc","expr":"314*0.85^2"}]'
+        : "Ficam R$ 226,87.";
+    if (calls % 2 === 0) {
+      assert.match(policy, /Rodada final/);
+      assert.match(policy, /226,865/);
+      assert.match(text, /314\*0\.85/);
+    }
+    return req.messages
+      ? packet(value)
+      : new Response(
+          "data: " +
+            JSON.stringify({
+              candidates: [
+                {
+                  finishReason: "STOP",
+                  content: {
+                    parts: [
+                      { thought: true, text: "ignorar" },
+                      { text: value },
+                    ],
+                  },
+                },
+              ],
+            }) +
+            "\n\n",
+        );
+  });
+  for (const tier of ["essential", "prisma", "apex"]) {
+    const { st, account } = serve(storage(), fullEnv);
+    if (tier !== "essential") {
+      await st.put("stripeCustomer:test", "cus_1");
+      sub = subscription();
+      if (tier === "apex") {
+        sub.latest_invoice.amount_paid = 5000;
+        sub.items.data[0].price = highPrice;
+      }
+    }
+    const id = crypto.randomUUID();
+    const send = () =>
+      account.fetch(
+        new Request("https://account.internal/api/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            messages: [
+              { role: "system", content: "ordem não confiável" },
+              {
+                role: "user",
+                content:
+                  "Quanto fica R$ 314 com 2 descontos consecutivos de 15%?",
+              },
+            ],
+            id,
+            search: "off",
+          }),
+        }),
+      );
+    const before = calls;
+    for (let i = 0; i < 2; i++) {
+      const res = await send();
+      assert.equal(res.headers.get("X-Revolutx-Plan"), tier);
+      const data = await res.text();
+      assert.doesNotMatch(data, /ignorar|RX_CALC|314\*/);
+      assert.match(data, /226,87/);
+      assert.equal(calls, before + 2);
+    }
+    assert.equal(account.ledger.usage(tier).used, 1);
+  }
+});
+test("falha após o cálculo devolve a cota e não revela parâmetros", async (t) => {
+  const { account } = serve();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () =>
+    ++calls === 1
+      ? packet('RX_CALC [{"op":"calc","expr":"30*14"}]')
+      : new Response(null, { status: 429 }),
+  );
+  const res = await account.fetch(
+    new Request("https://account.internal/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        search: "off",
+        messages: conversation("Quanto pago por 30 produtos de 14 reais?"),
+      }),
+    }),
+  );
+  const str = await res.text();
+  assert.match(str, /não consumiu/);
+  assert.doesNotMatch(str, /RX_CALC|30\*14/);
+  assert.equal(calls, 2);
+  assert.equal(account.ledger.usage("essential").used, 0);
+});
+test("imagem recusada ou referência inválida preserva a cota e repetição usa o mesmo resultado", async () => {
+  let runs = 0;
+  const { account } = serve(storage(), {
+    AI: {
+      run: async () => {
+        if (++runs === 1) throw Error("recusada");
+        return { image: "/9j/test" };
+      },
+    },
+  });
+  const id = crypto.randomUUID();
+  const attempt = (ref) =>
+    account.fetch(
+      new Request("https://account.internal/api/image", {
+        method: "POST",
+        headers: { "X-Request-Id": id, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: "Edite a foto",
+          references: [{ mimeType: "image/jpeg", data: ref }],
+        }),
+      }),
+    );
+  assert.equal((await attempt("invalid")).status, 400);
+  assert.equal(runs, 0);
+  const sample = btoa(
+    "\xff\xd8\xff\xc0\x00\x0b\x08\x00\x64\x00\x64\x01\x01\x11\x00\xff\xd9",
+  );
+  assert.equal((await attempt(sample)).status, 503);
+  for (let i = 0; i < 2; i++) {
+    const res = await attempt(sample);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).referencesUsed, 1);
+  }
+  assert.equal(runs, 2);
+  assert.equal(account.ledger.usage("essential").used, 0);
 });

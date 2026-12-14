@@ -189,11 +189,29 @@ export function audioLanguage() {
     return "pt";
   }
 }
-export async function mediaRequest(kind, value, id, signal, context = "") {
+export async function mediaRequest(
+  kind,
+  value,
+  id,
+  signal,
+  context = "",
+  options = {},
+) {
   if (!toolReady(kind))
     throw new Error("O estúdio ainda não ativou esta ferramenta.");
   const opts =
-    kind === "audio" ? { blob: value } : { body: { prompt: value, context } };
+    kind === "audio"
+      ? { blob: value }
+      : {
+          body: {
+            prompt: value,
+            context,
+            ...(options.references?.length
+              ? { references: options.references }
+              : {}),
+            ...(options.overlay ? { overlay: true } : {}),
+          },
+        };
   try {
     const res = await api(kind, {
       ...opts,
@@ -225,6 +243,9 @@ export async function hostedReply(
     method: "POST",
     body: {
       messages,
+      ...(typeof options.memoryEnabled === "boolean"
+        ? { memoryEnabled: options.memoryEnabled }
+        : {}),
       ...(options.files?.length ? { files: options.files } : {}),
       id,
       format: options.format,

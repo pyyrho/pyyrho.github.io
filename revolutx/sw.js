@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "11.0";
+const release = "11.1";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -34,7 +34,7 @@ const core = [
   "profile.css",
   "intro.css",
   "vendor/markdown-it.min.js",
-  ..."app catalog account-security attachments viewer visual activity chat-memory engine evidence greeting hosting icons intro mobile native-ui plan-catalog plans preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools updates"
+  ..."app catalog account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro mobile native-ui plan-catalog plans preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];
