@@ -39,15 +39,28 @@ test("Fontes é exclusivo das respostas com referências válidas", () => {
 
 test("oculta citações isoladas, múltiplas, em sequência, com link e com ênfase", () => {
   for (const marker of [
-    "[1]", "[1, 4]", "[1,4]", "[1–4]", "[1][2]", "[1] [3]",
-    "[1], [2] e [3]", "[1](https://example.org/a)",
-    "[[1]](https://example.org/a)", "**[2]**", "*[1]*",
+    "[1]",
+    "[1, 4]",
+    "[1,4]",
+    "[1–4]",
+    "[1][2]",
+    "[1] [3]",
+    "[1], [2] e [3]",
+    "[1](https://example.org/a)",
+    "[[1]](https://example.org/a)",
+    "**[2]**",
+    "*[1]*",
   ]) {
-    assert.equal(renderReply("Leia " + marker + " aqui" + marker + ".", sources),
-      "<p>Leia aqui.</p>\n", marker);
+    assert.equal(
+      renderReply("Leia " + marker + " aqui" + marker + ".", sources),
+      "<p>Leia aqui.</p>\n",
+      marker,
+    );
   }
-  assert.equal(renderReply("PEC 221/2019 [1, 4]. A jornada é de 40 horas [1].", sources),
-    "<p>PEC 221/2019. A jornada é de 40 horas.</p>\n");
+  assert.equal(
+    renderReply("PEC 221/2019 [1, 4]. A jornada é de 40 horas [1].", sources),
+    "<p>PEC 221/2019. A jornada é de 40 horas.</p>\n",
+  );
 });
 
 test("preserva a pergunta, texto sem pesquisa, código, índices e intervalos", () => {
@@ -56,13 +69,19 @@ test("preserva a pergunta, texto sem pesquisa, código, índices e intervalos", 
   assert.equal(renderReply(text, []), "<p>" + text + "</p>\n");
   const math = "No intervalo [1, 4] use dados[1] ou x[2].";
   assert.equal(renderReply(math, sources), "<p>" + math + "</p>\n");
-  const html = renderReply("`[1]` é código [1].\n\n```js\nconst a = [1, 4];\n```", sources);
+  const html = renderReply(
+    "`[1]` é código [1].\n\n```js\nconst a = [1, 4];\n```",
+    sources,
+  );
   assert.match(html, /<code>\[1\]<\/code> é código\./);
   assert.ok(html.includes("const a = [1, 4];"));
 });
 
 test("preserva texto descritivo e ativa apenas os links consultados", () => {
-  const html = renderReply("[Leia](https://example.org/a) e [compare](https://elsewhere.org/) [3].", sources);
+  const html = renderReply(
+    "[Leia](https://example.org/a) e [compare](https://elsewhere.org/) [3].",
+    sources,
+  );
   assert.match(html, /href="https:\/\/example.org\/a"/);
   assert.match(html, /Leia<\/a> e compare\./);
   assert.doesNotMatch(html, /elsewhere|\[3\]/);
@@ -72,4 +91,28 @@ test("evita exibir referências parciais durante a escrita", () => {
   for (const tail of [" [", " [1", " [1, ", " [1, 4", " [1](https://exa"]) {
     assert.equal(renderReply("Texto" + tail, sources, true), "<p>Texto</p>\n");
   }
+});
+
+test("citações alternativas e a lista de fontes duplicada ficam no painel", () => {
+  const base = "O jogo foi anunciado【1】 e premiado ［2，3］.";
+  const refs =
+    "\n\n- Fonte 1: “Jogo premiado”【1】.\n- Fonte 2: “Jogo anunciado”【2】.";
+  assert.equal(
+    renderReply(base + refs, sources),
+    "<p>O jogo foi anunciado e premiado.</p>\n",
+  );
+  assert.equal(renderReply("Resposta 【1", sources, true), "<p>Resposta</p>\n");
+  assert.match(renderReply(base + refs, []), /Fonte 1/);
+  assert.match(
+    renderReply("Use `【1】` no exemplo.", sources),
+    /<code>【1】<\/code>/,
+  );
+  assert.match(
+    renderReply(
+      "Comparação\n\n- Fonte 1: fala de preço.\n- Fonte 2: discute a data.",
+      sources,
+    ),
+    /discute a data/,
+  );
+  assert.match(renderReply(refs, sources), /Fonte 1/);
 });
