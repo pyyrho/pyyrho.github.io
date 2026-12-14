@@ -1568,3 +1568,59 @@ body:has(dialog.rx-view[open]) {
   margin-block: 0.65rem;
   min-height: 32px;
 }
+
+/* Long equations scroll inside their own box, including on touch screens. */
+.chat-screen .msg.assistant[data-message],
+.chat-screen .msg.user[data-message] {
+  touch-action: auto;
+}
+.chat-screen .msg[data-message] .rx-math {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.rx-equation {
+  min-width: 0;
+  margin-block: 1em;
+}
+.rx-math {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  letter-spacing: normal;
+  line-height: 1;
+  text-align: start;
+  direction: ltr;
+  padding: 0.12em 0.06em;
+}
+.rx-math .katex {
+  font-size: 1.13em;
+  white-space: nowrap;
+}
+.rx-display {
+  display: block;
+  padding-block: 0.45em;
+  text-align: center;
+}
+.rx-display .katex-display {
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+}
+.rx-display .katex {
+  font-size: 1.2em;
+}
+.rx-pending {
+  color: var(--soft);
+}
+#share-text {
+  width: 100%;
+  resize: vertical;
+  max-height: 45vh;
+}

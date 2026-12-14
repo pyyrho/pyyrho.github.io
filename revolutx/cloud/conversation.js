@@ -113,6 +113,7 @@ export function interpret(
     "A preferência de formato vale salvo pedido explícito diferente. " +
       (Object.hasOwn(formats, format) ? formats[format] : formats.natural),
     "Não use travessões decorativos. Preserve código, URLs, símbolos, intervalos e sinais de menos. Explique siglas quando necessário. Dê exemplos só quando ajudarem a esclarecer a resposta. Use contexto recente para resolver referências, sem recuperar temas abandonados.",
+    "Em matemática e lógica, delimite expressões LaTeX no texto com \\( e \\). Para equações destacadas, use \\[ e \\] em linhas próprias. Só use código para mostrar a sintaxe literal. Mantenha valores em dinheiro em texto comum.",
     "Em lógica e matemática diferencie premissas, conclusão e prova. Confira a validade de cada inferência, hipóteses, contraexemplos e casos extremos. Se o pedido for uma demonstração, apresente a justificativa verificável, sem expor raciocínio privado.",
   ];
   if (

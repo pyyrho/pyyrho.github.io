@@ -100,6 +100,7 @@ import {
   revisionRequest,
 } from "./visual.js";
 import { playIntro } from "./intro.js";
+import { renderQuestion } from "./math.js";
 import { messageText, renderReply } from "./rich-text.js";
 import { answerSources, sourcesButton, sourcesPanel } from "./sources.js";
 import {
@@ -1080,17 +1081,21 @@ function messageActions(key) {
       "</div>",
   );
 }
-function sourceActions(id, sources) {
-  if (!sources.length) return "";
+function visibleText(message) {
+  if (message?.memoryId && !db.own("memory", message.memoryId))
+    return "Lembrança removida.";
+  return messageText(message);
+}
+function responseActions(message, sources) {
+  if (message.role !== "assistant") return "";
+  const id = message.id;
   return (
     '<div class="answer-actions" role="group" aria-label="Ações da resposta">' +
     smallButton("copy", "Copiar resposta", "copy", id) +
     (speechAvailable()
       ? smallButton("listen", "Ouvir ou parar leitura", "speaker", id)
       : "") +
-    (navigator.share
-      ? smallButton("share-answer", "Compartilhar resposta", "share", id)
-      : "") +
+    smallButton("share-answer", "Compartilhar resposta", "share", id) +
     smallButton("message-more", "Mais opções da resposta", "more", id) +
     sourcesButton(id, sources) +
     "</div>"
@@ -1124,7 +1129,7 @@ function msgView(m) {
     (!mine ? thinking(m) : "") +
     '<div class="msg-text">' +
     (mine
-      ? esc(m.text)
+      ? renderQuestion(m.text)
       : renderReply(
           m.memoryId && !saved ? "Lembrança removida." : m.text,
           sources,
@@ -1137,7 +1142,7 @@ function msgView(m) {
       ? '<small class="muted">Resposta interrompida</small>'
       : "") +
     controls +
-    sourceActions(m.id, sources) +
+    responseActions(m, sources) +
     "</article>"
   );
 }
@@ -2724,12 +2729,53 @@ async function dispatch(act, key = "", target) {
     case "share-answer": {
       const message = db.own("msg", key);
       if (message?.role !== "assistant" || message.thread !== cid) break;
-      try {
-        await navigator.share({ text: messageText(message) });
-      } catch (error) {
-        if (error.name !== "AbortError")
-          notice("Não foi possível compartilhar. Use a opção de copiar.");
+      const text = visibleText(message);
+      // Only the current, locally rendered artwork. Never forward prompts,
+      // reference photos, account state or a private chat URL.
+      const art =
+        message.imageId &&
+        target?.closest(".msg")?.querySelector(".generated-art a[download]");
+      const media =
+        art && /^data:(image\/(?:png|jpeg|webp));base64,/.exec(art.href);
+      if (media) {
+        if (navigator.share && navigator.canShare) {
+          try {
+            const bytes = Uint8Array.from(
+              atob(art.href.slice(media[0].length)),
+              (c) => c.charCodeAt(0),
+            );
+            const files = [new File([bytes], art.download, { type: media[1] })];
+            if (navigator.canShare({ files })) {
+              await navigator.share({ files });
+              break;
+            }
+          } catch (error) {
+            if (error.name === "AbortError") break;
+          }
+        }
+        show(
+          "Compartilhar imagem",
+          '<div class="stack"><p class="help">Baixe a imagem e envie pelo aplicativo de sua escolha.</p><div id="share-art"></div></div>',
+        );
+        $("#share-art").append(art.cloneNode(true));
+        break;
       }
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ text });
+          break;
+        } catch (error) {
+          if (error.name === "AbortError") break;
+        }
+      }
+      show(
+        "Compartilhar resposta",
+        '<div class="stack"><p class="help">Copie o texto para enviar no aplicativo de sua escolha. Só esta resposta será copiada.</p>' +
+          '<textarea id="share-text" rows="7" readonly aria-label="Texto da resposta"></textarea>' +
+          button("copy", "Copiar resposta", "copy", "primary", key) +
+          "</div>",
+      );
+      $("#share-text").value = text;
       break;
     }
     case "undo-memory": {
@@ -2861,7 +2907,7 @@ async function dispatch(act, key = "", target) {
       break;
     case "listen":
       dismiss();
-      readAloud(messageText(db.own("msg", key)));
+      readAloud(visibleText(db.own("msg", key)));
       break;
     case "owner-plan": {
       if (!user || openingPayment) break;
@@ -3225,24 +3271,33 @@ async function dispatch(act, key = "", target) {
       await db.savePref("useMemory", !db.pref("useMemory", true));
       updateSwitch(act, key, db.pref("useMemory", true));
       break;
-    case "copy":
-      dismiss();
+    case "copy": {
+      const message = db.own("msg", key);
+      if (message?.thread !== cid) break;
+      const text = visibleText(message);
       try {
-        await navigator.clipboard.writeText(messageText(db.own("msg", key)));
+        await navigator.clipboard.writeText(text);
+        dismiss();
         notice("Mensagem copiada.");
       } catch {
-        notice(
-          "O navegador bloqueou a cópia. Selecione o texto e use a opção de copiar.",
+        show(
+          "Copiar mensagem",
+          '<div class="stack"><p class="help">Use a opção de copiar do aparelho no texto selecionado.</p><textarea id="share-text" rows="7" readonly aria-label="Texto para copiar"></textarea></div>',
         );
+        const area = $("#share-text");
+        area.value = text;
+        area.focus();
+        area.select();
       }
       break;
+    }
     case "remember":
-      if (sensitive(db.own("msg", key).text)) {
+      if (sensitive(visibleText(db.own("msg", key)))) {
         dismiss();
         notice("Evite guardar senhas e dados sensíveis na memória.");
         break;
       }
-      memoryDialog("", messageText(db.own("msg", key)).slice(0, 1000));
+      memoryDialog("", visibleText(db.own("msg", key)).slice(0, 1000));
       break;
   }
 }
@@ -3275,7 +3330,7 @@ function optionsFor(target) {
 const holdTargets = ".msg[data-message], .mini-thread, .thread-main";
 const holdTarget = (target) =>
   target.closest(
-    "a,video,pre,code,input,textarea,.receipt-links,.sources,button:not([data-act=thread])",
+    "a,video,pre,code,input,textarea,.rx-math,.receipt-links,.sources,button:not([data-act=thread])",
   )
     ? null
     : target.closest(holdTargets);

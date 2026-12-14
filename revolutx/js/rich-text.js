@@ -1,3 +1,4 @@
+import { installMath } from "./math.js";
 import { esc } from "./icons.js";
 import { trustedUrl } from "./research.js";
 const md = globalThis.markdownit?.({
@@ -108,9 +109,16 @@ function researchTokens(state) {
   const allowed = state.env?.allowed;
   if (!allowed?.size) return;
   removeDuplicateSources(state.tokens, allowed.size, state.env.streaming);
-  const last = state.env.streaming
-    ? state.tokens.findLast((token) => token.type === "inline")
-    : null;
+  let last = null;
+  if (state.env.streaming) {
+    for (let i = state.tokens.length - 1; i >= 0; i--) {
+      if (state.tokens[i].type === "rx_display") break;
+      if (state.tokens[i].type === "inline") {
+        last = state.tokens[i];
+        break;
+      }
+    }
+  }
   for (const block of state.tokens) {
     const tokens = block.children;
     if (!tokens) continue;
@@ -150,6 +158,7 @@ function researchTokens(state) {
   }
 }
 if (md) {
+  installMath(md);
   md.disable(["image", "hr"]);
   md.validateLink = (url) => /^(https?:\/\/|mailto:)/i.test(url);
   const link = md.renderer.rules.link_open;
@@ -183,9 +192,13 @@ export function messageText(message) {
   const template = document.createElement("template");
   template.innerHTML = renderReply(message.text, message.sources);
   const root = template.content;
+  // Keep one original source instead of both MathML and visual glyphs.
+  root
+    .querySelectorAll(".rx-math[data-tex]")
+    .forEach((el) => el.replaceWith(el.dataset.tex));
   root.querySelectorAll(".copy-code").forEach((el) => el.remove());
   root
-    .querySelectorAll("p, h1, h2, h3, h4, h5, h6")
+    .querySelectorAll("p, h1, h2, h3, h4, h5, h6, .rx-equation")
     .forEach((el) => el.after("\n"));
   root.querySelectorAll("td, th").forEach((el) => el.append("\t"));
   return root.textContent.trim();

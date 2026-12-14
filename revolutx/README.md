@@ -6,6 +6,10 @@ Estúdio de IA em português, independente do bot do Discord. Inclui conversa co
 
 No mesmo navegador usado na instalação, abra [Atualizar o Revolutx](https://pyyrho.github.io/revolutx/atualizar.html). Quando aparecer a confirmação, feche a janela anterior em aplicativos recentes e abra o ícone de novo. No próprio aplicativo, **Configurações → Geral → Versão do aplicativo** mostra a versão e permite verificar atualizações. A atualização substitui os arquivos da interface e mantém o banco local, as preferências, o rascunho e a sessão.
 
+Cada resposta traz **Copiar**, **Compartilhar** e **Mais opções**. **Ouvir** depende da síntese de voz do navegador. **Fontes** aparece apenas com referências válidas daquela resposta. Em aparelhos sem compartilhamento nativo, use a cópia do texto ou baixe a arte para enviar pelo aplicativo de sua escolha.
+
+O chat usa [KaTeX 0.19.1](https://katex.org/docs/supported.html) localmente, com MathML e fontes WOFF2 incluídas no aplicativo. Escreva `$x$` ou `\(x\)` para uma expressão curta e `$$x^2$$` ou `\[x^2\]` para um bloco. Use crases para mostrar o código literal. A expressão aparece quando recebe o fechamento. Se for larga, deslize sobre a fórmula. A cópia da resposta preserva o LaTeX. Comandos incompatíveis podem aparecer em texto. O renderizador limita o tamanho e a expansão de macros.
+
 Segure o texto de uma mensagem para abrir as ações. Na lateral, segure o título em **Recentes** ou toque nos três pontos. Em **Configurações → Memória** é possível conferir o armazenamento, editar, desativar e excluir lembranças. Para saudações isoladas no início de uma conversa geral, o aplicativo dá as boas-vindas de imediato, sem uma chamada de IA ou consumo da cota. Perguntas, anexos e conversas com instruções personalizadas seguem para o servidor.
 
 ## Ativar pelo celular
@@ -67,7 +71,7 @@ Referências de arquitetura e avaliação
 
 Uma consulta pode retomar termos de perguntas recentes na mesma conversa. O chat leva em conta o calendário de Brasília. Em “quem ganhou o GOTY esse ano?” e “e no ano passado?”, cada pergunta consulta a edição correspondente. O código não guarda o nome do vencedor. Uma consulta pontual depende da cobertura e do atraso dos índices. Pesquisar “agora” não cria monitoramento contínuo.
 
-No chat, a versão 11.1 faz no máximo uma busca básica pela Tavily por pedido. Se a evidência for fraca, o Worker pode usar Serper, quando configurado, e consultar GDELT ou introduções da Wikipédia em português e inglês. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+No chat, a versão 11.2 faz no máximo uma busca básica pela Tavily por pedido. Se a evidência for fraca, o Worker pode usar Serper, quando configurado, e consultar GDELT ou introduções da Wikipédia em português e inglês. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
 A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 3` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
 
