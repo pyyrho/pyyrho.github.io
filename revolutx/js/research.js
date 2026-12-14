@@ -184,6 +184,91 @@ export function routeSearch(text, mode = "auto") {
     return "web";
   return "off";
 }
+const plain = (s) =>
+  s.split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0].trim();
+export const safeSubject = (s) => {
+  if (
+    !s ||
+    s.length > 360 ||
+    /https?:|@|[{}\x60]|senha|token|chave (?:api|privada)|segredo|telefone|meu (?:nome|email|cpf|endereco)|\d{9}/i.test(
+      s,
+    )
+  )
+    return "";
+  return searchQuery(s);
+};
+// Only the user's own recent public subject may anchor a short query.
+// Never use an assistant claim, memory or attachment as a search prompt.
+const changeDate =
+  /^(?:e )?(?:em |no |de )?((?:19|20)\d{2}|[nd]?(?:este|esse) ano|ano passado|hoje|ontem|agora|[nd]?essa semana)[?!. ]*$/;
+const recheck =
+  /^(?:(?:mas |e )?(?:foi |nao foi |era ).{1,75}(?: mesmo| que ganhou)?\?|(?:mas )?(?:tem certeza|confere de novo|verifica de novo|e quem (?:ganhou|venceu|levou)|quem ganhou|e (?:[oa]s? )?(?:indicados|vencedor|resultado|fontes|segundo lugar)|quem ficou em segundo|e quanto ficou|e o placar|e agora|e (?:o|a) preco|e quando (?:sai|chega)))[?!. ]*$/;
+const period =
+  /\b(?:[nd]?(?:este|esse) ano|ano (?:passado|anterior|atual)|[nd]?essa semana|(?:em |de )?(?:19|20)\d{2}|hoje|ontem|agora)\b/gi;
+function continuation(previous, q) {
+  if (!changeDate.test(q) && !recheck.test(q)) return;
+  let target = q.match(changeDate)?.[1];
+  for (const line of previous.slice(0, 3)) {
+    const anchor = safeSubject(line);
+    if (!anchor || routeSearch(anchor, "web") === "off") return;
+    const prior = normalize(anchor).trim();
+    if (changeDate.test(prior) || recheck.test(prior)) {
+      target ||= prior.match(changeDate)?.[1];
+      continue;
+    }
+    if (
+      routeSearch(anchor) !== "web" &&
+      !/\b(?:goty|game awards|campeonato|premiacao|jogo de|copa do mundo|brasileirao|oscar|grammy)\b/.test(
+        prior,
+      )
+    )
+      return;
+    const subject = (target ? prior.replace(period, " ") : prior)
+      .replace(/[?!.]+$/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const extra =
+      /indicados|segundo|placar|quanto ficou|quando (?:sai|chega)|preco/.test(q)
+        ? q.replace(/^e /, "")
+        : /quem (?:ganhou|venceu|levou)/.test(q)
+          ? "quem ganhou"
+          : "";
+    const focus = extra
+      ? subject.replace(/quem (?:ganhou|venceu|levou)/, "")
+      : subject;
+    return [focus, target, extra].filter(Boolean).join(" ");
+  }
+}
+
+// Shared by the browser and Worker. Resolve a clear live request before
+// sending it. Keep the original message, per-turn choice and attachment
+// boundaries intact. Server-side enforcement also supports older clients.
+export function searchTurn(messages, mode = "auto") {
+  const text = plain(messages.at(-1).content);
+  const q = normalize(text).trim();
+  const previous = messages
+    .slice(1, -1)
+    .filter((x) => x.role === "user")
+    .slice(-6)
+    .reverse()
+    .map((x) => plain(x.content));
+  const allowed = mode !== "off" && routeSearch(text, "web") !== "off";
+
+  const follow = allowed ? continuation(previous, q) : "";
+  const intent = mode === "auto" && follow ? "web" : routeSearch(text, mode);
+  return { text, q, previous, allowed, follow, intent };
+}
+
+export function outgoingSearch(messages, mode = "auto", files) {
+  if (mode !== "auto") return mode;
+  const last = messages.at(-1)?.content || "";
+  if (files?.length || plain(last) !== last.trim()) return "off";
+  const { intent, allowed, follow } = searchTurn(messages, mode);
+  if (!allowed) return "off";
+  if (intent === "web" && (follow || factPlan(last).fresh)) return "web";
+  return "auto";
+}
+
 export function searchQuery(text) {
   if (
     /(?:^|\s)(?:senha|password|private key|secret key|api[_ -]?key|chave privada|token|cpf|pin bancário)\s*(?:[:=]| é | eh )\s*\S/i.test(
@@ -385,7 +470,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "Revolutx/10.8 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "Revolutx/10.9 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

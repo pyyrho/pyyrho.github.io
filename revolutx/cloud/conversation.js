@@ -1,5 +1,11 @@
 import { toneInstruction } from "../js/response-options.js";
-import { routeSearch, searchQuery, factPlan } from "../js/research.js";
+import {
+  routeSearch,
+  searchQuery,
+  factPlan,
+  searchTurn,
+  safeSubject,
+} from "../js/research.js";
 
 const fold = (s) =>
   s
@@ -61,82 +67,26 @@ function title(text) {
     return "";
   return name;
 }
-const plain = (s) =>
-  s.split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0].trim();
-const safeSubject = (s) => {
-  if (
-    !s ||
-    s.length > 360 ||
-    /https?:|@|[{}\x60]|senha|token|chave (?:api|privada)|segredo|telefone|meu (?:nome|email|cpf|endereco)|\d{9}/i.test(
-      s,
-    )
-  )
-    return "";
-  return searchQuery(s);
-};
 const currentFollow =
   /^(?:e )?(?:da atualidade|atualmente|nos dias de hoje|hoje em dia|hoje|agora)[?!. ]*$/;
 const correction =
   /^(?:mas )?(?:nao (?:era|foi|e)|tem certeza|voce (?:inventou|errou)|vc errou|confere de novo)\b/;
-// Only the user's own recent public subject may anchor a short query.
-// Never use an assistant claim, memory or attachment as a search prompt.
-const changeDate =
-  /^(?:e )?(?:em |no |de )?((?:19|20)\d{2}|[nd]?(?:este|esse) ano|ano passado|hoje|ontem|agora|[nd]?essa semana)[?!. ]*$/;
-const recheck =
-  /^(?:(?:mas |e )?(?:foi |nao foi |era ).{1,75}(?: mesmo| que ganhou)?\?|(?:mas )?(?:tem certeza|confere de novo|verifica de novo|e quem (?:ganhou|venceu|levou)|quem ganhou|e (?:[oa]s? )?(?:indicados|vencedor|resultado|fontes|segundo lugar)|quem ficou em segundo|e quanto ficou|e o placar|e agora|e (?:o|a) preco|e quando (?:sai|chega)))[?!. ]*$/;
-const period =
-  /\b(?:[nd]?(?:este|esse) ano|ano (?:passado|anterior|atual)|[nd]?essa semana|(?:em |de )?(?:19|20)\d{2}|hoje|ontem|agora)\b/gi;
-function continuation(previous, q) {
-  if (!changeDate.test(q) && !recheck.test(q)) return;
-  let target = q.match(changeDate)?.[1];
-  for (const line of previous.slice(0, 3)) {
-    const anchor = safeSubject(line);
-    if (!anchor || routeSearch(anchor, "web") === "off") return;
-    const prior = fold(anchor);
-    if (changeDate.test(prior) || recheck.test(prior)) {
-      target ||= prior.match(changeDate)?.[1];
-      continue;
-    }
-    if (
-      routeSearch(anchor) !== "web" &&
-      !/\b(?:goty|game awards|campeonato|premiacao|jogo de|copa do mundo|brasileirao|oscar|grammy)\b/.test(
-        prior,
-      )
-    )
-      return;
-    const subject = (target ? prior.replace(period, " ") : prior)
-      .replace(/[?!.]+$/, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const extra =
-      /indicados|segundo|placar|quanto ficou|quando (?:sai|chega)|preco/.test(q)
-        ? q.replace(/^e /, "")
-        : /quem (?:ganhou|venceu|levou)/.test(q)
-          ? "quem ganhou"
-          : "";
-    const focus = extra
-      ? subject.replace(/quem (?:ganhou|venceu|levou)/, "")
-      : subject;
-    return [focus, target, extra].filter(Boolean).join(" ");
-  }
-}
 export function interpret(
   messages,
   mode = "auto",
   format = "natural",
   tone = "adaptive",
 ) {
-  const text = plain(messages.at(-1).content);
-  const q = fold(text);
-  const previous = messages
-    .slice(1, -1)
-    .filter((x) => x.role === "user")
-    .slice(-6)
-    .reverse()
-    .map((x) => plain(x.content));
+  const {
+    text,
+    q,
+    previous,
+    allowed,
+    follow,
+    intent: detected,
+  } = searchTurn(messages, mode);
   let query = text,
-    intent = routeSearch(text, mode);
-  const allowed = mode !== "off" && routeSearch(text, "web") !== "off";
+    intent = detected;
   const focus = [];
   // Keep short task-specific criteria beside the question when the conversation
   // or retrieved evidence is long. Never add them to the stored text or search.
@@ -246,7 +196,6 @@ export function interpret(
       if (mode === "auto")
         intent = temporal ? "web" : routeSearch("Pesquise " + last);
     }
-    const follow = continuation(previous, q);
     if (follow) {
       query = follow;
       if (mode === "auto") intent = "web";
@@ -325,7 +274,7 @@ export function interpret(
       );
     if (plan.result)
       hints.push(
-        "Confirme evento, edição e categoria antes de afirmar o resultado. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",
+        "Confirme evento, edição e categoria antes de afirmar o resultado. Responda ao que a pessoa perguntou. Evite acrescentar totais de prêmios, placares ou datas não solicitados. Quando forem pedidos, confirme os números em uma fonte primária ou em duas independentes. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",
       );
     if (plan.fresh)
       hints.push(

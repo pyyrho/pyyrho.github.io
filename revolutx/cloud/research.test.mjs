@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { outgoingSearch } from "../js/research.js";
 import { interpret } from "./conversation.js";
 import { research } from "./search.js";
 import {
@@ -351,4 +352,27 @@ test("formato vertical ou horizontal usa uma geração, o padrão conserva o mod
   assert.match(calls[2][0], /flux-1-schnell/);
   assert.equal(generatedImageType("data:text/html,oi"), "");
   assert.equal(generatedImageType("UklGRnp6enpXRUJQ"), "webp");
+});
+test("o aplicativo envia web no modo automático para fatos recentes e mantém os controles explícitos", () => {
+  const conversation = (...lines) => [
+    { role: "system", content: "contexto" },
+    ...lines.map((content) => ({ role: "user", content })),
+  ];
+  const first = conversation(goty);
+  assert.equal(outgoingSearch(first, "auto"), "web");
+  assert.equal(outgoingSearch(first, "off"), "off");
+  assert.equal(outgoingSearch(first, "academic"), "academic");
+  assert.equal(outgoingSearch(first, "auto", [{}]), "off");
+  assert.equal(
+    outgoingSearch(conversation(goty + "\n\nAnexos da mensagem\ntexto")),
+    "off",
+  );
+  assert.equal(outgoingSearch(conversation(goty + " Sem pesquisar")), "off");
+  assert.equal(outgoingSearch(conversation("Traduza: " + goty)), "auto");
+  assert.equal(outgoingSearch(conversation("Quanto é 2 + 3?")), "auto");
+  const follow = conversation(goty, "E no ano passado?");
+  const setting = outgoingSearch(follow);
+  assert.equal(setting, "web");
+  assert.match(interpret(follow, setting).query, /goty.*ano passado/);
+  assert.equal(first.at(-1).content, goty);
 });

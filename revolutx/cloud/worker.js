@@ -158,7 +158,7 @@ export default {
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
-          researchVersion: 2,
+          researchVersion: 3,
           tools: availableTools(env),
           recoveryEmail: mailReady(env),
           sandbox: sandboxReady(env),

@@ -1,4 +1,5 @@
 import { workerOrigin, publicGoogleClient } from "./service-config.js";
+import { outgoingSearch } from "./research.js";
 import { plans } from "./plan-catalog.js";
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(
   globalThis.location?.hostname,
@@ -229,7 +230,7 @@ export async function hostedReply(
       format: options.format,
       effort: options.effort,
       tone: options.tone,
-      search: options.search || "auto",
+      search: outgoingSearch(messages, options.search, options.files),
     },
     signal,
   });
