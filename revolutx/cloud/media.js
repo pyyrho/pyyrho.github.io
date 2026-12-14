@@ -1,3 +1,4 @@
+import { generatedImageType } from "../js/visual.js";
 import { plans, isPaid } from "../js/plan-catalog.js";
 import { credential, providerModel } from "./providers.js";
 import { ServiceError } from "./billing.js";
@@ -177,6 +178,40 @@ export async function visualPrompt(env, prompt, context) {
     : raw;
 }
 
+// A 432×768 (or 768×432) frame uses two output tiles. Use a single
+// generation per reservation. Do not silently rerun a rejected image.
+export async function generateArt(env, tier, prompt, context) {
+  const format = prompt.match(
+    /\b(9\s*[:x/]\s*16|16\s*[:x/]\s*9|vertical|horizontal|widescreen|stories|reels|paisagem horizontal)\b/i,
+  );
+  const brief = await visualPrompt(env, prompt, context);
+  const opts = { signal: AbortSignal.timeout(87000) };
+  if (!format || env.DISABLE_FLUX2 === "1")
+    return env.AI.run(
+      "@cf/black-forest-labs/flux-1-schnell",
+      {
+        prompt: brief,
+        steps: isPaid(tier) ? 8 : 4,
+      },
+      opts,
+    );
+  const tall = /^(?:9|vertical|stories|reels)/i.test(format[1]);
+  const form = new FormData();
+  form.set("prompt", brief);
+  form.set("width", tall ? "432" : "768");
+  form.set("height", tall ? "768" : "432");
+  const data = new Response(form);
+  return env.AI.run(
+    "@cf/black-forest-labs/flux-2-klein-4b",
+    {
+      multipart: {
+        body: data.body,
+        contentType: data.headers.get("Content-Type"),
+      },
+    },
+    opts,
+  );
+}
 export async function handleMedia(request, kind, account, tier, day) {
   const { ctx, env } = account,
     sql = ctx.storage.sql;
@@ -242,20 +277,8 @@ export async function handleMedia(request, kind, account, tier, day) {
   try {
     let result;
     if (kind === "image") {
-      const { image } = await env.AI.run(
-        "@cf/black-forest-labs/flux-1-schnell",
-        {
-          prompt: await visualPrompt(env, prompt, context),
-          steps: isPaid(tier) ? 8 : 4,
-        },
-        { signal: AbortSignal.timeout(90000) },
-      );
-      if (
-        typeof image !== "string" ||
-        image.length > 1600000 ||
-        !image.startsWith("/9j/")
-      )
-        throw Error();
+      const { image } = await generateArt(env, tier, prompt, context);
+      if (!generatedImageType(image)) throw Error();
       result = { image };
     } else {
       const text = await transcribeAudio(

@@ -2,15 +2,21 @@ import { plans } from "../js/plan-catalog.js";
 import { credential } from "./providers.js";
 import {
   crossref,
-  news,
+  publicSearch,
+  factPlan,
+  scienceTopic,
+  science,
   relevantDates,
   uniqueSources,
   searchQuery,
 } from "../js/research.js";
+import { assess, keyTerms } from "../js/evidence.js";
 const named = [
   [/philpapers/i, "philpapers.org"],
   [/\bSEP\b|stanford encyclopedia/i, "plato.stanford.edu"],
   [/arxiv/i, "arxiv.org"],
+  [/pubmed/i, "pubmed.ncbi.nlm.nih.gov"],
+  [/europe pmc/i, "europepmc.org"],
   [/reddit/i, "reddit.com"],
 ];
 function domainsFor(query, mode) {
@@ -32,17 +38,19 @@ export function searchOptions(text) {
   let range;
   if (/\b(hoje|ultimas 24 horas)\b/.test(q)) range = "day";
   else if (
-    /\b(ontem|[dn]?esta semana|ultima semana|ultimos (?:7|sete) dias)\b/.test(q)
+    /\b(ontem|[dn]?es(?:ta|sa) semana|ultima semana|ultimos (?:7|sete) dias)\b/.test(
+      q,
+    )
   )
     range = "week";
-  else if (/\b([dn]?este mes|ultimo mes|ultimos 30 dias)\b/.test(q))
+  else if (/\b([dn]?es(?:te|se) mes|ultimo mes|ultimos 30 dias)\b/.test(q))
     range = "month";
   return {
     topic: news ? "news" : "general",
     ...(range ? { time_range: range } : {}),
   };
 }
-async function indexed(env, q, domains, limit, signal) {
+async function tavily(env, q, domains, limit, signal, options) {
   if (credential(env, "tavily"))
     try {
       const res = await fetch("https://api.tavily.com/search", {
@@ -59,7 +67,8 @@ async function indexed(env, q, domains, limit, signal) {
           search_depth: "basic",
           include_answer: false,
           ...(domains.length ? { include_domains: domains } : {}),
-          ...searchOptions(q),
+          include_published_date: true,
+          ...options,
         }),
       });
       if (res.ok) {
@@ -73,6 +82,9 @@ async function indexed(env, q, domains, limit, signal) {
         if (rows.length) return rows;
       }
     } catch {}
+  return [];
+}
+async function serper(env, q, domains, limit, signal) {
   if (!credential(env, "serper") || signal.aborted) return [];
   const scope = domains.length
     ? " (" + domains.map((d) => "site:" + d).join(" OR ") + ")"
@@ -142,40 +154,82 @@ async function preferEntry(rows, signal) {
   ];
 }
 
+// A partial provider outage must not consume the whole search budget.
+// Only use fixed provider endpoints. Never fetch an arbitrary result URL.
+function restricted(rows, domains) {
+  if (!domains.length) return rows;
+  return rows.filter((row) => {
+    const h = new URL(row.url).hostname;
+    return domains.some((d) => h === d || h.endsWith("." + d));
+  });
+}
 export async function research(text, mode, tier, env) {
+  if (mode === "off") return [];
   const q = searchQuery(text);
   if (!q) return [];
+  const plan = factPlan(q);
   const limit = plans[tier].sources,
-    domains = domainsFor(q, mode),
-    signal = AbortSignal.timeout(8500);
-  const work = [indexed(env, q, domains, limit, signal)];
-  if (mode === "academic" && !named.some(([r]) => r.test(q)))
-    work.push(crossref(q, Math.min(4, limit), signal));
-  if (
-    mode === "web" &&
-    !credential(env, "tavily") &&
-    !credential(env, "serper")
-  )
-    work.push(news(q, limit, signal));
-  const lists = (await Promise.allSettled(work)).map((v) =>
-    v.status === "fulfilled" ? v.value : [],
-  );
-  if (domains.length)
-    lists[0] = lists[0].filter((r) => {
-      try {
-        const h = new URL(r.url).hostname;
-        return domains.some((d) => h === d || h.endsWith("." + d));
-      } catch {
-        return false;
-      }
+    domains = domainsFor(q, mode);
+  const candidates = [],
+    wanted = plan.fresh ? Math.min(limit * 2 + 2, 14) : limit;
+  const deadline = AbortSignal.timeout(10000);
+  const budget = (ms) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
+  const signal = budget(4400);
+  const indexed = credential(env, "tavily");
+  const secondary = credential(env, "serper");
+  const options = searchOptions(q);
+  if (!options.time_range && plan.live) options.time_range = "day";
+  const main = mode === "web" ? plan.main : q;
+  // One basic query per configured index at most, even for the highest tier.
+  const work = [];
+  if (indexed) work.push(tavily(env, main, domains, wanted, signal, options));
+  else if (secondary) work.push(serper(env, main, domains, wanted, signal));
+  if (mode === "academic") {
+    const scoped = named.some(([r]) => r.test(q));
+    if (!scoped) work.push(crossref(q, Math.min(4, limit), signal));
+    if ((!scoped && scienceTopic(q)) || /europe pmc/i.test(q))
+      work.push(science(q, Math.min(4, limit), signal));
+  }
+  async function collect(calls) {
+    const lists = (await Promise.allSettled(calls)).map((r) => {
+      if (r.status !== "fulfilled" || !Array.isArray(r.value)) return [];
+      const rows = uniqueSources(r.value, wanted);
+      // The academic domain hint applies to the search indexes, not DOI records.
+      return domains.length &&
+        !rows.every((row) => ["Europe PMC", "Crossref"].includes(row.via))
+        ? restricted(rows, domains)
+        : rows;
     });
+    for (let i = 0; i < wanted; i++)
+      for (const list of lists) if (list[i]) candidates.push(list[i]);
+    return assess(uniqueSources(relevantDates(candidates, q), 40), plan, limit);
+  }
+  let chosen = await collect(work);
+  if (!chosen.enough && !deadline.aborted) {
+    const retry = budget(4000);
+    const next = [];
+    if (indexed && secondary) {
+      const refined = plan.goty
+        ? ["The Game Awards", plan.year, "Game of the Year winner"].join(" ")
+        : plan.fresh
+          ? (
+              keyTerms(main).join(" ") +
+              (plan.result ? " resultado vencedor" : "")
+            ).trim()
+          : main;
+      next.push(serper(env, refined || main, domains, wanted, retry));
+    }
+    if (mode === "web" && !domains.length)
+      next.push(publicSearch(q, mode, retry));
+    if (next.length) chosen = await collect(next);
+  }
   if (
     domains.includes("plato.stanford.edu") &&
     !/\b(notas?|arquivos?|archives?|rodapé)\b/i.test(q)
   )
-    lists[0] = await preferEntry(lists[0], signal).catch(() => lists[0]);
-  const mixed = [];
-  for (let n = 0; n < limit; n++)
-    for (const list of lists) if (list[n]) mixed.push(list[n]);
-  return uniqueSources(relevantDates(mixed, q), limit);
+    return uniqueSources(
+      await preferEntry(chosen.rows, budget(2300)).catch(() => chosen.rows),
+      limit,
+    );
+  return chosen.rows;
 }

@@ -23,8 +23,9 @@ import { plans, isPaid } from "../js/plan-catalog.js";
 import { Billing, ServiceError, canBill } from "./billing.js";
 
 import { research } from "./search.js";
+import { toolContext } from "./capabilities.js";
 import { interpret } from "./conversation.js";
-import { responseRules, evidenceContext } from "../js/research.js";
+import { responseRules, evidenceContext, factPlan } from "../js/research.js";
 import { initMedia, cleanMedia, handleMedia, mediaUsage } from "./media.js";
 const dayMs = 86400000,
   offset = 3 * 3600000,
@@ -437,6 +438,16 @@ export class RevolutxAccount {
             responseRules +
             "\n" +
             guidance +
+            "\n" +
+            toolContext(
+              this.env,
+              membership.tier,
+              search,
+              intent,
+              mediaUsage(sql, membership.tier, quotaDay(Date.now())),
+              files?.length,
+              request.headers.get("X-RX-Guest") === "1",
+            ) +
             (effort === "instant"
               ? "\nPriorize uma resposta imediata e concisa, sem omitir detalhes solicitados."
               : effort === "max"
@@ -487,7 +498,12 @@ export class RevolutxAccount {
           { headers },
         );
       }
-      const level = effortLevel(entry.tier, messages.at(-1).content, effort);
+      const level =
+        intent !== "off" &&
+        entry.tier === "essential" &&
+        (!effort || effort === "auto")
+          ? "low"
+          : effortLevel(entry.tier, messages.at(-1).content, effort);
       const complete = async (history) => {
         const r = await requestCompletion(entry.tier, history, this.env, level);
         if (!r.ok)
@@ -522,12 +538,21 @@ export class RevolutxAccount {
                 if (!upstream) {
                   emit({ status: "searching" });
                   sources = await research(query, intent, entry.tier, this.env);
-                  if (!sources.length)
+                  if (!sources.length) {
+                    const plan = factPlan(query);
                     throw new ServiceError(
                       503,
                       "no_sources",
-                      "A busca não encontrou fontes verificáveis para esta pergunta. Reformule a busca ou desative a pesquisa para conversar sem fontes. A mensagem não consumiu sua cota.",
+                      (plan.result
+                        ? "A busca não encontrou fontes que confirmem o resultado" +
+                          (plan.year ? " de " + plan.year : "") +
+                          ". Confira o nome da competição ou tente novamente em instantes."
+                        : plan.live
+                          ? "A busca não encontrou dados recentes o bastante para confirmar a situação agora. Tente outra vez em instantes."
+                          : "A busca não encontrou fontes verificáveis para esta pergunta. Tente usar termos mais específicos.") +
+                        " A mensagem não consumiu sua cota.",
                     );
+                  }
                   emit({ sources, status: "reading" });
                   verified.splice(verified.length - 1, 0, {
                     role: "user",

@@ -1,5 +1,6 @@
 import { modeKey, toneKey } from "../js/response-options.js";
-import { configured, routing, verifyProviders } from "./providers.js";
+import { availableTools } from "./capabilities.js";
+import { routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
 import { mailReady, sandboxReady, verifyCheckout } from "./security.js";
 import { ServiceError, canBill } from "./billing.js";
@@ -133,7 +134,6 @@ export default {
         return new Response(null, { status: 204, headers });
       const ready = Boolean(env.ACCOUNTS && routing(env, "essential").length);
       if (url.pathname === "/api/status" && request.method === "GET") {
-        const keys = configured(env);
         const verify = url.searchParams.get("verify") === "1";
         const payments = url.searchParams.get("verify") === "payments";
         if (
@@ -158,14 +158,8 @@ export default {
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
-          tools: {
-            research: true,
-            files: !!keys.gemini,
-            video: Boolean(env.AI_GATEWAY_API_KEY),
-            web: keys.tavily || keys.serper,
-            image: Boolean(env.AI),
-            audio: Boolean(keys.groq || env.AI),
-          },
+          researchVersion: 2,
+          tools: availableTools(env),
           recoveryEmail: mailReady(env),
           sandbox: sandboxReady(env),
           billing: canBill(env),
@@ -324,6 +318,7 @@ export default {
           !authorization &&
           request.headers.get("CF-Connecting-IP")
         ) {
+          forwardHeaders["X-RX-Guest"] = "1";
           owner =
             "guest:" + (await digest(request.headers.get("CF-Connecting-IP")));
         } else {

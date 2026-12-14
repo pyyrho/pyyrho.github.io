@@ -1,3 +1,4 @@
+import { generatedImageType } from "./visual.js";
 import { openViewer } from "./viewer.js";
 import { mediaRequest } from "./hosting.js";
 import { esc, icon } from "./icons.js";
@@ -51,7 +52,7 @@ export function sourceList(sources) {
 }
 export function searchSettings(current) {
   return (
-    '<p class="help">Na nuvem, a pesquisa automática consulta fontes para perguntas atuais ou acadêmicas. Só os termos da pergunta são enviados aos serviços de busca.</p><div class="option-list">' +
+    '<p class="help">Na nuvem, a pesquisa automática consulta fontes para perguntas atuais ou acadêmicas. Uma pergunta curta pode retomar termos da anterior. Desligue a pesquisa ao tratar de dados privados.</p><div class="option-list">' +
     Object.entries(searchModes)
       .map(
         ([k, v]) =>
@@ -173,19 +174,18 @@ export async function makeArt(prompt, id, scope, signal, context = "") {
   const prior = await art(scope, id, "get");
   if (prior) return;
   const data = await mediaRequest("image", prompt, id, signal, context);
-  if (
-    typeof data.image !== "string" ||
-    data.image.length > 1600000 ||
-    !data.image.startsWith("/9j/")
-  )
-    throw Error("O servidor não retornou uma imagem válida.");
-  await art(scope, id, "put", "data:image/jpeg;base64," + data.image);
+  const type = generatedImageType(data.image);
+  if (!type) throw Error("O servidor não retornou uma imagem válida.");
+  await art(scope, id, "put", "data:image/" + type + ";base64," + data.image);
 }
 export async function loadArt(scope) {
   for (const el of document.querySelectorAll("[data-art]")) {
     if (el.querySelector("img")) continue;
     const image = await art(scope, el.dataset.art, "get").catch(() => null);
-    if (!el.isConnected || !image?.startsWith("data:image/jpeg;base64,"))
+    if (
+      !el.isConnected ||
+      !/^data:image\/(?:jpeg|png|webp);base64,/.test(image)
+    )
       continue;
     const img = document.createElement("img");
     img.alt = "Imagem criada pelo Revolutx";
@@ -193,7 +193,13 @@ export async function loadArt(scope) {
     img.src = image;
     const a = document.createElement("a");
     a.href = image;
-    a.download = "Revolutx.jpg";
+    a.download =
+      "Revolutx." +
+      (image.startsWith("data:image/png")
+        ? "png"
+        : image.startsWith("data:image/webp")
+          ? "webp"
+          : "jpg");
     a.className = "outline";
     a.textContent = "Baixar imagem";
     const preview = document.createElement("button");
@@ -201,7 +207,7 @@ export async function loadArt(scope) {
     preview.className = "open-art";
     preview.setAttribute("aria-label", "Abrir e ampliar imagem");
     preview.append(img);
-    preview.onclick = () => openViewer(image);
+    preview.onclick = () => openViewer(image, a.download);
     el.replaceChildren(preview, a);
   }
 }

@@ -1,5 +1,13 @@
 import { sensitive } from "./chat-memory.js";
 
+export function generatedImageType(value) {
+  if (typeof value !== "string" || value.length > 1600000) return "";
+  if (value.startsWith("/9j/")) return "jpeg";
+  if (value.startsWith("iVBORw0KGgo")) return "png";
+  if (/^UklGR[A-Za-z0-9+/]{6}XRUJQ/.test(value)) return "webp";
+  return "";
+}
+
 const normalized = (text) =>
   text
     .normalize("NFD")
@@ -9,7 +17,7 @@ const normalized = (text) =>
     .replace(/\s+/g, " ")
     .replace(/^por favor[, ]+/, "");
 const create =
-  /^(?:gere|gerar|gera|crie|criar|cria|desenhe|faca|faz) (?:(?:uma?|a|o) )?(?:imagem|ilustracao|foto|desenho)\b/;
+  /^(?:gere|gerar|gera|crie|criar|cria|desenhe|faca|faz) (?:(?:uma?|a|o) )?(?:(?:nova|bela) )?(?:imagem|ilustracao|foto|desenho|wallpaper|papel de parede|poster|cartaz|logotipo|logomarca)\b/;
 const revise =
   /^(?:(?:refaca|refaz|refazer|recrie|recria|repita|gere de novo) (?:(?:a|o|essa|esse|esta|este|a mesma|o mesmo) )?|(?:gere|gera|crie|cria|faca|faz) (?:outra|outro|a mesma|o mesmo) )(?:imagem|foto|ilustracao|desenho)\b/;
 const refers =

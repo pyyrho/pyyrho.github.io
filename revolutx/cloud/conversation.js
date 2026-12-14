@@ -1,5 +1,5 @@
 import { toneInstruction } from "../js/response-options.js";
-import { routeSearch, searchQuery } from "../js/research.js";
+import { routeSearch, searchQuery, factPlan } from "../js/research.js";
 
 const fold = (s) =>
   s
@@ -61,7 +61,8 @@ function title(text) {
     return "";
   return name;
 }
-const plain = (s) => s.split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0].trim();
+const plain = (s) =>
+  s.split(/\n\n(?:Anexo de texto|Anexos da mensagem)/i)[0].trim();
 const safeSubject = (s) => {
   if (
     !s ||
@@ -77,6 +78,48 @@ const currentFollow =
   /^(?:e )?(?:da atualidade|atualmente|nos dias de hoje|hoje em dia|hoje|agora)[?!. ]*$/;
 const correction =
   /^(?:mas )?(?:nao (?:era|foi|e)|tem certeza|voce (?:inventou|errou)|vc errou|confere de novo)\b/;
+// Only the user's own recent public subject may anchor a short query.
+// Never use an assistant claim, memory or attachment as a search prompt.
+const changeDate =
+  /^(?:e )?(?:em |no |de )?((?:19|20)\d{2}|[nd]?(?:este|esse) ano|ano passado|hoje|ontem|agora|[nd]?essa semana)[?!. ]*$/;
+const recheck =
+  /^(?:(?:mas |e )?(?:foi |nao foi |era ).{1,75}(?: mesmo| que ganhou)?\?|(?:mas )?(?:tem certeza|confere de novo|verifica de novo|e quem (?:ganhou|venceu|levou)|quem ganhou|e (?:[oa]s? )?(?:indicados|vencedor|resultado|fontes|segundo lugar)|quem ficou em segundo|e quanto ficou|e o placar|e agora|e (?:o|a) preco|e quando (?:sai|chega)))[?!. ]*$/;
+const period =
+  /\b(?:[nd]?(?:este|esse) ano|ano (?:passado|anterior|atual)|[nd]?essa semana|(?:em |de )?(?:19|20)\d{2}|hoje|ontem|agora)\b/gi;
+function continuation(previous, q) {
+  if (!changeDate.test(q) && !recheck.test(q)) return;
+  let target = q.match(changeDate)?.[1];
+  for (const line of previous.slice(0, 3)) {
+    const anchor = safeSubject(line);
+    if (!anchor || routeSearch(anchor, "web") === "off") return;
+    const prior = fold(anchor);
+    if (changeDate.test(prior) || recheck.test(prior)) {
+      target ||= prior.match(changeDate)?.[1];
+      continue;
+    }
+    if (
+      routeSearch(anchor) !== "web" &&
+      !/\b(?:goty|game awards|campeonato|premiacao|jogo de|copa do mundo|brasileirao|oscar|grammy)\b/.test(
+        prior,
+      )
+    )
+      return;
+    const subject = (target ? prior.replace(period, " ") : prior)
+      .replace(/[?!.]+$/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const extra =
+      /indicados|segundo|placar|quanto ficou|quando (?:sai|chega)|preco/.test(q)
+        ? q.replace(/^e /, "")
+        : /quem (?:ganhou|venceu|levou)/.test(q)
+          ? "quem ganhou"
+          : "";
+    const focus = extra
+      ? subject.replace(/quem (?:ganhou|venceu|levou)/, "")
+      : subject;
+    return [focus, target, extra].filter(Boolean).join(" ");
+  }
+}
 export function interpret(
   messages,
   mode = "auto",
@@ -203,6 +246,14 @@ export function interpret(
       if (mode === "auto")
         intent = temporal ? "web" : routeSearch("Pesquise " + last);
     }
+    const follow = continuation(previous, q);
+    if (follow) {
+      query = follow;
+      if (mode === "auto") intent = "web";
+      hints.push(
+        "O pedido retoma a consulta anterior. Verifique de novo sem pressupor que a sugestão da pessoa ou a resposta passada está correta.",
+      );
+    }
     let book = title(text);
     let number = chapter(q);
     if (
@@ -263,6 +314,27 @@ export function interpret(
           "",
         ) + " autor editora";
     }
+  }
+  if (intent !== "off") {
+    const plan = factPlan(query);
+    if (plan.year)
+      hints.push(
+        "A edição ou ano de referência é " +
+          plan.year +
+          ". Uma página atualizada agora pode tratar de outro ano.",
+      );
+    if (plan.result)
+      hints.push(
+        "Confirme evento, edição e categoria antes de afirmar o resultado. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",
+      );
+    if (plan.fresh)
+      hints.push(
+        "Baseie fatos mutáveis nos dados desta consulta. Compare a data do evento com a da publicação e a da consulta. Descarte resultados de outras edições. Prefira fonte primária e confirmação independente. Se houver conflito relevante, explique a divergência. Não preencha lacunas com a memória do modelo.",
+      );
+    if (plan.live)
+      hints.push(
+        "Informe o horário e o fuso da última informação datada se houver. Uma busca pontual não equivale a um acompanhamento ao vivo. Não trate um valor antigo como valor neste instante.",
+      );
   }
   const literal =
     /^(?:traduza|transcreva|reescreva|repita|reproduza|corrija o texto)\b/.test(
