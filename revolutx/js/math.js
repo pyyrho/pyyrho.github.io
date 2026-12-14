@@ -96,6 +96,17 @@ function typeset({ source, tex, display, pending }) {
   return html;
 }
 
+// WebKit can wrap immediately after an inline scroll box, even before
+// a comma. Keep adjacent punctuation with the formula, outside the TeX.
+function inlineHtml(part, next) {
+  const html = typeset(part);
+  if (part.display || !html.startsWith("<span") || !next) return html;
+  const match = next.content.match(/^[.,!?:;…%)»”’\]]+/u);
+  if (!match) return html;
+  next.content = next.content.slice(match[0].length);
+  return '<span class="rx-bound">' + html + esc(match[0]) + "</span>";
+}
+
 export function installMath(md) {
   md.inline.ruler.before("escape", "rx_math", (state, silent) => {
     const part = read(
@@ -168,7 +179,10 @@ export function installMath(md) {
     )
       state.env.last = tail.content;
   });
-  md.renderer.rules.rx_math = (tokens, i) => typeset(tokens[i].meta);
+  md.renderer.rules.rx_math = (tokens, i) => {
+    const next = tokens[i + 1];
+    return inlineHtml(tokens[i].meta, next?.type === "text" ? next : null);
+  };
   md.renderer.rules.rx_display = (tokens, i) =>
     '<div class="rx-equation">' + typeset(tokens[i].meta) + "</div>\n";
 }
@@ -193,9 +207,12 @@ export function renderQuestion(src = "") {
       if (src[i] === "\\") i++;
       continue;
     }
-    html += esc(src.slice(from, i)) + typeset(part);
-    i += part.source.length - 1;
-    from = i + 1;
+    const end = i + part.source.length;
+    const after = src.slice(end, end + 12);
+    const next = { content: after };
+    html += esc(src.slice(from, i)) + inlineHtml(part, next);
+    from = end + (after.length - next.content.length);
+    i = from - 1;
   }
   return html + esc(src.slice(from));
 }

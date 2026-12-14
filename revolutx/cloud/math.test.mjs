@@ -113,3 +113,14 @@ test("versão da biblioteca, folhas de estilo e fontes disponíveis no cache off
     assert.equal(data.subarray(0, 4).toString(), "wOF2");
   }
 });
+test("pontuação acompanha a fórmula curta sem alterar o LaTeX copiado", () => {
+  for (const render of [renderReply, renderQuestion]) {
+    const html = render("Para $P$, seja $Q$.");
+    assert.equal(html.match(/class="rx-bound"/g).length, 2);
+    assert.match(html, /data-tex="\$P\$"/);
+    assert.match(html, /<\/span>,<\/span> seja /);
+    assert.match(html, /<\/span>\.<\/span>/);
+  }
+  assert.doesNotMatch(renderReply("$$x$$"), /rx-bound/);
+  assert.match(renderReply("$x$ [1].", refs), /<\/span>\.<\/span>/);
+});

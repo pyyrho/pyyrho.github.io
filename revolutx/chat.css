@@ -1624,3 +1624,14 @@ body:has(dialog.rx-view[open]) {
   resize: vertical;
   max-height: 45vh;
 }
+.rx-bound {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1;
+}
+.rx-bound > .rx-math {
+  min-width: 0;
+}
