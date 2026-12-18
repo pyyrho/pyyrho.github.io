@@ -3,7 +3,7 @@ import { routeSearch, searchQuery } from "../js/research.js";
 import { exchangeAndroid } from "./android-login.js";
 import { modeKey, toneKey } from "../js/response-options.js";
 import { availableTools } from "./capabilities.js";
-import { routing, verifyProviders } from "./providers.js";
+import { configured, routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
 import { mailReady, sandboxReady, verifyCheckout } from "./security.js";
 import { ServiceError, canBill } from "./billing.js";
@@ -147,8 +147,9 @@ export default {
       if (url.pathname === "/api/status" && request.method === "GET") {
         const verify = url.searchParams.get("verify") === "1";
         const payments = url.searchParams.get("verify") === "payments";
+        const search = url.searchParams.get("verify") === "search";
         if (
-          (verify || payments) &&
+          (verify || payments || search) &&
           !(
             await env.LIMITER.limit({
               key:
@@ -168,6 +169,15 @@ export default {
           securityVersion: 2,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
+          // Configuration only. No search credits spent and no keys returned.
+          ...(search
+            ? {
+                search: {
+                  googleNews: true,
+                  googleWebConfigured: configured(env).serper,
+                },
+              }
+            : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           researchVersion: 4,
