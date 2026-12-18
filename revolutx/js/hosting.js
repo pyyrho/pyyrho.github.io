@@ -133,6 +133,20 @@ export const hasHostedEngine = () => ready;
 export const hasPlanBackend = () => Boolean(backend);
 export const hasBilling = (tier = "prisma") =>
   tier === "apex" ? billingApex : billing;
+export async function lookupNews(query, signal) {
+  if (!backend) return [];
+  const response = await fetch(backend + "/api/lookup", {
+    method: "POST",
+    credentials: "omit",
+    redirect: "error",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  });
+  if (!response.ok) return [];
+  const { sources } = await response.json();
+  return Array.isArray(sources) ? sources : [];
+}
 export async function discoverWorker() {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(
     globalThis.location?.hostname,

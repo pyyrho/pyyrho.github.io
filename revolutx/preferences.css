@@ -395,12 +395,13 @@ body:not(.still) .sculpt img {
 }
 .view {
   --entry-x: 0px;
-  --entry-y: 7px;
-  animation: enterView 0.26s cubic-bezier(0.2, 0.72, 0.25, 1) both;
+  --entry-y: 12px;
+  transform-origin: center top;
+  animation: enterView 0.34s cubic-bezier(0.2, 0.78, 0.25, 1) backwards;
 }
 .view[data-page="personalizacao"],
 .view[data-page="biblioteca"] {
-  --entry-x: 7px;
+  --entry-x: 14px;
   --entry-y: 0px;
 }
 .view .prefs-group,
@@ -416,7 +417,7 @@ body:not(.still) .sculpt img {
 }
 @keyframes enterView {
   from {
-    transform: translate3d(var(--entry-x), var(--entry-y), 0);
+    transform: perspective(1400px) translate3d(var(--entry-x), var(--entry-y), -18px) rotateX(-1deg);
   }
 }
 @keyframes enterGroup {

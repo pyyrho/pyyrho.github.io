@@ -165,10 +165,15 @@ test("a seleção rejeita outra edição republicada e separa palpite de resulta
     0,
   );
 });
-test("todos os planos usam uma busca básica se houver confirmação suficiente", async (t) => {
+test("todos os planos consultam o Google antes de recorrer a uma única busca básica", async (t) => {
   freeze(t);
   let calls = 0;
+  const order = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (/tavily|serper|news.google/.test(url))
+      order.push(new URL(url).hostname);
+    if (url !== "https://api.tavily.com/search")
+      return new Response(null, { status: 503 });
     calls++;
     assert.equal(url, "https://api.tavily.com/search");
     const input = JSON.parse(init.body);
@@ -190,6 +195,12 @@ test("todos os planos usam uma busca básica se houver confirmação suficiente"
     assert.doesNotMatch(data, /test-only|2025|favoritos/);
   }
   assert.equal(calls, 3);
+  for (let i = 0; i < order.length; i += 3)
+    assert.deepEqual(order.slice(i, i + 3), [
+      "google.serper.dev",
+      "news.google.com",
+      "api.tavily.com",
+    ]);
 });
 test("reformula consulta fraca e usa alternativas sem repassar credenciais", async (t) => {
   freeze(t);

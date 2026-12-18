@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="${BUILD_TOOLS:-${ANDROID_HOME:?}/build-tools/36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-out="${1:-$PWD/Revolutx-12.2.apk}"
+out="${1:-$PWD/Revolutx-12.3.apk}"
 case "$out" in /*) ;; *) out="$PWD/$out";; esac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
@@ -38,3 +38,9 @@ zip -qj base.apk dex/classes.dex
 "$tool/apksigner" verify --verbose --print-certs "$out"
 "$tool/zipalign" -c 4 "$out"
 sha256sum "$out"
+
+# Stage only a verified, signed package. The descriptor is the last file
+# replaced, so a failed build never advertises an incomplete download.
+if [[ "${RX_STAGE_RELEASE:-0}" == 1 ]]; then
+  python3 "$here/stage.py" "$out"
+fi

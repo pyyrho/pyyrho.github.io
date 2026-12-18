@@ -1,6 +1,6 @@
 import { generatedImageType, lettering } from "./visual.js";
 import { artRecord, mountArt, referenceFile } from "./lettering.js";
-import { mediaRequest } from "./hosting.js";
+import { mediaRequest, lookupNews } from "./hosting.js";
 import { esc, icon } from "./icons.js";
 import {
   searchModes,
@@ -120,11 +120,20 @@ export async function lookup(form) {
   region.innerHTML = '<p class="researching">Pesquisando fontes…</p>' + links;
   let sources = [];
   try {
-    sources = await publicSearch(
-      q,
-      fields.get("mode"),
-      AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
-    );
+    if (fields.get("mode") === "web")
+      sources = uniqueSources(
+        await lookupNews(
+          q,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
+        ).catch(() => []),
+        4,
+      );
+    if (!sources.length && !controller.signal.aborted)
+      sources = await publicSearch(
+        q,
+        fields.get("mode"),
+        AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
+      );
   } catch {}
   if (controller.signal.aborted || !region.isConnected) return;
   region.innerHTML =
@@ -409,7 +418,9 @@ export async function startVoice(onBlob, status, onLevel) {
   } catch (error) {
     fail(
       error.name === "NotAllowedError"
-        ? "Permita o microfone nas configurações do navegador e do aparelho."
+        ? window.RxAndroid
+          ? "Libere o microfone em Configurações → Permissões do Android → Gerenciar."
+          : "Permita o microfone nas configurações do navegador e do aparelho."
         : error.name === "NotReadableError"
           ? "O microfone está ocupado. Feche outros apps de gravação e tente novamente."
           : "Microfone indisponível. Confira o dispositivo ou escolha um arquivo de áudio.",

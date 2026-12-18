@@ -62,23 +62,25 @@ const system = matchMedia("(prefers-color-scheme: light)");
 export function applyPreferences() {
   const root = document.documentElement;
   const theme = settingValue("theme");
-  root.dataset.theme =
-    theme === "system" ? (system.matches ? "light" : "dark") : theme;
-  for (const key of ["accent", "density", "width", "font"])
-    root.dataset[key] = settingValue(key);
-  document.querySelector('meta[name="theme-color"]').content =
-    root.dataset.theme === "light" ? "#f5f4f1" : "#000000";
+  const value = theme === "system" ? (system.matches ? "light" : "dark") : theme;
+  if (root.dataset.theme !== value) root.dataset.theme = value;
+  for (const key of ["accent", "density", "width", "font"]) {
+    const next = settingValue(key);
+    if (root.dataset[key] !== next) root.dataset[key] = next;
+  }
+  const color = value === "light" ? "#f5f4f1" : "#000000";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta.content !== color) meta.content = color;
   try {
-    localStorage.setItem(
-      "rx-appearance",
-      JSON.stringify({
+    const appearance = JSON.stringify({
         theme,
         opening: settingValue("opening"),
         motion: pref("motion", true),
         accent: root.dataset.accent,
         font: root.dataset.font,
-      }),
-    );
+      });
+    if (localStorage.getItem("rx-appearance") !== appearance)
+      localStorage.setItem("rx-appearance",appearance);
   } catch {}
 }
 system.addEventListener("change", applyPreferences);

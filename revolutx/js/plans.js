@@ -36,8 +36,15 @@ function card(tier, description, features, action, active) {
   return (
     '<article class="plan-card ' +
     tier +
-    '"><header><span class="plan-symbol">' +
-    icon(tier === "apex" ? "spark" : plus ? "layers" : "wave", 27) +
+    '"><header><span class="plan-symbol" aria-hidden="true" data-plan-symbol="' +
+    tier +
+    '">' +
+    (tier === "essential"
+      ? '<span class="sculpt" aria-hidden="true"><span class="orbit"></span><span class="metal-preview"></span><canvas id="hero-emblem"></canvas></span>'
+      : '<canvas width="288" height="288" data-plan="' +
+        tier +
+        '"></canvas>' +
+        icon(tier === "apex" ? "spark" : "layers", 27)) +
     "</span>" +
     (active
       ? '<small class="plan-current">' + icon("check", 14) + "Seu plano</small>"

@@ -1,3 +1,5 @@
+import { research } from "./search.js";
+import { routeSearch, searchQuery } from "../js/research.js";
 import { exchangeAndroid } from "./android-login.js";
 import { modeKey, toneKey } from "../js/response-options.js";
 import { availableTools } from "./capabilities.js";
@@ -168,7 +170,7 @@ export default {
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
-          researchVersion: 3,
+          researchVersion: 4,
           agentVersion: 1,
           androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),
@@ -183,6 +185,7 @@ export default {
             "/api/auth/android-start",
             "/api/auth/android-finish",
             "/api/chat",
+            "/api/lookup",
             "/api/image",
             "/api/audio",
             "/api/account",
@@ -237,7 +240,22 @@ export default {
             "busy",
             "Muitos pedidos em sequência. Aguarde um instante.",
           );
-        if (
+        if (url.pathname === "/api/lookup") {
+          // Public search is subject to the same request limiter. Never
+          // attach user state or give this endpoint access to provider keys.
+          const body = await limitedBody(request, 2048);
+          const input = await body
+            .text()
+            .then(JSON.parse)
+            .catch(() => null);
+          const q =
+            typeof input?.query === "string" ? searchQuery(input.query) : "";
+          if (!q || routeSearch(q, "web") === "off")
+            throw new ServiceError(400, "query", "Informe um assunto público.");
+          res = Response.json({
+            sources: await research(q, "web", "essential", {}),
+          });
+        } else if (
           url.pathname === "/api/auth/android-start" ||
           url.pathname === "/api/auth/android-finish"
         ) {

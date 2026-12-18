@@ -10,7 +10,8 @@ import {
   uniqueSources,
   searchQuery,
 } from "../js/research.js";
-import { assess, keyTerms } from "../js/evidence.js";
+import { googleNews, footballSchedule, topicFor } from "./current.js";
+import { assess } from "../js/evidence.js";
 const named = [
   [/philpapers/i, "philpapers.org"],
   [/\bSEP\b|stanford encyclopedia/i, "plato.stanford.edu"],
@@ -172,18 +173,29 @@ export async function research(text, mode, tier, env) {
     domains = domainsFor(q, mode);
   const candidates = [],
     wanted = plan.fresh ? Math.min(limit * 2 + 2, 14) : limit;
-  const deadline = AbortSignal.timeout(10000);
+  const deadline = AbortSignal.timeout(13500);
   const budget = (ms) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
-  const signal = budget(4400);
+  const signal = budget(4600);
   const indexed = credential(env, "tavily");
-  const secondary = credential(env, "serper");
+  const google = credential(env, "serper");
   const options = searchOptions(q);
   if (!options.time_range && plan.live) options.time_range = "day";
+  if (plan.fixture) delete options.time_range;
   const main = mode === "web" ? plan.main : q;
-  // One basic query per configured index at most, even for the highest tier.
+  const openWeb = mode === "web" && !domains.length;
+  const current = openWeb && plan.fresh;
   const work = [];
-  if (indexed) work.push(tavily(env, main, domains, wanted, signal, options));
-  else if (secondary) work.push(serper(env, main, domains, wanted, signal));
+  // Ask each paid index at most once. The public lookup has no API keys.
+  if (current) {
+    if (plan.fixture) work.push(footballSchedule(plan, budget(11500)));
+    if (google)
+      work.push(
+        serper(env, plan.goty ? topicFor(plan) : main, domains, wanted, signal),
+      );
+    work.push(googleNews(plan, budget(7900)));
+  } else if (indexed)
+    work.push(tavily(env, main, domains, wanted, signal, options));
+  else if (google) work.push(serper(env, main, domains, wanted, signal));
   if (mode === "academic") {
     const scoped = named.some(([r]) => r.test(q));
     if (!scoped) work.push(crossref(q, Math.min(4, limit), signal));
@@ -206,20 +218,24 @@ export async function research(text, mode, tier, env) {
   }
   let chosen = await collect(work);
   if (!chosen.enough && !deadline.aborted) {
-    const retry = budget(4000);
+    const retry = budget(3900);
     const next = [];
-    if (indexed && secondary) {
-      const refined = plan.goty
-        ? ["The Game Awards", plan.year, "Game of the Year winner"].join(" ")
-        : plan.fresh
-          ? (
-              keyTerms(main).join(" ") +
-              (plan.result ? " resultado vencedor" : "")
-            ).trim()
-          : main;
-      next.push(serper(env, refined || main, domains, wanted, retry));
-    }
-    if (mode === "web" && !domains.length)
+    if (current && indexed) {
+      const alternate = plan.fixture
+        ? topicFor(plan) + " calendário " + plan.today.slice(0, 4)
+        : main;
+      next.push(
+        tavily(env, alternate.slice(0, 320), domains, wanted, retry, options),
+      );
+    } else if (!current && indexed && google)
+      next.push(serper(env, main, domains, wanted, retry));
+    if (
+      openWeb &&
+      (!chosen.rows.length ||
+        chosen.rows.length < 2 ||
+        !current ||
+        (plan.result && indexed))
+    )
       next.push(publicSearch(q, mode, retry));
     if (next.length) chosen = await collect(next);
   }

@@ -8,6 +8,7 @@ import {
 } from "./account-security.js";
 import { eraseAccountImages, copyAccountImages } from "./studio-tools.js";
 import { updateSculpture } from "./sculpture.js";
+import { platform, androidRelease, androidName, androidUrl, buildCode, watchAndroidRelease } from "./distribution.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { homeGreeting, instantGreeting } from "./greeting.js";
 import { plans, isPaid } from "./plan-catalog.js";
@@ -20,6 +21,7 @@ import {
   stage,
 } from "./activity.js";
 import {
+  androidPermission,
   installSwipe,
   notificationState,
   notificationHelp,
@@ -134,6 +136,7 @@ import {
   projectGallery,
   projectBar,
 } from "./workbench.js";
+import { updatePlanArt } from "./plan-art.js";
 import { planContents } from "./plans.js";
 
 const $ = (s) => document.querySelector(s),
@@ -298,9 +301,17 @@ function route(p, arg = "") {
   openMenu(false);
   dismiss();
   const hash = p + (arg ? "/" + arg : "");
-  if (location.hash.slice(1) === hash) {
-    readRoute();
-  } else location.hash = hash;
+  // Commit the route and the new content before the same paint. The browser
+  // still owns Back/Forward through hashchange, including external deep links.
+  if (location.hash.slice(1) !== hash) {
+    try {
+      window.history.pushState(null, "", "#" + hash);
+    } catch {
+      location.hash = hash;
+      return;
+    }
+  }
+  readRoute();
 }
 function changeDraft(key) {
   if (draftKey === key) return;
@@ -317,7 +328,7 @@ function setDraft(v) {
 function readRoute(restore = false) {
   if (restore !== true && document.body.classList.contains("menu-open"))
     openMenu(false);
-  endQuick();
+  const previousPage = page, previousChat = cid;
   const [raw, arg] = location.hash.slice(1).split("/");
   page = Object.hasOwn(pages, raw)
     ? raw
@@ -329,6 +340,8 @@ function readRoute(restore = false) {
     page = "conversas";
     cid = "";
   }
+  const destinationChanged = previousPage !== page || previousChat !== cid;
+  if (destinationChanged) endQuick();
   if (page === "biblioteca" && arg) {
     category = Object.hasOwn(modes, arg) ? arg : "all";
   }
@@ -336,7 +349,7 @@ function readRoute(restore = false) {
     changeDraft(cid || "new");
   if (cid) mode = db.own("thread", cid)?.mode || "geral";
   render();
-  if (page === "chat" && restore !== true && moves()) revealThread();
+  if (destinationChanged && page === "chat" && restore !== true && moves()) revealThread();
   void checkUsage();
   if (restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -399,11 +412,12 @@ function side() {
       '<button class="navitem release-link" data-act="update-app">' +
       icon("refresh", 17) +
       (window.RxAndroid
-        ? "Versão do aplicativo</button>"
+        ? "Verificar atualizações</button>"
         : "Atualizar aplicativo</button>") +
       '<button class="navitem" data-act="install">' +
       icon("smartphone") +
-      'Instalar aplicativo</button><button class="side-account" data-act="' +
+      (offerApk ? "Baixar APK" : "Instalar aplicativo") +
+      '</button><button class="side-account" data-act="' +
       (user ? "account" : "login") +
       '"><span class="avatar">' +
       (user ? avatar() : icon("user", 18)) +
@@ -1051,6 +1065,21 @@ function settingsTabs(active) {
 }
 function alertsSetting() {
   const state = notificationState(db.scope);
+  if (window.RxAndroid) {
+    const blocked = state === "blocked";
+    return setting(
+      "Notificações de respostas",
+      blocked ? "O Android bloqueou os avisos. Libere as notificações e volte para ativá-las." :
+        "Receba um aviso sem o texto da mensagem ao sair da conversa. O aplicativo precisa continuar em execução.",
+      blocked ? button("notification-settings","Abrir permissões","settings") :
+        '<div class="rx-alert-controls">'+(state === "on" ? button("test-alert","Testar aviso") : "")+
+        toggle("notifications","Notificações de respostas",state === "on")+'</div>',
+    ) + setting(
+      "Permissões do Android",
+      "O microfone é solicitado ao gravar. Para anexar, selecione somente os arquivos que deseja enviar.",
+      button("app-settings","Gerenciar","settings"),
+    );
+  }
   return setting(
     "Notificações de respostas",
     notificationHelp[state],
@@ -1131,7 +1160,7 @@ function settings() {
         '<span id="update-available" hidden> · Atualização disponível</span>',
       button(
         "update-app",
-        window.RxAndroid ? "Sobre esta versão" : "Verificar atualização",
+        "Verificar atualizações",
         "refresh",
       ),
     ) +
@@ -1143,8 +1172,8 @@ function settings() {
     '<div class="install-setting">' +
     setting(
       "Aplicativo",
-      "Abra o estúdio pela tela inicial do celular ou do computador.",
-      button("install", "Instalar", "smartphone"),
+      offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra o estúdio pela tela inicial ou pelo menu de aplicativos.",
+      button("install", offerApk ? "Baixar APK" : "Instalar", "smartphone"),
     ) +
     "</div>" +
     "</div>"
@@ -1357,6 +1386,8 @@ async function refreshPlan() {
       }
       updateQuota(data);
       updateRegion(region, planContents(owner, data));
+      updateSculpture($(".sculpt"), moves());
+      updatePlanArt(moves());
       usageTimer = setTimeout(
         refreshPlan,
         Number.isFinite(data.resetsAt) && data.resetsAt > Date.now()
@@ -1365,8 +1396,11 @@ async function refreshPlan() {
       );
     }
   } catch (e) {
-    if (region.isConnected && user === owner)
+    if (region.isConnected && user === owner) {
       updateRegion(region, planContents(owner, null, e.message));
+      updateSculpture($(".sculpt"), moves());
+      updatePlanArt(moves());
+    }
   }
 }
 window.addEventListener("pageshow", () => {
@@ -1467,6 +1501,7 @@ function render() {
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
   updateSculpture($(".sculpt"), moves());
+  updatePlanArt(moves());
   resizePrompt();
   if (page === "chat") {
     void loadArt(db.scope, async (url) => {
@@ -1671,6 +1706,7 @@ async function erasedAccount(result) {
     (r) => r.status === "rejected",
   );
   refreshDue = false;
+  window.RxAndroid?.send("clearAlerts");
   await db.useScope("guest");
   draftKey = "";
   attachment = null;
@@ -1699,6 +1735,7 @@ async function logout() {
   user = null;
   bindProfile();
 
+  window.RxAndroid?.send("clearAlerts");
   await db.useScope("guest");
   draftKey = "";
   changeDraft("new");
@@ -2399,75 +2436,90 @@ async function submit(retry = false) {
     render();
   }
 }
+const device = platform(navigator);
+const offerApk = !window.RxAndroid && device === "android";
+document.documentElement.toggleAttribute("data-apk-offer", offerApk);
 const displayMode = matchMedia(
-  "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
+  "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
 );
 function appInstalled() {
-  return (
-    !!window.RxAndroid ||
-    displayMode.matches ||
-    navigator.standalone === true ||
-    safeStorage.get(
-      "rx-installed:" + location.pathname.replace(/index\.html$/, ""),
-    ) === "1"
-  );
+  // A previous PWA install in this browser says nothing about the Android APK.
+  return !!window.RxAndroid || displayMode.matches || navigator.standalone === true;
 }
-function rememberInstallation(installed) {
-  const key = "rx-installed:" + location.pathname.replace(/index\.html$/, "");
-  if (installed) safeStorage.set(key, "1");
-  else safeStorage.del(key);
+function detectInstallation() {
   document.documentElement.toggleAttribute("data-installed", appInstalled());
-}
-async function detectInstallation() {
-  if (displayMode.matches || navigator.standalone) {
-    rememberInstallation(true);
-    return;
-  }
-  document.documentElement.toggleAttribute("data-installed", appInstalled());
-  if (!navigator.getInstalledRelatedApps) return;
-  try {
-    const apps = await navigator.getInstalledRelatedApps();
-    if (
-      apps.some(
-        (app) =>
-          app.platform === "webapp" &&
-          app.url &&
-          new URL(app.url, location.href).href ===
-            new URL("./manifest.webmanifest", location.href).href,
-      )
-    )
-      rememberInstallation(true);
-  } catch {}
 }
 displayMode.addEventListener("change", detectInstallation);
 window.addEventListener("pageshow", detectInstallation);
-function install() {
-  if (appInstalled()) {
-    notice("O Revolutx já está aberto como aplicativo.");
+function apkDialog(info) {
+  const updating = !!window.RxAndroid;
+  const version = info.version;
+  const size = (info.bytes / 1048576).toLocaleString("pt-BR",{maximumFractionDigits:1,minimumFractionDigits:1});
+  const label = "Baixar APK · " + size + " MB";
+  const file = androidName(version);
+  const download = updating
+    ? button("download-apk", label, "install", "primary", version)
+    : '<a class="primary" href="'+ androidUrl(version)+'" download="'+file+'" rel="noreferrer">'+icon("install",17)+label+'</a>';
+  return '<div class="install-panel"><p class="help">Revolutx '+esc(version)+' · Android '+(info.minSdk === 26 ? '8 ou mais recente' : 'API '+info.minSdk+' ou superior')+'</p>' +
+    (updating ? '<p>Abra o arquivo baixado e toque em <strong>Atualizar</strong>. Mantenha a versão atual instalada para preservar seus dados.</p>' :
+    '<p>Abra o arquivo nos downloads e toque em <strong>Instalar</strong> ou <strong>Atualizar</strong>. Se o Android pedir, autorize a instalação pelo navegador só para esta operação.</p>') +
+    download +
+    (updating ? "" : '<p class="help">Entre com a mesma conta para sincronizar o histórico. Rascunhos e conversas de visitante ficam no navegador.</p>') +
+    '<details><summary>Conferir integridade do arquivo</summary><code>'+file+'</code><p>SHA-256 do arquivo</p><code>'+info.digest+'</code></details></div>';
+}
+async function showAndroidRelease() {
+  if (window.RxAndroid && (job || quick || audioPending || readingFiles || attachment)) {
+    notice("Conclua a atividade em andamento antes de atualizar.");
     return;
   }
-  if (installEvent) {
+  openMenu(false);
+  show(window.RxAndroid ? "Verificar atualizações" : "Instalar no Android",
+    '<p id="checking-release" class="help" role="status">Conferindo a versão disponível…</p>');
+  const slot = $("#checking-release");
+  const active = () => modal.open && slot.isConnected;
+  try {
+    const info = await androidRelease();
+    if (!active()) return;
+    if (window.RxAndroid && info.code <= buildCode) {
+      slot.textContent = "O Revolutx " + release + " está atualizado neste aparelho.";
+      return;
+    }
+    if (window.RxAndroid && Number(window.RxAndroid.sdk) < info.minSdk) {
+      slot.textContent = "Esta atualização exige uma versão mais recente do Android.";
+      return;
+    }
+    show(window.RxAndroid ? "Atualização disponível" : "Instalar no Android", apkDialog(info));
+  } catch {
+    if (active()) show("Versão indisponível",
+      '<div class="install-panel"><p>Não foi possível verificar o APK. Confira a conexão e tente novamente.</p>'+
+      button("retry-apk","Tentar novamente","refresh")+'</div>');
+  }
+}
+function installHelp() {
+  const apple = device === "ios";
+  const help = apple
+    ? "Abra esta página no Safari. Toque em <strong>Compartilhar</strong>, escolha <strong>Adicionar à Tela de Início</strong> e confirme em <strong>Adicionar</strong>. Se aparecer a opção, deixe <strong>Abrir como App da Web</strong> ativada."
+    : device === "mac"
+      ? "No Safari, abra <strong>Arquivo</strong> e escolha <strong>Adicionar ao Dock</strong>. Se a opção não aparecer, abra o site no Chrome ou Edge."
+      : "Abra o menu do Chrome ou Edge e escolha a opção de instalar esta página como aplicativo. Se a opção não estiver disponível, continue usando o site neste navegador.";
+  show(apple ? "Adicionar à Tela de Início" : "Instalar no computador",
+    '<div class="install-panel"><p>'+help+'</p><p class="help">O aplicativo web abre pelo ícone e usa a mesma conta. O APK é exclusivo do Android.</p>'+
+    (!apple ? button("android-copy","Baixar para outro aparelho Android","smartphone","textlink") : "")+
+    "</div>");
+}
+async function install() {
+  if (window.RxAndroid || offerApk) return showAndroidRelease();
+  if (appInstalled()) return notice("O aplicativo já está aberto.");
+  if (installEvent && device !== "ios") {
     const e = installEvent;
     installEvent = null;
-    e.prompt();
-    e.userChoice
-      .then((x) => {
-        if (x.outcome === "accepted") notice("Instalação solicitada.");
-      })
-      .catch(() => {});
-    return;
+    try {
+      await e.prompt();
+      if ((await e.userChoice).outcome === "accepted") notice("Instalação solicitada.");
+      return;
+    } catch {}
   }
-  const isiOS =
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  show(
-    "Instalar Revolutx",
-    '<div class="stack"><p class="help">' +
-      (isiOS
-        ? "No Safari, abra Compartilhar, escolha “Adicionar à Tela de Início” e confirme em “Adicionar”."
-        : "No menu do navegador, procure “Instalar aplicativo” ou “Adicionar à tela inicial”. No iPhone, use o menu Compartilhar do Safari.") +
-      '</p><p class="modal-note">A instalação precisa ser feita no endereço do estúdio, em um navegador compatível. O histórico salvo continua acessível offline.</p></div>',
-  );
+  installHelp();
 }
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type })),
@@ -2552,6 +2604,17 @@ function finishQuick() {
 }
 async function quickVoice() {
   if (quick || audioPending || dictation) return;
+  if (user && !toolReady("audio") && discovering) {
+    const form = $("#composer"), key = draftKey, scope = db.scope;
+    const trigger = form?.querySelector('[data-act="quick-voice"]');
+    if (!trigger || trigger.disabled) return;
+    trigger.disabled = true;
+    trigger.setAttribute("aria-busy","true");
+    try { await discovering; }
+    finally { trigger.disabled=false; trigger.removeAttribute("aria-busy"); }
+    if (key !== draftKey || scope !== db.scope || !form.isConnected || document.hidden) return;
+  }
+  if (quick || audioPending || dictation || !$("#composer") || modal.open) return;
   const cloud = user && recordingAvailable() && toolReady("audio");
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!cloud && !Speech) {
@@ -2574,6 +2637,7 @@ async function quickVoice() {
     quick === active && draftKey === active.draft && active.scope === db.scope;
   const started = (label) => {
     if (!valid()) return;
+    if (document.hidden) return endQuick("Volte ao aplicativo para gravar.");
     active.start = performance.now();
     active.state = label;
     active.timer = setInterval(updateVoiceTime, 500);
@@ -2698,6 +2762,7 @@ document.addEventListener("visibilitychange", () => {
     document.hidden &&
     quick &&
     !quick.retry &&
+    !(window.RxAndroid && quick.state === "Abrindo microfone…") &&
     quick.state !== "Transcrevendo…"
   )
     endQuick();
@@ -2868,6 +2933,13 @@ async function dispatch(act, key = "", target) {
       render();
       $("#prompt")?.focus();
       break;
+    case "notification-settings":
+    case "app-settings":
+      window.RxAndroid?.send("permissionSettings", {notifications:act === "notification-settings"});
+      break;
+    case "test-alert":
+      if (notificationState(db.scope) === "on") window.RxAndroid?.send("testAlert");
+      break;
     case "notifications": {
       try {
         notice(await toggleNotifications(db.scope));
@@ -2905,17 +2977,18 @@ async function dispatch(act, key = "", target) {
         );
       break;
     }
-    case "update-app": {
-      if (window.RxAndroid) {
-        show(
-          "Revolutx para Android",
-          '<p class="help">Versão ' +
-            esc(release) +
-            " · Instale uma versão mais recente do APK com a mesma assinatura para atualizar mantendo seus dados.</p>",
-        );
-        break;
+    case "android-copy":
+    case "retry-apk":
+      await showAndroidRelease();
+      break;
+    case "download-apk":
+      if (window.RxAndroid && /^\d{1,4}\.\d{1,3}(?:\.\d{1,3})?$/.test(key)) {
+        window.RxAndroid.send("downloadApk", {version:key});
       }
-      if (job || quick || audioPending || attachment) {
+      break;
+    case "update-app": {
+      if (window.RxAndroid) return showAndroidRelease();
+      if (job || quick || audioPending || readingFiles || attachment) {
         notice("Conclua a atividade em andamento antes de atualizar.");
         break;
       }
@@ -2943,7 +3016,7 @@ async function dispatch(act, key = "", target) {
       break;
     }
     case "apply-update":
-      if (!job && !quick && !attachment && !audioPending) {
+      if (!job && !quick && !readingFiles && !attachment && !audioPending) {
         sessionStorage.setItem("rx-updating", "1");
         location.reload();
       }
@@ -3438,6 +3511,7 @@ async function dispatch(act, key = "", target) {
       document.body.classList.toggle("still", !moves());
       const motionButton = $('[data-act="motion"]');
       updateSculpture($(".sculpt"), moves());
+  updatePlanArt(moves());
       if (motionButton?.classList.contains("hero-toggle")) {
         const label = moves() ? "Pausar animação" : "Ativar animação";
         motionButton.title = label;
@@ -3517,7 +3591,7 @@ async function dispatch(act, key = "", target) {
       }
       break;
     case "install":
-      install();
+      await install();
       break;
     case "export":
       download(
@@ -3999,14 +4073,16 @@ navigator.permissions
     status.addEventListener("change", refreshPermission);
   })
   .catch(() => {});
-navigator.serviceWorker?.addEventListener("message", (event) => {
-  const { type, thread } = event.data || {};
-  if (type !== "rx-open-reply" || !db.own("thread", thread)) return;
+function openReply(thread) {
+  if (typeof thread !== "string" || !db.own("thread", thread)) return;
   if (quick || attachment || modal.open || audioPending) {
     notice("Sua resposta está disponível em Conversas.");
     return;
   }
   route("chat", thread);
+}
+navigator.serviceWorker?.addEventListener("message", (event) => {
+  if (event.data?.type === "rx-open-reply") openReply(event.data.thread);
 });
 document.addEventListener("visibilitychange", refreshPermission);
 window.addEventListener("hashchange", readRoute);
@@ -4023,11 +4099,11 @@ reduced.addEventListener("change", render);
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installEvent = e;
-  rememberInstallation(false);
+  detectInstallation();
 });
 window.addEventListener("appinstalled", () => {
   installEvent = null;
-  rememberInstallation(true);
+  document.documentElement.toggleAttribute("data-installed", true);
   notice("Revolutx instalado.");
 });
 let refreshDue = false;
@@ -4072,7 +4148,10 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void checkUsage();
   if (!document.hidden) pullUpdates();
 });
-window.addEventListener("rx-session-ended", () => location.reload());
+window.addEventListener("rx-session-ended", () => {
+  window.RxAndroid?.send("clearAlerts");
+  location.reload();
+});
 window.addEventListener("storage", (e) => {
   if (e.key === "rx-native-account" || e.key === null) location.reload();
 });
@@ -4099,6 +4178,12 @@ async function init() {
   mode = settingValue("defaultMode");
   readRoute();
   window.RxAndroid?.bind(async (m) => {
+    if (m.type === "notificationStatus") {
+      androidPermission(m);
+      refreshPermission();
+      return;
+    }
+    if (m.type === "openReply") return openReply(m.thread);
     if (m.type === "back") {
       if (page === "inicio") window.RxAndroid.send("exit");
       else if (page === "chat" && location.hash.startsWith("#chat/"))
@@ -4148,7 +4233,8 @@ async function init() {
   });
   window.dispatchEvent(new Event("rx-first-view"));
 
-  installUpdates();
+  if (window.RxAndroid) watchAndroidRelease();
+  else installUpdates();
   void discovering.then(() => {
     if (!job && !$("#prompt:focus") && !modal.open) render();
   });

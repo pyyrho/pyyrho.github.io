@@ -177,11 +177,9 @@ export function revealThread() {
       {
         transform:
           "perspective(900px) translate3d(23px,0,-40px) rotateY(-6deg)",
-        opacity: 0.45,
       },
       {
         transform: "perspective(900px) translate3d(0,0,0) rotateY(0)",
-        opacity: 1,
       },
     ],
     415,

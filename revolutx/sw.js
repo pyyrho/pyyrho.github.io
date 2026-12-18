@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.2";
+const release = "12.3";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -43,7 +43,7 @@ const core = [
   ..."AMS-Regular Caligraphic-Bold Caligraphic-Regular Fraktur-Bold Fraktur-Regular Main-Bold Main-BoldItalic Main-Italic Main-Regular Math-BoldItalic Math-Italic SansSerif-Bold SansSerif-Italic SansSerif-Regular Script-Regular Size1-Regular Size2-Regular Size3-Regular Size4-Regular Typewriter-Regular"
     .split(" ")
     .map((face) => "vendor/katex/fonts/KaTeX_" + face + ".woff2"),
-  ..."app catalog gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools updates"
+  ..."app catalog gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];

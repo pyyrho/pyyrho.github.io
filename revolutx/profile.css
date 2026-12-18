@@ -1,13 +1,6 @@
-[data-installed] [data-act="install"],
-[data-installed] .install-setting {
-  display: none !important;
-}
-@media (display-mode: standalone) {
-  [data-act="install"],
-  .install-setting {
-    display: none !important;
-  }
-}
+[data-android] [data-act="install"], [data-android] .install-setting,
+[data-installed]:not([data-apk-offer]) [data-act="install"],
+[data-installed]:not([data-apk-offer]) .install-setting {display: none !important;}
 #dialog-body {
   min-width: 0;
 }
@@ -699,3 +692,13 @@
   display: block;
   margin-bottom: 4px;
 }
+
+/* The installer offers one primary choice for this device. */
+.install-panel {display:grid;gap:15px;min-width:0}
+.install-panel p {margin:0;line-height:1.55}
+.install-panel .primary {min-height:46px;justify-content:center;text-decoration:none;text-align:center;white-space:normal}
+.install-panel details {padding-top:12px;border-top:1px solid var(--line);font-size:.86rem;color:var(--soft)}
+.install-panel summary {cursor:pointer}
+.install-panel code {display:block;overflow-wrap:anywhere;user-select:all;line-height:1.5;margin-top:10px}
+.install-panel .textlink {justify-self:start;text-align:start}
+.rx-alert-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0}

@@ -37,7 +37,7 @@ void main(){
  gl_FragColor=vec4(vec3(.943,.977,1.)*light+vec3(.037,.022,.01),1.);
 }
 `;
-let current, geometry;
+let current, geometry, releaseTimer;
 function load() {
   if (!geometry)
     geometry = fetch(new URL("../art/mark.bin?rx=10.1", import.meta.url))
@@ -136,13 +136,29 @@ function createRenderer(canvas, bytes) {
   };
 }
 export function updateSculpture(box, enabled) {
-  if (box && current?.box === box) {
+  if (!box) {
+    // Keep one paused scene across short tab switches. No account data lives
+    // inside the emblem. Long visits elsewhere release its GPU resources.
+    if (current && !releaseTimer) {
+      current.play(false);
+      releaseTimer = setTimeout(() => {
+        current?.dispose();
+        current = null;
+        releaseTimer = null;
+      }, 12000);
+    }
+    return;
+  }
+  clearTimeout(releaseTimer);
+  releaseTimer = null;
+  if (current) {
+    if (current.box !== box) {
+      box.replaceWith(current.box);
+      current.resume();
+    }
     current.play(enabled);
     return;
   }
-  current?.dispose();
-  current = null;
-  if (!box) return;
   const canvas = box.querySelector("canvas");
   let frame = 0,
     elapsed = 0,
@@ -165,12 +181,13 @@ export function updateSculpture(box, enabled) {
       visible &&
       !document.hidden &&
       !disposed &&
+      box.isConnected &&
       !document.documentElement.hasAttribute("data-launch") &&
       !document.body.classList.contains("menu-open") &&
       !document.querySelector("dialog[open],.brand-intro");
     box.classList.toggle("paused", !running);
     last = 0;
-    if (!renderer) return;
+    if (!renderer || !box.isConnected) return;
     draw();
     if (running) frame = requestAnimationFrame(animate);
   }
@@ -180,6 +197,7 @@ export function updateSculpture(box, enabled) {
   const modals = new MutationObserver(sync);
   modals.observe(document.body, { subtree: true, attributeFilter: ["open"] });
   const resize = new ResizeObserver(() => {
+    if (!canvas.isConnected) return;
     renderer?.resize();
     draw();
   });
@@ -194,23 +212,34 @@ export function updateSculpture(box, enabled) {
     renderer = null;
   }
   function afterLaunch() {
-    if (!disposed) void start();
+    if (!disposed && box.isConnected) void start();
   }
+  let starting = false;
   async function start() {
+    if (starting || renderer || disposed) return;
+    starting = true;
     try {
       const bytes = await load();
-      if (disposed) return;
+      if (disposed || !box.isConnected) return;
       renderer = createRenderer(canvas, bytes);
       renderer.resize();
       play();
       box.classList.add("lit");
     } catch {
       box.classList.remove("lit");
+    } finally {
+      starting = false;
     }
   }
   current = {
     box,
     play,
+    resume() {
+      visible = true;
+      if (renderer) renderer.resize();
+      else if (!document.documentElement.hasAttribute("data-launch"))
+        void start();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
@@ -232,15 +261,10 @@ export function updateSculpture(box, enabled) {
   canvas.addEventListener("webglcontextlost", lost);
   canvas.addEventListener("webglcontextrestored", start);
   play();
-  if (
-    window.RxAndroid &&
-    document.documentElement.hasAttribute("data-launch")
-  ) {
+  if (document.documentElement.hasAttribute("data-launch")) {
     void load().catch(() => {});
     window.addEventListener("rx-launch-end", afterLaunch, { once: true });
   } else {
-    if (document.documentElement.hasAttribute("data-launch"))
-      window.addEventListener("rx-launch-end", sync, { once: true });
     void start();
   }
 }

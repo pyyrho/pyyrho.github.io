@@ -2,7 +2,7 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Projetos e Android na versão 12.2
+## Projetos e Android na versão 12.3
 
 Abra **Projetos** na navegação ou use **+ → Criar projeto** na conversa. **Modelo** abre um exemplo editável sem usar mensagens. **Salvar** cria uma versão e **Versões** permite recuperar uma anterior. As instruções pertencem à conversa do projeto. Uma edição pedida à IA usa a cota normal da conta e envia o arquivo atual e suas instruções ao modelo. O projeto não é publicado automaticamente.
 
@@ -23,6 +23,10 @@ A prévia de sites filtra scripts e recursos remotos. **Corrigir estrutura HTML*
 As bibliotecas avançadas são baixadas do jsDelivr ao executar. O código verifica o tamanho e o SHA-256 de cada arquivo e tenta mantê-lo no cache do dispositivo. O download inicial pode chegar a 42 MB no cálculo científico, 24 MB na lógica ou 3 MB nas visualizações. Os programas rodam em processos de trabalho do navegador, dentro de uma prévia isolada com a rede bloqueada e limite de 30 segundos. O limite de tempo não restringe toda a memória que um programa pode consumir. Confira o programa antes de executá-lo.
 
 ### Pacote Android
+
+Na web, **Baixar APK** no Android abre os detalhes da versão assinada. Em iPhones, iPads e computadores, **Instalar aplicativo** usa a instalação web oferecida pelo sistema ou mostra as instruções. No APK, a verificação é automática ao abrir e ao voltar após seis horas, com uma opção manual nas Configurações. A instalação exige confirmação do usuário. Para publicar uma versão assinada, execute o build com `RX_STAGE_RELEASE=1` e envie o APK versionado de `downloads/` junto com `android-release.json`. Guarde a chave original fora do repositório.
+
+Os avisos locais de resposta são opcionais por perfil e funcionam com o processo aberto. O Android solicita a permissão de notificações no momento da ativação e a do microfone ao gravar. Os anexos usam o seletor do sistema.
 
 O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e cena 3D do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
@@ -64,7 +68,7 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 | `GROQ_API_KEY` | GPT OSS 120B no Prisma, GPT OSS 20B como reserva do Essencial e transcrição | [Groq](https://console.groq.com/keys) |
 | `TAVILY_API_KEY` | Busca web e busca por domínio para o chat | [Tavily](https://app.tavily.com/) |
 | `GEMINI_API_KEY` | Gemini 3.5 Flash Lite no Essencial, Gemini 3.8 Flash como reserva no Prisma e Gemini 4 Hydrogen no Ápice. O nome anterior `PRISMA_GEMINI_API_KEY` também funciona | [Google AI Studio](https://aistudio.google.com/apikey) |
-| `SERPER_API_KEY` | Opcional. Resultados do Google como alternativa de busca | [Serper](https://serper.dev/) |
+| `SERPER_API_KEY` | Opcional. Resultados da Pesquisa Google para fatos atuais e consultas de apoio | [Serper](https://serper.dev/) |
 | `STRIPE_SECRET_KEY` e preços `STRIPE_PRICE_ID` e `STRIPE_APEX_PRICE_ID` | Cobrança do Prisma e do Ápice | [Stripe](https://dashboard.stripe.com/) |
 
 ## Imagens e edições
@@ -107,9 +111,9 @@ Referências de arquitetura e avaliação
 
 Uma consulta pode retomar termos de perguntas recentes na mesma conversa. O chat leva em conta o calendário de Brasília. Em “quem ganhou o GOTY esse ano?” e “e no ano passado?”, cada pergunta consulta a edição correspondente. O código não guarda o nome do vencedor. Uma consulta pontual depende da cobertura e do atraso dos índices. Pesquisar “agora” não cria monitoramento contínuo.
 
-No chat, a versão 11.3 faz no máximo uma busca básica pela Tavily por pedido. Se a evidência for fraca, o Worker pode usar Serper, quando configurado, e consultar GDELT ou introduções da Wikipédia em português e inglês. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+Em perguntas recentes, os três planos consultam o Google Notícias e, se a chave já estiver configurada, a Pesquisa Google via Serper. Para a próxima partida de futebol, a agenda da ESPN complementa a consulta quando é possível identificar a equipe. A rotina ignora confrontos já iniciados e datas provisórias não autorizam afirmar um horário. Em caso de evidência insuficiente, há no máximo uma busca básica na Tavily e consultas auxiliares a fontes públicas. A aba Pesquisa usa /api/lookup para fontes públicas, sem acesso às chaves. Os horários seguem Brasília. Serviços externos podem atrasar, limitar ou interromper resultados. O feed RSS do Google Notícias e a agenda da ESPN não têm disponibilidade garantida. A interface mostra o link da notícia e o nome da publicação. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
-A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 3` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
+A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 4` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
 
 A consulta leva termos da pergunta ao serviço escolhido. O site separa o corpo de anexos e remove alguns padrões de dados sensíveis dos termos. Texto livre ainda pode identificar pessoas. Use **Desligada** para conteúdo privado. O provedor de IA continua recebendo o contexto autorizado para responder. Na pesquisa acadêmica, Crossref fornece metadados e, quando disponível, resumo. As buscas por domínio localizam SEP, PhilPapers e arXiv. O modo Comunidade busca Reddit. A pesquisa web usa Tavily e pode consultar o Google via Serper. A lista de fontes mostra trechos ou metadados recuperados, conforme a origem. Abrir um atalho a uma base é uma pesquisa manual.
 

@@ -133,23 +133,24 @@ final class StudioControls {
   }
 
   void visibility() {
-    dock.setVisibility(hidden || typing ? View.GONE : View.VISIBLE);
+    int next = hidden || typing ? View.GONE : View.VISIBLE;
+    if (dock.getVisibility() != next) dock.setVisibility(next);
   }
 
   void update(JSONObject msg) {
     String before = page;
     page = msg.optString("page");
-    light = msg.optBoolean("light");
     boolean oldLight = light;
+    light = msg.optBoolean("light");
     motion = msg.optBoolean("motion") && ValueAnimator.areAnimatorsEnabled();
     hidden = msg.optBoolean("hidden");
-    bg = light ? 0xfffcfbf8 : 0xff101113;
+    bg = light ? 0xfff5f4f1 : 0xff000000;
     ink = light ? 0xff202123 : 0xfff8f6f1;
     dim = light ? 0xff606266 : 0xffb6b6b9;
     fill = light ? 0xffefefed : 0xff202125;
     line = light ? 0xffdadad6 : 0xff343639;
     accent = light ? 0xff754222 : 0xffedbc8b;
-    if (before.isEmpty() || oldLight != light) a.colors(light, bg);
+    if (before.isEmpty() || oldLight != light || !prefs.contains("light")) a.colors(light, bg);
     dock.setBackgroundColor(bg);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = tabs[i];
@@ -177,7 +178,7 @@ final class StudioControls {
       }
     }
     if (a.ready()
-        && (oldLight != light || prefs.getBoolean("moves", true) != msg.optBoolean("motion")))
+        && (!prefs.contains("light") || oldLight != light || prefs.getBoolean("moves", true) != msg.optBoolean("motion")))
       prefs.edit().putBoolean("light", light).putBoolean("moves", msg.optBoolean("motion")).apply();
     visibility();
   }

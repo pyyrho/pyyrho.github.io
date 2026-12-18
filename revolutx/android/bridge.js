@@ -140,6 +140,10 @@
     port = e.ports[0];
     port.onmessage = ({ data }) => {
       const value = JSON.parse(data);
+      if (value.type === "firstFrame") {
+        window.dispatchEvent(new Event("rx-visual-ready"));
+        return;
+      }
       if (value.type === "vaultReply") {
         replies.get(value.id)?.(value.value);
         return;

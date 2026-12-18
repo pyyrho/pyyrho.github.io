@@ -93,7 +93,46 @@ export function installSwipe(openMenu, cancelHold) {
   media.addEventListener("change", finish);
 }
 
+let permission = "unknown";
+let consent = null;
+export function androidPermission(message) {
+  if (
+    !window.RxAndroid ||
+    !["ask", "allowed", "blocked"].includes(message.value)
+  )
+    return;
+  permission = message.value;
+  window.RxAndroid.sdk = Number(message.sdk);
+  if (message.completed === "true" && consent) consent(permission);
+}
+
+function askAndroid() {
+  if (permission === "allowed") return Promise.resolve(permission);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => finish("timeout"), 90000);
+    const finish = (answer) => {
+      if (consent !== finish) return;
+      consent = null;
+      clearTimeout(timer);
+      resolve(answer);
+    };
+    consent = finish;
+    window.RxAndroid.send("requestAlerts");
+  });
+}
+
 export function notificationState(scope) {
+  if (window.RxAndroid) {
+    if (permission === "blocked") return "blocked";
+    try {
+      return permission === "allowed" &&
+        localStorage.getItem("rx-notify:" + scope) === "yes"
+        ? "on"
+        : "off";
+    } catch {
+      return "unsupported";
+    }
+  }
   if (
     !isSecureContext ||
     !("Notification" in window) ||
@@ -123,6 +162,19 @@ export const notificationHelp = {
 export async function toggleNotifications(scope) {
   const state = notificationState(scope);
   const key = "rx-notify:" + scope;
+  if (window.RxAndroid) {
+    if (consent) return "Conclua o pedido de permissão do Android.";
+    if (state === "on") {
+      localStorage.removeItem(key);
+      window.RxAndroid.send("clearAlerts");
+      return "Notificações desativadas.";
+    }
+    const answer = await askAndroid();
+    if (answer !== "allowed")
+      return "Para receber avisos, libere as notificações nas configurações do Android.";
+    localStorage.setItem(key, "yes");
+    return "Notificações ativadas neste aparelho.";
+  }
   if (state === "on") {
     localStorage.removeItem(key);
     const reg = await navigator.serviceWorker.getRegistration("./");
@@ -147,6 +199,10 @@ export async function toggleNotifications(scope) {
 }
 export async function notifyReply(scope, thread, stillAway) {
   if (!stillAway() || notificationState(scope) !== "on") return;
+  if (window.RxAndroid) {
+    window.RxAndroid.send("replyAlert", { thread });
+    return;
+  }
   const reg = await navigator.serviceWorker.getRegistration("./");
   if (!reg?.active || !stillAway() || notificationState(scope) !== "on") return;
   await reg.showNotification("Revolutx", {

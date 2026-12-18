@@ -273,6 +273,8 @@ export function interpret(
           plan.year +
           ". Uma página atualizada agora pode tratar de outro ano.",
       );
+    if (plan.fixture)
+      hints.push("Compare o horário de Brasília atual com o início de cada partida. Dê o primeiro confronto futuro confirmado do time solicitado, com adversário, competição, data e hora local de Brasília se informada. Respeite o dia e a categoria pedidos. Não confunda uma chamada de jornal antiga com a agenda, nem presuma transmissão.");
     if (plan.result)
       hints.push(
         "Confirme evento, edição e categoria antes de afirmar o resultado. Responda ao que a pessoa perguntou. Evite acrescentar totais de prêmios, placares ou datas não solicitados. Quando forem pedidos, confirme os números em uma fonte primária ou em duas independentes. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",

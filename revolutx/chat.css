@@ -764,7 +764,7 @@ body:has(.compact-compose) #toast {
   }
 }
 
-:root:not([data-new-release]) .release-link {
+:root:not([data-new-release]):not([data-android]) .release-link {
   display: none;
 }
 .chat-screen [data-act="studio-tools"],

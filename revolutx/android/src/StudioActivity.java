@@ -61,7 +61,8 @@ public final class StudioActivity extends Activity {
   private ValueCallback<Uri[]> picker;
   private PermissionRequest microphone;
   private byte[] exportData;
-  private String pending, pendingGoogle;
+  private String pending, pendingGoogle, pendingReply;
+  private ReplyNotifications alerts;
   private String lastPage = "inicio";
   private boolean visible, loaded;
   private int attempts;
@@ -121,6 +122,7 @@ public final class StudioActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 33)
       getOnBackInvokedDispatcher()
           .registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    alerts = new ReplyNotifications(this);
     acceptReturn(getIntent());
     lastPage = state == null ? "inicio" : state.getString("page", "inicio");
     if ((state != null && state.getBoolean("lite"))
@@ -129,6 +131,7 @@ public final class StudioActivity extends Activity {
   }
 
   void colors(boolean light, int background) {
+    if (web != null) web.setBackgroundColor(background);
     root.setBackgroundColor(background);
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController();
@@ -172,6 +175,13 @@ public final class StudioActivity extends Activity {
   }
 
   private void acceptReturn(Intent intent) {
+    String target = ReplyNotifications.target(intent);
+    if (target != null) {
+      pendingReply = target;
+      setIntent(new Intent(this, StudioActivity.class));
+      deliverReply();
+      return;
+    }
     Uri uri = intent.getData();
     if (Intent.ACTION_VIEW.equals(intent.getAction())
         && uri != null
@@ -179,6 +189,14 @@ public final class StudioActivity extends Activity {
       pendingGoogle = uri.getLastPathSegment();
       setIntent(new Intent(this, StudioActivity.class));
       deliverGoogle();
+    }
+  }
+
+  private void deliverReply() {
+    if (pendingReply != null && ready()) {
+      String id = pendingReply;
+      pendingReply = null;
+      send("openReply", "thread", id);
     }
   }
 
@@ -351,6 +369,11 @@ public final class StudioActivity extends Activity {
           || !path.startsWith("/revolutx/")
           || path.contains("..")
           || !path.matches("/[A-Za-z0-9._/-]+")) return missing();
+      // Only anonymous release metadata may leave the local asset loader.
+      // A web update cannot replace scripts or the studio bundled in this APK.
+      if (!request.isForMainFrame() && uri.toString().matches(
+            "https://pyyrho[.]github[.]io/revolutx/android-release[.]json[?]check=[0-9]{1,16}"))
+        return null;
       String file = path.substring(10);
       if (file.isEmpty()) file = "index.html";
       if (request.isForMainFrame() && !file.equals("index.html")) return missing();
@@ -409,6 +432,14 @@ public final class StudioActivity extends Activity {
           });
       view.postWebMessage(
           new WebMessage("rx-mobile-port-v1", new WebMessagePort[] {ports[1]}), Uri.parse(ORIGIN));
+      view.postVisualStateCallback(
+          1L,
+          new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+              if (view == web && channel == ports[0]) send("firstFrame");
+            }
+          });
     }
 
     @Override
@@ -434,7 +465,10 @@ public final class StudioActivity extends Activity {
         sessionMessage(msg, false);
         break;
       case "state":
+        boolean first = !loaded;
         loaded = true;
+        if (first) alerts.status(false);
+        deliverReply();
         lastPage = msg.optString("page", "inicio");
         controls.update(msg);
         deliverGoogle();
@@ -456,7 +490,28 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.2&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=12.3&app=android#android=" + challenge);
+        break;
+      case "downloadApk":
+        String version = msg.optString("version");
+        if (visible && version.matches("[1-9][0-9]{0,3}[.][0-9]{1,3}([.][0-9]{1,3})?"))
+          browse(START + "downloads/Revolutx-" + version + ".apk");
+        break;
+      case "permissionSettings":
+        if (visible) alerts.settings(msg.optBoolean("notifications"));
+        break;
+      case "requestAlerts":
+        if (visible) alerts.request();
+        else alerts.status(true);
+        break;
+      case "replyAlert":
+        alerts.post(msg.optString("thread"), false);
+        break;
+      case "testAlert":
+        if (visible) alerts.post("", true);
+        break;
+      case "clearAlerts":
+        alerts.clear();
         break;
       case "share":
         String text = msg.optString("text");
@@ -492,23 +547,32 @@ public final class StudioActivity extends Activity {
   private final class MediaClient extends WebChromeClient {
     @Override
     public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
-      if (picker != null) picker.onReceiveValue(null);
+      if (v != web || picker != null || !visible) {
+        cb.onReceiveValue(null);
+        return true;
+      }
       picker = cb;
       Intent intent =
           new Intent(Intent.ACTION_OPEN_DOCUMENT)
               .addCategory(Intent.CATEGORY_OPENABLE)
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
               .setType("*/*");
       List<String> types = new ArrayList<>();
       for (String s : params.getAcceptTypes()) if (s.contains("/")) types.add(s);
-      if (!types.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+      if (types.size() == 1) intent.setType(types.get(0));
+      else if (!types.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
       intent.putExtra(
           Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
       try {
         startActivityForResult(intent, PICK);
-      } catch (ActivityNotFoundException e) {
-        picker = null;
-        cb.onReceiveValue(null);
-        toast("Seletor de arquivos indisponível.");
+      } catch (ActivityNotFoundException | SecurityException e) {
+        try {
+          startActivityForResult(intent.setAction(Intent.ACTION_GET_CONTENT), PICK);
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+          picker = null;
+          cb.onReceiveValue(null);
+          toast("Seletor de arquivos indisponível.");
+        }
       }
       return true;
     }
@@ -516,7 +580,8 @@ public final class StudioActivity extends Activity {
     @Override
     public void onPermissionRequest(PermissionRequest request) {
       if (!visible
-          || !ORIGIN.equals(request.getOrigin().toString())
+          || !(ORIGIN.equals(request.getOrigin().toString()) ||
+               (ORIGIN + "/").equals(request.getOrigin().toString()))
           || microphone != null
           || !Arrays.asList(request.getResources())
               .contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
@@ -526,7 +591,13 @@ public final class StudioActivity extends Activity {
       microphone = request;
       if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
           == PackageManager.PERMISSION_GRANTED) completeAudio(true);
-      else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, AUDIO);
+      else {
+        try {
+          requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, AUDIO);
+        } catch (RuntimeException ex) {
+          completeAudio(false);
+        }
+      }
     }
 
     @Override
@@ -547,6 +618,7 @@ public final class StudioActivity extends Activity {
   @Override
   public void onRequestPermissionsResult(int request, String[] list, int[] results) {
     super.onRequestPermissionsResult(request, list, results);
+    if (request == ReplyNotifications.REQUEST) alerts.result();
     if (request == AUDIO)
       completeAudio(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
   }
@@ -590,8 +662,9 @@ public final class StudioActivity extends Activity {
         } else safe.add(data.getData());
       }
       safe.removeIf(uri -> uri == null || !"content".equals(uri.getScheme()));
-      picker.onReceiveValue(safe.isEmpty() ? null : safe.toArray(new Uri[0]));
+      ValueCallback<Uri[]> pendingPicker = picker;
       picker = null;
+      pendingPicker.onReceiveValue(safe.isEmpty() ? null : safe.toArray(new Uri[0]));
     } else if (request == SAVE) {
       final byte[] bytes = exportData;
       exportData = null;
@@ -621,6 +694,7 @@ public final class StudioActivity extends Activity {
     super.onResume();
     visible = true;
     if (web != null) web.onResume();
+    if (alerts != null) alerts.status(false);
   }
 
   @Override
