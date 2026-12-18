@@ -77,7 +77,7 @@ export function livePet(request) {
   );
 }
 function accept(data, id) {
-  if (owner !== id) return;
+  if (owner !== id || data.profile?.version < info.version) return;
   info = { ...emptyProfile, ...data.profile };
   tier = isPaid(data.tier) ? data.tier : "essential";
   google = data.google || null;
@@ -108,7 +108,14 @@ export function bindProfile(id = "") {
   } catch {}
   void retrieve().catch(() => {});
 }
+let checked = 0;
+export function refreshProfile() {
+  if (!owner || Date.now() - checked < 60000 || !navigator.onLine) return;
+  checked = Date.now();
+  void retrieve().catch(() => {});
+}
 function retrieve() {
+  checked = Date.now();
   const id = owner;
   if (!loading) {
     const task = profileRequest().then((data) => accept(data, id));
@@ -186,7 +193,8 @@ export async function editProfile(show, dismiss, notice) {
         "Não foi possível carregar o perfil. Feche e tente novamente.";
     return;
   }
-  if (!view.isConnected || id !== owner) return;
+  if (!view.isConnected || !view.closest("dialog")?.open || id !== owner)
+    return;
   let draft = { ...info },
     photoRead = 0;
   const paid = isPaid(tier);

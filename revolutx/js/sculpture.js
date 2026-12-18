@@ -110,8 +110,10 @@ function createRenderer(canvas, bytes) {
         3,
         1100 / Math.max(w, h),
       );
-      canvas.width = Math.max(1, Math.round(w * ratio));
-      canvas.height = Math.max(1, Math.round(h * ratio));
+      const width = Math.max(1, Math.round(w * ratio)),
+        height = Math.max(1, Math.round(h * ratio));
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, canvas.width, canvas.height);
       const side = Math.min(canvas.width, canvas.height);
       gl.uniform2f(fit, side / canvas.width, side / canvas.height);
@@ -158,7 +160,14 @@ export function updateSculpture(box, enabled) {
   function play(on = enabled) {
     enabled = on;
     cancelAnimationFrame(frame);
-    const running = on && visible && !document.hidden && !disposed;
+    const running =
+      on &&
+      visible &&
+      !document.hidden &&
+      !disposed &&
+      !document.documentElement.hasAttribute("data-launch") &&
+      !document.body.classList.contains("menu-open") &&
+      !document.querySelector("dialog[open],.brand-intro");
     box.classList.toggle("paused", !running);
     last = 0;
     if (!renderer) return;
@@ -166,6 +175,10 @@ export function updateSculpture(box, enabled) {
     if (running) frame = requestAnimationFrame(animate);
   }
   const sync = () => play();
+  const cover = new MutationObserver(sync);
+  cover.observe(document.body, { attributeFilter: ["class"], childList: true });
+  const modals = new MutationObserver(sync);
+  modals.observe(document.body, { subtree: true, attributeFilter: ["open"] });
   const resize = new ResizeObserver(() => {
     renderer?.resize();
     draw();
@@ -179,6 +192,9 @@ export function updateSculpture(box, enabled) {
     box.classList.remove("lit");
     cancelAnimationFrame(frame);
     renderer = null;
+  }
+  function afterLaunch() {
+    if (!disposed) void start();
   }
   async function start() {
     try {
@@ -198,6 +214,10 @@ export function updateSculpture(box, enabled) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
+      cover.disconnect();
+      modals.disconnect();
+      window.removeEventListener("rx-launch-end", afterLaunch);
+      window.removeEventListener("rx-launch-end", sync);
       resize.disconnect();
       view.disconnect();
       document.removeEventListener("visibilitychange", sync);
@@ -212,5 +232,15 @@ export function updateSculpture(box, enabled) {
   canvas.addEventListener("webglcontextlost", lost);
   canvas.addEventListener("webglcontextrestored", start);
   play();
-  void start();
+  if (
+    window.RxAndroid &&
+    document.documentElement.hasAttribute("data-launch")
+  ) {
+    void load().catch(() => {});
+    window.addEventListener("rx-launch-end", afterLaunch, { once: true });
+  } else {
+    if (document.documentElement.hasAttribute("data-launch"))
+      window.addEventListener("rx-launch-end", sync, { once: true });
+    void start();
+  }
 }

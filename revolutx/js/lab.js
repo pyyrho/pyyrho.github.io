@@ -1,9 +1,9 @@
 // Optional packages. Never accept URLs or package names from a program.
 const files = {
   "mermaid.min.js": [
-    "npm/mermaid@11.12.2/dist/",
-    "d0830a6c05546e9edb8fe20a8f545f3e0dc7c4c3134d584bad9c13a99d7a71e0",
-    2754895,
+    "npm/mermaid@13.0.0/dist/",
+    "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5",
+    2661855,
   ],
   "mpmath-1.3.0-py3-none-any.whl": [
     "pyodide/v0.27.7/full/",

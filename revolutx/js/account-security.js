@@ -268,6 +268,15 @@ export async function securityPanel(show, signin, deleted, changed) {
             "code",
           )
         : "") +
+      (Number.isInteger(info.sessions)
+        ? help(
+            info.sessions === 1
+              ? "Só esta sessão está ativa."
+              : info.sessions +
+                  " sessões ativas, incluindo esta. As sessões duram até 30 dias.",
+          )
+        : "") +
+      (info.sessions > 1 ? ordinary("Sair das outras sessões", "revoke") : "") +
       "<hr>" +
       ordinary("Excluir minha conta", "erase", "outline rx-danger") +
       hint +
@@ -299,22 +308,27 @@ export async function securityPanel(show, signin, deleted, changed) {
       return;
     }
     const removing = act === "erase";
-    const title = removing
-      ? "Excluir minha conta"
-      : act === "password"
-        ? "Definir nova senha"
-        : "Código de recuperação";
+    const revoking = act === "revoke";
+    const title = revoking
+      ? "Sair das outras sessões"
+      : removing
+        ? "Excluir minha conta"
+        : act === "password"
+          ? "Definir nova senha"
+          : "Código de recuperação";
     const confirm = removing
       ? '<label>Digite EXCLUIR para confirmar<input name="confirmation" required pattern="EXCLUIR" autocomplete="off" spellcheck="false"></label>'
       : "";
     show(
       title,
       help(
-        removing
-          ? "A exclusão é permanente. Ela remove o perfil, as conversas, as memórias e as preferências da conta. Se quiser uma cópia, exporte seus dados em Configurações antes. Uma assinatura ativa precisa ser encerrada primeiro."
-          : act === "password"
-            ? "A alteração encerra suas outras sessões e gera um novo código de recuperação."
-            : "Guarde o novo código fora do Revolutx. O anterior será invalidado.",
+        revoking
+          ? "Confirme sua identidade. Outros aplicativos e navegadores precisarão entrar de novo para sincronizar. Este acesso será mantido."
+          : removing
+            ? "A exclusão é permanente. Ela remove o perfil, as conversas, as memórias e as preferências da conta. Se quiser uma cópia, exporte seus dados em Configurações antes. Uma assinatura ativa precisa ser encerrada primeiro."
+            : act === "password"
+              ? "A alteração encerra suas outras sessões e gera um novo código de recuperação."
+              : "Guarde o novo código fora do Revolutx. O anterior será invalidado.",
       ) +
         form(
           (act === "password" ? next : "") +
@@ -322,11 +336,13 @@ export async function securityPanel(show, signin, deleted, changed) {
             (info.password ? current : "") +
             (info.password
               ? action(
-                  removing
-                    ? "Excluir definitivamente"
-                    : act === "password"
-                      ? "Salvar nova senha"
-                      : "Gerar código",
+                  revoking
+                    ? "Sair das outras sessões"
+                    : removing
+                      ? "Excluir definitivamente"
+                      : act === "password"
+                        ? "Salvar nova senha"
+                        : "Gerar código",
                 )
               : "") +
             (info.google
@@ -356,12 +372,19 @@ export async function securityPanel(show, signin, deleted, changed) {
           next: data.next,
           confirmation: data.confirmation,
         });
+        if (value.revoked) {
+          show(
+            "Outras sessões encerradas",
+            help("Apenas esta sessão continua ativa.") + back,
+          );
+          return;
+        }
         if (value.deleted) {
           await deleted(value);
           return;
         }
         if (value.session && token === savedSession()?.token) {
-          saveSession(value.session);
+          await saveSession(value.session);
           changed(value.session.user);
         }
         recoveryCard(

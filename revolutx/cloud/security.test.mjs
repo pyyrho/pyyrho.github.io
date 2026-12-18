@@ -180,6 +180,15 @@ function fixture(t, vars = {}) {
     if (path === "charges/ch")
       return Response.json({
         customer: subscriptions[0].customer,
+        id: "ch",
+        status: "succeeded",
+        currency: "brl",
+        invoice: "in_1",
+        captured: true,
+        amount_captured: 2000,
+        refunded: false,
+        disputed: false,
+        livemode: false,
         paid: true,
         amount_refunded: 0,
       });
@@ -232,6 +241,7 @@ test("e-mail e Google exigem os dois acessos e preservam histórico, cliente e p
     },
     current_period_end: Date.now() / 1000 + 86400,
     latest_invoice: {
+      id: "in_1",
       customer,
       subscription: "sub",
       status: "paid",
@@ -449,4 +459,187 @@ test("Android valida a origem do login, uso único, expiração e instalação d
   store.ctx.storage.sql.exec("UPDATE tickets SET expires=0");
   await store.alarm();
   await call("auth/android-finish", { code: second.code, verifier }, null, 400);
+});
+
+test("sessões independentes, sincronização, revogação e expiração absoluta", async (t) => {
+  const { call, accounts } = fixture(t);
+  const first = await call("auth/register", { email, password });
+  const second = await call("auth/login", { email, password });
+  const status = (token) => call("security", { action: "status" }, token);
+  assert.notEqual(first.token, second.token);
+  assert.equal(first.user.uuid, second.user.uuid);
+  assert.equal((await status(first.token)).sessions, 2);
+  const row = {
+    kind: "thread",
+    id: "fromapp",
+    version: "00aaaaaaaa-" + crypto.randomUUID(),
+    data: { id: "fromapp", title: "Do Android" },
+  };
+  await call("sync", { row }, first.token);
+  assert.deepEqual((await call("sync", { after: 0 }, second.token)).rows, [
+    row,
+  ]);
+  const other = await call("auth/register", {
+    email: "other@example.com",
+    password,
+  });
+  assert.equal((await call("sync", { after: 0 }, other.token)).rows.length, 0);
+  await call(
+    "security",
+    { action: "revoke", password: "wrong" },
+    first.token,
+    401,
+  );
+  assert.equal((await status(second.token)).sessions, 2);
+  assert.equal(
+    (await call("security", { action: "revoke", password }, first.token))
+      .revoked,
+    true,
+  );
+  await call("sync", { after: 0 }, second.token, 401);
+  assert.equal((await status(first.token)).sessions, 1);
+  const sql = accounts.get("native:" + first.token.split(".")[1]).ctx.storage
+    .sql;
+  sql.exec("UPDATE sessions SET created=?", Date.now() - 30 * 86400000);
+  await call("sync", { after: 0 }, first.token, 401);
+  assert.equal(
+    sql.exec("SELECT count(*) AS n FROM sessions").toArray()[0].n,
+    0,
+  );
+  assert.equal((await status(other.token)).sessions, 1);
+});
+test("entrada com sessão Google recente é exigida para encerrar outros acessos", async (t) => {
+  const { call } = fixture(t);
+  const credential = await sign();
+  const a = await call("auth/google", { credential }),
+    b = await call("auth/google", { credential });
+  await call("security", { action: "revoke", verified: true }, a.token, 401);
+  await call(
+    "security",
+    { action: "revoke", credential: await sign("other@gmail.com") },
+    a.token,
+    401,
+  );
+  await call("security", { action: "revoke", credential }, a.token);
+  await call("security", { action: "status" }, b.token, 401);
+});
+test("servidor recusa valores de compra externos, cursor inválido e registros inesperados", async (t) => {
+  const { call, api } = fixture(t);
+  const { token } = await call("auth/register", { email, password });
+  for (const extra of [
+    { amount: 1 },
+    { coupon: "X" },
+    { paid: true },
+    { customer: "cus_fake" },
+    { price: "price_other" },
+  ]) {
+    await call("checkout", { tier: "apex", ...extra }, token, 400);
+  }
+  assert.equal(api.length, 0);
+  for (const body of [
+    { after: -1 },
+    { after: "0" },
+    { row: null },
+    {
+      row: {
+        kind: "thread",
+        id: "key",
+        version: "00aaaaaaaa-" + crypto.randomUUID(),
+        data: { id: "key", constructor: "invalid" },
+      },
+    },
+  ])
+    await call("sync", body, token, 400);
+});
+test("API limita origem e formato e reduz os eventos de segurança", async (t) => {
+  const logs = [];
+  t.mock.method(console, "warn", (s) => logs.push(JSON.parse(s)));
+  const { env } = fixture(t, { SECURITY_EVENTS: "on" });
+  const run = (headers) =>
+    worker.fetch(
+      new Request(site + "api/auth/login", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ email, password }),
+      }),
+      env,
+    );
+  const response = await run({
+    Origin: "https://outro.example",
+    "Content-Type": "application/json",
+  });
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.match(
+    response.headers.get("Content-Security-Policy"),
+    /frame-ancestors 'none'/,
+  );
+  assert.equal((await run({ "Content-Type": "text/plain" })).status, 415);
+  assert.deepEqual(logs, [
+    { event: "rx_guard", status: 403, area: "auth" },
+    { event: "rx_guard", status: 415, area: "auth" },
+  ]);
+});
+test("áudio e avatar devem corresponder ao formato declarado", async () => {
+  const { validAudio } = await import("./uploads.js");
+  const { validPhoto } = await import("./profile.js");
+  assert(!validPhoto("data:image/jpeg;base64,/9j/AAAAAAA="));
+  assert(!validPhoto("data:image/svg+xml,<svg/>"));
+  assert(!(await validAudio("audio/ogg", new Blob(["conteúdo inválido"]))));
+  assert(await validAudio("audio/ogg", new Blob(["OggS00000000"])));
+});
+
+test("lote de exclusão valida todas as entradas e propaga remoções para o outro acesso", async (t) => {
+  const { call } = fixture(t);
+  const a = await call("auth/register", { email, password });
+  const b = await call("auth/login", { email, password });
+  const batch = Array.from({ length: 13 }, (_, i) => ({
+    kind: "msg",
+    id: "r" + i,
+    data: { id: "r" + i, text: "Exemplo" },
+    version: "00aaaaaaaa-" + crypto.randomUUID(),
+  }));
+  await call("sync", { batch: [...batch, null] }, a.token, 400);
+  assert.deepEqual((await call("sync", { after: 0 }, b.token)).rows, []);
+  assert.equal((await call("sync", { batch }, a.token)).accepted, 13);
+  const start = await call("sync", { after: 0 }, b.token);
+  const end = await call("sync", { after: start.cursor }, b.token);
+  assert.equal(start.rows.length + end.rows.length, 13);
+  const deleted = batch.map((r) => ({
+    ...r,
+    data: null,
+    version: "00bbbbbbbb-" + crypto.randomUUID(),
+  }));
+  await call("sync", { batch: deleted }, b.token);
+  await call("sync", { batch }, a.token);
+  const result = await call("sync", { after: end.cursor }, a.token);
+  assert(result.rows.every((r) => r.data === null));
+  assert.equal(result.rows.length, 8);
+  await call(
+    "sync",
+    { batch: [...Array(97)].map(() => batch[0]) },
+    a.token,
+    400,
+  );
+});
+test("limite de sessões mantém o acesso mais novo e remove os marcadores antigos do Google", async (t) => {
+  const { call, accounts } = fixture(t);
+  const { createSession } = await import("./identity.js");
+  const { token } = await call("auth/register", { email, password });
+  const id = token.split(".")[1],
+    sql = accounts.get("native:" + id).ctx.storage.sql;
+  let newest;
+  for (let i = 0; i < 14; i++)
+    newest = (await (await createSession(sql, id, true)).json()).token;
+  assert.equal(
+    (await call("security", { action: "status" }, newest)).sessions,
+    12,
+  );
+  assert.equal(
+    sql.exec("SELECT count(*) AS n FROM google_sessions").toArray()[0].n,
+    12,
+  );
+  await call("sync", { after: 0 }, token, 401);
 });

@@ -1,0 +1,192 @@
+// Feedback follows a committed action. The layer never handles input, moves
+// the document or decides when navigation, saving or deletion is finished.
+const ease = "cubic-bezier(.22,.78,.21,1)";
+let current;
+function clear() {
+  current?.remove();
+  current = null;
+}
+function play(node, frames, duration, delay = 0) {
+  const anim = node.animate(frames, {
+    duration,
+    delay,
+    easing:
+      node.classList.contains("rx-gesture") || node.closest(".rx-can")
+        ? "linear"
+        : ease,
+    fill: "both",
+  });
+  return anim;
+}
+function stage(anchor, size, life, html) {
+  clear();
+  if (
+    !document.body.animate ||
+    document.hidden ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  const rect = anchor?.getBoundingClientRect();
+  const x = rect ? rect.left + rect.width / 2 : innerWidth / 2;
+  const y = rect ? rect.top + rect.height / 2 : innerHeight - 126;
+  const left = Math.max(8, Math.min(innerWidth - size - 8, x - size / 2));
+  const top = Math.max(8, Math.min(innerHeight - size - 8, y - size / 2));
+  const el = document.createElement("div");
+  el.className = "rx-gesture";
+  el.setAttribute("aria-hidden", "true");
+  el.style.cssText =
+    "width:" +
+    size +
+    "px;height:" +
+    size +
+    "px;left:" +
+    left +
+    "px;top:" +
+    top +
+    "px";
+  el.innerHTML = html;
+  document.body.append(el);
+  current = el;
+  const end = () => {
+    el.remove();
+    if (el === current) current = null;
+  };
+  const fade = play(
+    el,
+    [
+      { opacity: 0, transform: "scale(.5) rotateX(-47deg)" },
+      { opacity: 1, transform: "scale(1.04) rotateX(6deg)", offset: 0.2 },
+      { opacity: 1, transform: "scale(1) rotateX(0)", offset: 0.74 },
+      { opacity: 0, transform: "scale(.68) rotateX(30deg) translateY(-8px)" },
+    ],
+    life,
+  );
+  fade.onfinish = end;
+  setTimeout(end, life + 80);
+  return el;
+}
+export function eclipse(target, dark) {
+  const el = stage(
+    target?.querySelector(".sample"),
+    86,
+    1370,
+    `
+ <svg viewBox="0 0 100 100" focusable="false">
+   <defs>
+    <radialGradient id="rx-sky" fx=".35" fy=".1"><stop stop-color="#454c60"/><stop offset="1" stop-color="#131621"/></radialGradient>
+    <radialGradient id="rx-gold" cx=".35" cy=".25" r=".8"><stop stop-color="#fffbd8"/><stop offset=".66" stop-color="#ffca66"/><stop offset="1" stop-color="#e88730"/></radialGradient>
+    <radialGradient id="rx-pearl" cx=".2" cy=".2" r=".9"><stop stop-color="#fff"/><stop offset="1" stop-color="#b6c9e2"/></radialGradient>
+    <mask id="rx-eclipse"><circle cx="50" cy="50" r="21" fill="white"/><circle class="shadow" cx="60" cy="41" r="20" fill="black"/></mask>
+   </defs>
+   <circle cx="50" cy="50" r="43" fill="url(#rx-sky)" stroke="#b4bdcc" stroke-width=".65"/>
+   <ellipse class="orbit" cx="50" cy="50" rx="48" ry="27" fill="none" stroke="#fae6bc" stroke-width=".6"/>
+   <circle class="rays" cx="50" cy="50" r="29" fill="none" stroke="#ffd873" stroke-width="9" stroke-dasharray="2.9 12.28"/>
+   <circle cx="50" cy="50" r="21" fill="url(#rx-pearl)" mask="url(#rx-eclipse)"/>
+   <circle class="sun" cx="50" cy="50" r="21" fill="url(#rx-gold)"/>
+   <path class="stars" fill="#fff" d="M66 24l1.6 6.3L74 32l-6.4 1.7L66 40l-1.7-6.3L58 32l6.3-1.7ZM73 44l1.2 3.8L78 49l-3.8 1.2L73 54l-1.2-3.8L68 49l3.8-1.2ZM34 20l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/>
+ </svg>`,
+  );
+  if (!el) return;
+  const run = (s, frames) =>
+    play(el.querySelector(s), dark ? frames : frames.reverse(), 830, 144);
+  run(".shadow", [
+    { transform: "translate(40px,-12px)" },
+    { transform: "translate(0,0)" },
+  ]);
+  run(".sun", [{ opacity: 1 }, { opacity: 0 }]);
+  run(".stars", [
+    { opacity: 0, transform: "scale(.3)" },
+    { opacity: 1, transform: "scale(1)" },
+  ]);
+  run(".rays", [
+    { opacity: 1, transform: "rotate(0)" },
+    { opacity: 0, transform: "rotate(95deg) scale(.5)" },
+  ]);
+  run(".orbit", [
+    { transform: "rotate(-28deg) rotateY(0)" },
+    { transform: "rotate(140deg) rotateY(180deg)" },
+  ]);
+}
+export function discard() {
+  const el = stage(
+    document.querySelector("#toast"),
+    96,
+    1450,
+    `<div class="rx-can">
+ <div class="rx-sheet"></div>
+ <div class="rx-lid"></div><div class="rx-bin"></div></div>`,
+  );
+  if (!el) return;
+  const toast = document.querySelector("#toast").getBoundingClientRect();
+  el.style.top =
+    (toast.top < innerHeight / 2 ? toast.bottom + 12 : toast.top - 120) + "px";
+  const sheet = el.querySelector(".rx-sheet"),
+    lid = el.querySelector(".rx-lid");
+  play(
+    lid,
+    [
+      { transform: "rotate(0)" },
+      { transform: "rotate(-107deg)", offset: 0.23 },
+      { transform: "rotate(-103deg)", offset: 0.7 },
+      { transform: "rotate(4deg)", offset: 0.9 },
+      { transform: "rotate(0)" },
+    ],
+    976,
+    120,
+  );
+  play(
+    sheet,
+    [
+      {
+        transform: "translate3d(23px,-21px,20px) rotate(24deg) rotateY(65deg)",
+        opacity: 0,
+      },
+      {
+        transform: "translate3d(7px,-27px,15px) rotate(-13deg) rotateY(-22deg)",
+        opacity: 1,
+        offset: 0.34,
+      },
+      {
+        transform: "translate3d(0,19px,-3px) rotate(7deg) scale(.77)",
+        opacity: 1,
+        offset: 0.92,
+      },
+      { transform: "translateY(21px)", opacity: 0 },
+    ],
+    669,
+    206,
+  );
+  play(
+    el.querySelector(".rx-can"),
+    [
+      { transform: "rotateY(-29deg)" },
+      { transform: "rotateY(12deg)", offset: 0.62 },
+      { transform: "rotateY(5deg) translateY(5px)", offset: 0.78 },
+      { transform: "rotateY(0)" },
+    ],
+    1040,
+    100,
+  );
+}
+export function revealThread() {
+  const list = document.querySelector(".chat-frame .messages");
+  if (!list?.animate) return;
+  play(
+    list,
+    [
+      {
+        transform:
+          "perspective(900px) translate3d(23px,0,-40px) rotateY(-6deg)",
+        opacity: 0.45,
+      },
+      {
+        transform: "perspective(900px) translate3d(0,0,0) rotateY(0)",
+        opacity: 1,
+      },
+    ],
+    415,
+  ).onfinish = (event) => event.target.cancel();
+}
+for (const ev of ["resize", "pagehide", "scroll", "pointerdown"])
+  addEventListener(ev, clear, { passive: true });
+document.addEventListener("visibilitychange", clear);

@@ -7,6 +7,8 @@ import {
   passwordHash,
   authenticate,
   createSession,
+  activeSessions,
+  checkSession,
   syncRecords,
 } from "./identity.js";
 
@@ -534,6 +536,7 @@ export async function securityAction(a, request) {
   if (!person) invalid();
   if (action === "status")
     return Response.json({
+      sessions: activeSessions(sql),
       password: !!person.verifier,
       google: !!googleRecord(sql),
       recovery: !!get(sql, "recovery"),
@@ -541,10 +544,20 @@ export async function securityAction(a, request) {
       collision: conflictPresent(a),
       mail: mailReady(a.env),
     });
-  if (!["erase", "password", "code"].includes(action)) invalid();
+  if (!["erase", "password", "code", "revoke"].includes(action)) invalid();
   if (form.verified) {
     if (!googleRecord(sql)) invalid();
   } else await confirmPassword(sql, form.password, id);
+  if (action === "revoke") {
+    const key = await checkSession(
+      sql,
+      request.headers.get("X-Session"),
+      false,
+    );
+    sql.exec("DELETE FROM sessions WHERE hash<>?", key);
+    sql.exec("DELETE FROM google_sessions WHERE hash<>?", key);
+    return Response.json({ revoked: true });
+  }
   if (action === "password") {
     if (googleRecord(sql)) await protectCheckout(a, id);
     const code = await replacePassword(a, form.next);

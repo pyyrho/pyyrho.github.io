@@ -2,7 +2,7 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Projetos e Android na versão 12.1
+## Projetos e Android na versão 12.2
 
 Abra **Projetos** na navegação ou use **+ → Criar projeto** na conversa. **Modelo** abre um exemplo editável sem usar mensagens. **Salvar** cria uma versão e **Versões** permite recuperar uma anterior. As instruções pertencem à conversa do projeto. Uma edição pedida à IA usa a cota normal da conta e envia o arquivo atual e suas instruções ao modelo. O projeto não é publicado automaticamente.
 
@@ -24,9 +24,13 @@ As bibliotecas avançadas são baixadas do jsDelivr ao executar. O código verif
 
 ### Pacote Android
 
-O aplicativo `app.revolutx.android` combina início, navegação, acesso à conta e recursos do Android em Java com o estúdio incluído nos arquivos locais do APK. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. Se o Android encerrar o processo durante a autenticação, inicie o login novamente. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
+O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e cena 3D do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
-Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Também se pode pressionar e segurar a caixa de mensagem da tela inicial para abrir o modo leve. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+
+### Acesso e privacidade
+
+Em **Configurações → Gerenciar acessos**, a conta exibe a quantidade de sessões e permite revogar os demais acessos com nova confirmação. O limite é de 12 sessões por conta, com validade individual de 30 dias. Abrir o site e abrir o APK criam sessões independentes. A sincronização usa a identidade da conta verificada no servidor e mantém os projetos locais separados. A interface em primeiro plano tenta buscar alterações a cada minuto e ao voltar ao app. Em **Minhas escolhas**, o usuário pode desligar o envio de memórias e a busca externa.
 
 ### Desenvolvimento
 

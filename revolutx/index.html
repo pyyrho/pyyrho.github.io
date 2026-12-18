@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="rx-release" content="12.1" />
+    <meta name="rx-release" content="12.2" />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="light dark" />
     <meta
@@ -24,7 +24,9 @@
       html[data-launch] #launch-screen.leaving{opacity:0;transition:opacity .22s}
       @keyframes rxLaunchReveal{from{transform:perspective(700px) rotateY(-74deg) rotateZ(-25deg) scale(.74)}70%{transform:perspective(700px) rotateY(12deg) rotateZ(3deg) scale(1.035)}to{transform:perspective(700px) rotateY(0) rotateZ(0) scale(1)}}
       @keyframes rxLaunchFloat{0%,100%{transform:perspective(700px) rotateY(0)}50%{transform:perspective(700px) translateY(-6px) rotateY(-28deg)}}
-      @media(prefers-reduced-motion:reduce){html[data-launch] html{background:#000;color-scheme:dark}html[data-theme="light"]{background:#f5f4f1;color-scheme:light}#launch-screen{display:none}}
+      html[data-android] #launch-screen svg{animation:rxLaunchReveal .84s cubic-bezier(.19,.76,.23,1) both;filter:none;will-change:transform}
+      html[data-android][data-launch] #launch-screen.leaving{transition-duration:.16s}
+      @media(prefers-reduced-motion:reduce){html[data-launch] #launch-screen{display:none}}
     </style>
     <script>(() => {
   try {
@@ -53,63 +55,64 @@
         }
       }catch{}
     })();</script>
-    <link rel="stylesheet" href="./style.css?rx=12.1" />
-    <link rel="stylesheet" href="./preferences.css?rx=12.1" />
-    <link rel="stylesheet" href="./plans.css?rx=12.1" />
-    <link rel="stylesheet" href="./intro.css?rx=12.1" />
-    <link rel="stylesheet" href="./vendor/katex/katex.min.css?rx=12.1" />
-    <link rel="stylesheet" href="./chat.css?rx=12.1" />
-    <link rel="stylesheet" href="./profile.css?rx=12.1" />
-    <link rel="stylesheet" href="./projects.css?rx=12.1" />
-    <script defer src="./vendor/katex/katex.min.js?rx=12.1"></script>
-    <script defer src="./vendor/markdown-it.min.js?rx=12.1"></script>
+    <link rel="stylesheet" href="./style.css?rx=12.2" />
+    <link rel="stylesheet" href="./preferences.css?rx=12.2" />
+    <link rel="stylesheet" href="./plans.css?rx=12.2" />
+    <link rel="stylesheet" href="./intro.css?rx=12.2" />
+    <link rel="stylesheet" href="./vendor/katex/katex.min.css?rx=12.2" />
+    <link rel="stylesheet" href="./chat.css?rx=12.2" />
+    <link rel="stylesheet" href="./profile.css?rx=12.2" />
+    <link rel="stylesheet" href="./projects.css?rx=12.2" />
+    <script defer src="./vendor/katex/katex.min.js?rx=12.2"></script>
+    <script defer src="./vendor/markdown-it.min.js?rx=12.2"></script>
     <link rel="preload" href="./fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
     <script type="importmap">{
   "imports": {
-    "./js/account-security.js": "./js/account-security.js?rx=12.1",
-    "./js/projects.js": "./js/projects.js?rx=12.1",
-    "./js/creative.js": "./js/creative.js?rx=12.1",
-    "./js/lab.js": "./js/lab.js?rx=12.1",
-    "./js/workbench.js": "./js/workbench.js?rx=12.1",
-    "./js/project-files.js": "./js/project-files.js?rx=12.1",
-    "./js/project-sandbox.js": "./js/project-sandbox.js?rx=12.1",
-    "./js/zip.js": "./js/zip.js?rx=12.1",
-    "./js/app.js": "./js/app.js?rx=12.1",
-    "./js/catalog.js": "./js/catalog.js?rx=12.1",
-    "./js/attachments.js": "./js/attachments.js?rx=12.1",
-    "./js/lettering.js": "./js/lettering.js?rx=12.1",
-    "./js/visual.js": "./js/visual.js?rx=12.1",
-    "./js/viewer.js": "./js/viewer.js?rx=12.1",
-    "./js/activity.js": "./js/activity.js?rx=12.1",
-    "./js/chat-memory.js": "./js/chat-memory.js?rx=12.1",
-    "./js/engine.js": "./js/engine.js?rx=12.1",
-    "./js/greeting.js": "./js/greeting.js?rx=12.1",
-    "./js/hosting.js": "./js/hosting.js?rx=12.1",
-    "./js/icons.js": "./js/icons.js?rx=12.1",
-    "./js/intro.js": "./js/intro.js?rx=12.1",
-    "./js/math.js": "./js/math.js?rx=12.1",
-    "./js/mobile.js": "./js/mobile.js?rx=12.1",
-    "./js/native-ui.js": "./js/native-ui.js?rx=12.1",
-    "./js/plan-catalog.js": "./js/plan-catalog.js?rx=12.1",
-    "./js/plans.js": "./js/plans.js?rx=12.1",
-    "./js/preferences.js": "./js/preferences.js?rx=12.1",
-    "./js/profile.js": "./js/profile.js?rx=12.1",
-    "./js/profile-options.js": "./js/profile-options.js?rx=12.1",
-    "./js/regions.js": "./js/regions.js?rx=12.1",
-    "./js/evidence.js": "./js/evidence.js?rx=12.1",
-    "./js/research.js": "./js/research.js?rx=12.1",
-    "./js/response-options.js": "./js/response-options.js?rx=12.1",
-    "./js/reveal.js": "./js/reveal.js?rx=12.1",
-    "./js/rich-text.js": "./js/rich-text.js?rx=12.1",
-    "./js/sources.js": "./js/sources.js?rx=12.1",
-    "./js/sculpture.js": "./js/sculpture.js?rx=12.1",
-    "./js/service-config.js": "./js/service-config.js?rx=12.1",
-    "./js/store.js": "./js/store.js?rx=12.1",
-    "./js/studio-tools.js": "./js/studio-tools.js?rx=12.1",
-    "./js/updates.js": "./js/updates.js?rx=12.1"
+    "./js/account-security.js": "./js/account-security.js?rx=12.2",
+    "./js/projects.js": "./js/projects.js?rx=12.2",
+    "./js/creative.js": "./js/creative.js?rx=12.2",
+    "./js/lab.js": "./js/lab.js?rx=12.2",
+    "./js/workbench.js": "./js/workbench.js?rx=12.2",
+    "./js/project-files.js": "./js/project-files.js?rx=12.2",
+    "./js/project-sandbox.js": "./js/project-sandbox.js?rx=12.2",
+    "./js/zip.js": "./js/zip.js?rx=12.2",
+    "./js/app.js": "./js/app.js?rx=12.2",
+    "./js/catalog.js": "./js/catalog.js?rx=12.2",
+    "./js/gestures.js": "./js/gestures.js?rx=12.2",
+    "./js/attachments.js": "./js/attachments.js?rx=12.2",
+    "./js/lettering.js": "./js/lettering.js?rx=12.2",
+    "./js/visual.js": "./js/visual.js?rx=12.2",
+    "./js/viewer.js": "./js/viewer.js?rx=12.2",
+    "./js/activity.js": "./js/activity.js?rx=12.2",
+    "./js/chat-memory.js": "./js/chat-memory.js?rx=12.2",
+    "./js/engine.js": "./js/engine.js?rx=12.2",
+    "./js/greeting.js": "./js/greeting.js?rx=12.2",
+    "./js/hosting.js": "./js/hosting.js?rx=12.2",
+    "./js/icons.js": "./js/icons.js?rx=12.2",
+    "./js/intro.js": "./js/intro.js?rx=12.2",
+    "./js/math.js": "./js/math.js?rx=12.2",
+    "./js/mobile.js": "./js/mobile.js?rx=12.2",
+    "./js/native-ui.js": "./js/native-ui.js?rx=12.2",
+    "./js/plan-catalog.js": "./js/plan-catalog.js?rx=12.2",
+    "./js/plans.js": "./js/plans.js?rx=12.2",
+    "./js/preferences.js": "./js/preferences.js?rx=12.2",
+    "./js/profile.js": "./js/profile.js?rx=12.2",
+    "./js/profile-options.js": "./js/profile-options.js?rx=12.2",
+    "./js/regions.js": "./js/regions.js?rx=12.2",
+    "./js/evidence.js": "./js/evidence.js?rx=12.2",
+    "./js/research.js": "./js/research.js?rx=12.2",
+    "./js/response-options.js": "./js/response-options.js?rx=12.2",
+    "./js/reveal.js": "./js/reveal.js?rx=12.2",
+    "./js/rich-text.js": "./js/rich-text.js?rx=12.2",
+    "./js/sources.js": "./js/sources.js?rx=12.2",
+    "./js/sculpture.js": "./js/sculpture.js?rx=12.2",
+    "./js/service-config.js": "./js/service-config.js?rx=12.2",
+    "./js/store.js": "./js/store.js?rx=12.2",
+    "./js/studio-tools.js": "./js/studio-tools.js?rx=12.2",
+    "./js/updates.js": "./js/updates.js?rx=12.2"
   }
 }</script>
-    <script type="module" src="./js/app.js?rx=12.1"></script>
+    <script type="module" src="./js/app.js?rx=12.2"></script>
   </head>
   <body>
     <div id="launch-screen" role="region" aria-label="Abertura Revolutx">
@@ -118,14 +121,21 @@
     <script>
       (()=>{const splash=document.getElementById("launch-screen");
         if(!document.documentElement.hasAttribute("data-launch")){splash.remove();return;}
-        let elapsed=false,ready=false;
-        function finish(){if(!splash.isConnected)return;splash.classList.add("leaving");setTimeout(()=>{splash.remove();document.documentElement.removeAttribute("data-launch");},220);}
+        let elapsed=false,ready=false,ending=false;const android=!!window.RxAndroid;
+        function finish(){
+          if(ending||!splash.isConnected)return;
+          ending=true;
+          document.removeEventListener("keydown",skip);
+          splash.style.pointerEvents="none";
+          splash.classList.add("leaving");
+          setTimeout(()=>{splash.remove();document.documentElement.removeAttribute("data-launch");window.dispatchEvent(new Event("rx-launch-end"));},android?160:220);
+        }
         splash.querySelector("button").onclick=finish;
         const skip=e=>{if(e.key==="Escape" && splash.isConnected)finish();};
         document.addEventListener("keydown",skip);
         window.addEventListener("rx-first-view",()=>{ready=true;if(elapsed)finish();document.removeEventListener("keydown",skip);},{once:true});
-        setTimeout(()=>{elapsed=true;if(ready)finish();},1450);
-        setTimeout(finish,6500);
+        setTimeout(()=>{elapsed=true;if(ready)finish();},android?800:1450);
+        setTimeout(finish,android?3200:6500);
       })();
     </script>
     <a class="skip" href="#main">Ir ao conteúdo</a>

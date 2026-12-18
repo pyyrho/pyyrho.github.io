@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="${BUILD_TOOLS:-${ANDROID_HOME:?}/build-tools/36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-out="${1:-$PWD/Revolutx-12.1.apk}"
+out="${1:-$PWD/Revolutx-12.2.apk}"
 case "$out" in /*) ;; *) out="$PWD/$out";; esac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
@@ -12,6 +12,10 @@ mkdir -p "$build"/{classes,dex,gen,assets/studio}
 cd "$here/.."
 cp -R index.html manifest.webmanifest *.css icon-*.png icon.svg art fonts vendor js "$build/assets/studio/"
 cp android/bridge.js "$build/assets/studio/"
+if find "$build/assets" \( -type l -o -iname "*.pem" -o -iname "*.jks" -o -iname "*.p12" -o -iname ".env*" -o -iname "*.key" -o -iname "*.sqlite*" -o -name ".git" \) -print -quit | grep -q .; then
+  echo "Um arquivo privado ou link simbólico foi incluído no pacote." >&2
+  exit 1
+fi
 # This bootstrap is never served by the web version.
 sed -i '/<script type="module" src="\.\/js\/app/i\    <script src="./bridge.js"></script>' "$build/assets/studio/index.html"
 grep -q 'src="./bridge.js"' "$build/assets/studio/index.html"

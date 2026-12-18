@@ -46,6 +46,65 @@ export function syncGoogleProfile(sql, google) {
     photo: google.photo || prior?.photo || "",
   });
 }
+// Browser canvas emits JPEG. Require a consistent marker stream, dimensions
+// and an actual scan ending exactly at EOI. Never accept an SVG or remote URL.
+export function validPhoto(photo) {
+  if (
+    typeof photo !== "string" ||
+    photo.length > 100000 ||
+    !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo)
+  )
+    return false;
+  let bytes;
+  try {
+    bytes = atob(photo.slice(23));
+  } catch {
+    return false;
+  }
+  const at = (i) => bytes.charCodeAt(i),
+    word = (i) => (at(i) << 8) | at(i + 1);
+  let frame = false,
+    scan = false,
+    i = 2;
+  while (i < bytes.length) {
+    if (at(i++) !== 255) return false;
+    while (at(i) === 255) i++;
+    const marker = at(i++);
+    if (marker === 217) return scan && i === bytes.length;
+    const n = word(i);
+    if (n < 2 || i + n > bytes.length) return false;
+    if ([192, 193, 194].includes(marker)) {
+      if (
+        frame ||
+        n < 11 ||
+        !word(i + 3) ||
+        !word(i + 5) ||
+        word(i + 3) > 1024 ||
+        word(i + 5) > 1024
+      )
+        return false;
+      frame = true;
+    }
+    i += n;
+    if (marker === 218) {
+      if (!frame || n < 8 || i >= bytes.length - 2) return false;
+      scan = true;
+      while (i < bytes.length) {
+        if (at(i) !== 255) {
+          i++;
+          continue;
+        }
+        const code = at(i + 1);
+        if (code === 0 || (code >= 208 && code <= 215)) {
+          i += 2;
+          continue;
+        }
+        break;
+      }
+    }
+  }
+  return false;
+}
 export async function handleProfile(sql, request, tier) {
   const { read, store, google } = profiles(sql);
   const result = (data) =>
@@ -76,6 +135,7 @@ export async function handleProfile(sql, request, tier) {
   if (
     typeof name !== "string" ||
     name.trim().length > 48 ||
+    /[<>\u202a-\u202e\u2066-\u2069]/.test(name) ||
     /[\u0000-\u001f]/.test(name)
   )
     throw invalid("Use um nome com até 48 caracteres.");
@@ -96,6 +156,7 @@ export async function handleProfile(sql, request, tier) {
   )
     throw invalid("Confira a data de nascimento.");
   if (
+    ![portrait, pet, finish].every((v) => typeof v === "string") ||
     !Object.hasOwn(portraits, portrait) ||
     !Object.hasOwn(companions, pet) ||
     !Object.hasOwn(finishes, finish)
@@ -103,10 +164,7 @@ export async function handleProfile(sql, request, tier) {
     throw invalid("Escolha uma das opções do perfil.");
   if (
     typeof photo !== "string" ||
-    (photo &&
-      photo !== google?.photo &&
-      (photo.length > 100000 ||
-        !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo)))
+    (photo && photo !== google?.photo && !validPhoto(photo))
   )
     throw invalid("A foto precisa ser uma imagem válida.");
   if (!isPaid(tier) && (pet !== "off" || finish !== "silver"))

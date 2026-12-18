@@ -8,7 +8,7 @@ import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
 
-import { validateFiles, chatLimit } from "./uploads.js";
+import { validAudio, validateFiles, chatLimit } from "./uploads.js";
 import { audioTypes, uuidPattern } from "./media.js";
 async function identity(request) {
   const token = request.headers.get("Authorization") || "";
@@ -123,6 +123,11 @@ export default {
     ];
     const headers = {
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy":
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
@@ -158,6 +163,7 @@ export default {
         res = Response.json({
           service: "revolutx-ai",
           version: 4,
+          securityVersion: 2,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
@@ -204,6 +210,15 @@ export default {
             : "POST";
         if (request.method !== method)
           throw new ServiceError(405, "method", "Método inválido.");
+        if (
+          method === "POST" &&
+          request.body &&
+          url.pathname !== "/api/audio" &&
+          !/^application\/json(?:\s*;|$)/i.test(
+            request.headers.get("Content-Type") || "",
+          )
+        )
+          throw new ServiceError(415, "format", "Use o formato JSON.");
         if (!ready && url.pathname === "/api/chat")
           throw new ServiceError(
             503,
@@ -405,12 +420,14 @@ export default {
           if (path === "/api/owner-plan")
             body = await limitedBody(request, 512);
           if (path === "/api/checkout") {
-            let tier = "prisma";
+            let tier;
             if (request.body) {
               try {
-                tier = JSON.parse(
+                const pick = JSON.parse(
                   await (await limitedBody(request, 512)).text(),
-                ).tier;
+                );
+                if (Object.keys(pick).length !== 1) throw Error();
+                tier = pick.tier;
               } catch {
                 throw new ServiceError(
                   400,
@@ -468,7 +485,15 @@ export default {
               } catch {
                 throw new ServiceError(400, "invalid", "Descrição inválida.");
               }
-            } else body = blob;
+            } else {
+              if (!(await validAudio(type, blob)))
+                throw new ServiceError(
+                  415,
+                  "format",
+                  "O áudio não corresponde ao formato enviado.",
+                );
+              body = blob;
+            }
             forwardHeaders = {
               ...forwardHeaders,
               "X-Request-Id": mediaId,
@@ -507,6 +532,24 @@ export default {
       }
     } catch (error) {
       res = errorReply(error);
+    }
+    // Bounded event vocabulary. Never record a path, header, user identifier,
+    // IP address, token, attachment or message. Alerts are configured externally.
+    if (
+      env.SECURITY_EVENTS === "on" &&
+      ([401, 403, 413, 415, 429].includes(res.status) || res.status >= 500)
+    ) {
+      console.warn(
+        JSON.stringify({
+          event: "rx_guard",
+          status: res.status,
+          area: url.pathname.startsWith("/api/auth/")
+            ? "auth"
+            : ["/api/checkout", "/api/portal"].includes(url.pathname)
+              ? "billing"
+              : "api",
+        }),
+      );
     }
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);

@@ -1,4 +1,4 @@
-import { syncData, savedSession } from "./hosting.js";
+import { syncData, savedSession, batchSync } from "./hosting.js";
 // Each message has its own record. A reply on another device cannot replace the thread.
 const database = new Promise((resolve, reject) => {
   const open = indexedDB.open("revolutx-studio-v1", 1);
@@ -48,12 +48,41 @@ export async function write(kind, id, data) {
     version,
     dirty: scope !== "guest",
   };
-  const db = await database,
-    g = scope;
+  const g = scope,
+    cycle = generation,
+    db = await database;
+  if (cycle !== generation) return;
   await run(db, "readwrite", (s) => s.put(row));
-  if (scope !== g) return;
+  if (scope !== g || cycle !== generation) return;
   records.set(kind + "/" + id, row);
   if (scope !== "guest") queueMicrotask(() => sync().catch(() => {}));
+}
+// Mark the thread and its messages deleted in one IndexedDB transaction.
+// An interrupted write must not leave a partially deleted conversation.
+export async function deleteThread(id, ids) {
+  const cycle = generation,
+    active = scope;
+  const rows = [["thread", id], ...ids.map((id) => ["msg", id])].map(
+    ([kind, id]) => ({
+      key: active + "/" + kind + "/" + id,
+      kind,
+      id,
+      data: null,
+      dirty: active !== "guest",
+      version:
+        Date.now().toString(36).padStart(10, "0") + "-" + crypto.randomUUID(),
+    }),
+  );
+  const db = await database;
+  if (cycle !== generation) return;
+  await run(db, "readwrite", (s) => {
+    let req;
+    for (const row of rows) req = s.put(row);
+    return req;
+  });
+  if (cycle !== generation) return;
+  for (const row of rows) records.set(row.kind + "/" + row.id, row);
+  if (active !== "guest") queueMicrotask(() => sync().catch(() => {}));
 }
 export function savePref(id, value) {
   return write("pref", id, { value });
@@ -70,16 +99,39 @@ async function transfer() {
     cycle === generation &&
     active === scope &&
     active === "user-" + savedSession()?.user?.uuid;
+  let changed = false;
   const cursorKey = active + "/_sync/cursor";
   let cursor = records.get("_sync/cursor")?.cursor || 0;
-  for (const item of [...records.values()]) {
+  const pending = [...records.values()].filter((item) => item.dirty);
+  const encoder = new TextEncoder();
+  for (let offset = 0; offset < pending.length;) {
     if (!current()) return;
-    if (!item.dirty) continue;
-    const { id, kind, data, version } = item;
-    await syncData({ row: { id, kind, data, version } });
-    if (!current()) return;
-    const winner = await mergeRecord(db, { ...item, dirty: false });
-    if (current()) records.set(kind + "/" + id, winner);
+    const batch = [];
+    let bytes = 0;
+    while (offset < pending.length && batch.length < (batchSync ? 96 : 1)) {
+      const { id, kind, data, version } = pending[offset];
+      const row = { id, kind, data, version };
+      const size = encoder.encode(JSON.stringify(row)).length + 1;
+      if (batch.length && bytes + size > 540000) break;
+      batch.push(row);
+      bytes += size;
+      offset++;
+    }
+    const result = await syncData(
+      batch.length > 1 ? { batch } : { row: batch[0] },
+    );
+    if (!result.ok || (batch.length > 1 && result.accepted !== batch.length))
+      throw Error("Sincronização não confirmada.");
+    for (const row of batch) {
+      if (!current()) return;
+      const name = row.kind + "/" + row.id;
+      const winner = await mergeRecord(db, {
+        ...row,
+        key: active + "/" + name,
+        dirty: false,
+      });
+      if (current()) records.set(name, winner);
+    }
   }
   while (current()) {
     const page = await syncData({ after: cursor });
@@ -91,15 +143,20 @@ async function transfer() {
         key: active + "/" + key,
         dirty: false,
       });
-      if (current()) records.set(key, winner);
+      if (current()) {
+        if (records.get(key)?.version !== winner.version) changed = true;
+        records.set(key, winner);
+      }
     }
-    if (!current() || !page.rows.length) return;
+    if (!current()) return;
+    if (!page.rows.length) break;
     cursor = page.cursor;
     const meta = { key: cursorKey, id: "cursor", kind: "_sync", cursor };
     await run(db, "readwrite", (s) => s.put(meta));
     if (current()) records.set("_sync/cursor", meta);
-    if (!page.more) return;
+    if (!page.more) break;
   }
+  if (changed && current()) window.dispatchEvent(new Event("rx-remote"));
 }
 function mergeRecord(db, incoming) {
   return new Promise((resolve, reject) => {
@@ -116,7 +173,11 @@ function mergeRecord(db, incoming) {
   });
 }
 export async function sync() {
-  if (scope === "guest" || !navigator.onLine) return;
+  if (scope === "guest") return;
+  if (!navigator.onLine) {
+    window.dispatchEvent(new CustomEvent("rx-sync", { detail: "pending" }));
+    return;
+  }
   if (ongoing) {
     again = true;
     return ongoing;

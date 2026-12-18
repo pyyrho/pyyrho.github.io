@@ -195,6 +195,22 @@ export async function authenticate(sql, request, action) {
   }
   return createSession(sql, id, action === "google");
 }
+const lifetime = 30 * 24 * 60 * 60 * 1000;
+export function activeSessions(sql) {
+  const now = Date.now();
+  sql.exec(
+    "DELETE FROM sessions WHERE created IS NULL OR created<=? OR created>?",
+    now - lifetime,
+    now,
+  );
+  sql.exec(
+    "DELETE FROM sessions WHERE rowid IN (SELECT rowid FROM sessions ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET 12)",
+  );
+  sql.exec(
+    "DELETE FROM google_sessions WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.hash=google_sessions.hash)",
+  );
+  return sql.exec("SELECT count(*) AS total FROM sessions").toArray()[0].total;
+}
 export async function createSession(sql, id, google = false) {
   const person = personOf(sql);
   if (!person) throw denied();
@@ -203,6 +219,7 @@ export async function createSession(sql, id, google = false) {
   sql.exec("INSERT INTO sessions VALUES(?,?)", hash, Date.now());
   if (google)
     sql.exec("INSERT OR REPLACE INTO google_sessions VALUES(?)", hash);
+  activeSessions(sql);
   const uuid =
     sql.exec("SELECT value FROM identity_meta WHERE name='scope'").toArray()[0]
       ?.value || id;
@@ -216,18 +233,47 @@ export async function createSession(sql, id, google = false) {
 }
 export async function checkSession(sql, secret, logout) {
   const key = await digest(secret);
-  if (!sql.exec("SELECT 1 FROM sessions WHERE hash=?", key).toArray().length)
-    throw denied();
-  if (logout) {
+  const now = Date.now();
+  const known = sql
+    .exec("SELECT created FROM sessions WHERE hash=?", key)
+    .toArray()[0];
+  if (!known) throw denied();
+  const expired =
+    !Number.isSafeInteger(known.created) ||
+    known.created <= now - lifetime ||
+    known.created > now;
+  if (logout || expired) {
     sql.exec("DELETE FROM sessions WHERE hash=?", key);
     sql.exec("DELETE FROM google_sessions WHERE hash=?", key);
   }
+  if (expired) throw denied();
   return key;
 }
 export async function syncRecords(sql, request) {
-  const { row, after } = await request.json();
-  if (row) {
+  const body = await request.json().catch(() => null);
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    (body.after !== undefined &&
+      (!Number.isSafeInteger(body.after) || body.after < 0)) ||
+    (body.row !== undefined && (!body.row || body.after !== undefined))
+  )
+    throw new ServiceError(400, "invalid", "Pedido de sincronização inválido.");
+  const { after } = body;
+  if (
+    body.batch !== undefined &&
+    (!Array.isArray(body.batch) ||
+      body.batch.length < 1 ||
+      body.batch.length > 96 ||
+      body.row !== undefined ||
+      after !== undefined)
+  )
+    throw new ServiceError(400, "invalid", "Lote de sincronização inválido.");
+  const pending = body.batch || (body.row ? [body.row] : []);
+  for (const row of pending) {
     if (
+      !row ||
       !["thread", "msg", "memory", "pref", "favorite"].includes(row.kind) ||
       typeof row.id !== "string" ||
       !/^[\w-]{1,100}$/.test(row.id) ||
@@ -235,10 +281,18 @@ export async function syncRecords(sql, request) {
       !/^[a-z0-9]{10}-[a-f0-9-]{36}$/.test(row.version) ||
       !(
         row.data === null ||
-        (typeof row.data === "object" && row.data?.id === row.id)
+        (typeof row.data === "object" &&
+          !Array.isArray(row.data) &&
+          !Object.hasOwn(row.data, "__proto__") &&
+          !Object.hasOwn(row.data, "constructor") &&
+          row.data.id === row.id)
       )
     )
       throw new ServiceError(400, "invalid", "Registro inválido.");
+  }
+  // Validate the entire batch before writing. The ordered writes are synchronous
+  // so SQLite-backed Durable Objects commit them together before yielding.
+  for (const row of pending) {
     sql.exec(
       "INSERT OR REPLACE INTO records(kind,id,version,data) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE kind=? AND id=? AND version>=?)",
       row.kind,
@@ -249,8 +303,12 @@ export async function syncRecords(sql, request) {
       row.id,
       row.version,
     );
-    return Response.json({ ok: true });
   }
+  if (pending.length)
+    return Response.json({
+      ok: true,
+      ...(body.batch ? { accepted: pending.length } : {}),
+    });
   const rows = sql
     .exec(
       "SELECT * FROM records WHERE seq>? ORDER BY seq LIMIT 8",

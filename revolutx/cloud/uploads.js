@@ -24,6 +24,27 @@ const signatures = {
   "video/mp4": (s) => s.slice(4, 8) === "ftyp",
   "video/webm": (s) => s.startsWith("\x1a\x45\xdf\xa3"),
 };
+export async function validAudio(type, blob) {
+  const key =
+    {
+      "audio/x-wav": "audio/wav",
+      "audio/mp3": "audio/mpeg",
+      "audio/mp4": "audio/m4a",
+      "audio/x-m4a": "audio/m4a",
+      "audio/x-flac": "audio/flac",
+    }[type] || type;
+  if (
+    blob.size < 12 ||
+    !key.startsWith("audio/") ||
+    !Object.hasOwn(signatures, key)
+  )
+    return false;
+  return signatures[key](
+    String.fromCharCode(
+      ...new Uint8Array(await blob.slice(0, 32).arrayBuffer()),
+    ),
+  );
+}
 export function validateFiles(files) {
   const invalid = () => {
     throw new ServiceError(

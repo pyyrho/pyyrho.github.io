@@ -666,9 +666,6 @@
 [data-android] body {
   overscroll-behavior-y: contain;
 }
-[data-android] main[data-arriving] > .view {
-  animation: none;
-}
 [data-android] button {
   touch-action: manipulation;
 }
@@ -682,4 +679,23 @@
   #dialog:has(.rx-choices) {
     padding: 16px;
   }
+}
+
+.google-page [hidden] {
+  display: none !important;
+}
+.rx-privacy {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  border-block-start: 1px solid var(--line);
+  padding: 14px 0 6px;
+}
+.rx-privacy .switch {
+  flex-shrink: 0;
+}
+.rx-privacy strong {
+  display: block;
+  margin-bottom: 4px;
 }

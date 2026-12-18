@@ -9,3 +9,11 @@ node_modules/
 .env*
 
 android/
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+*.apk
+*.sqlite*
+*.pfx

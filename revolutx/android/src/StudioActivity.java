@@ -27,10 +27,41 @@ public final class StudioActivity extends Activity {
   private NativeMode lite;
   private StudioControls controls;
   private WebMessagePort channel;
+  private final java.util.concurrent.ExecutorService vault =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
+  private int vaultJobs;
+
+  private void sessionMessage(JSONObject m, boolean seal) {
+    final WebMessagePort recipient = channel;
+    final String input = m.optString("value"), id = m.optString("id");
+    if (recipient == null || !id.matches("[0-9]{1,9}") || input.length() > 16000 || vaultJobs >= 4)
+      return;
+    vaultJobs++;
+    vault.execute(
+        () -> {
+          String value = "";
+          try {
+            value = SessionVault.process(seal, input);
+          } catch (Exception ignored) {
+          }
+          final String reply = obj("vaultReply", "id", id, "value", value).toString();
+          main.post(
+              () -> {
+                vaultJobs--;
+                if (recipient == channel && !isDestroyed() && !isFinishing()) {
+                  try {
+                    recipient.postMessage(new WebMessage(reply));
+                  } catch (IllegalStateException ignored) {
+                  }
+                }
+              });
+        });
+  }
+
   private ValueCallback<Uri[]> picker;
   private PermissionRequest microphone;
   private byte[] exportData;
-  private String pending;
+  private String pending, pendingGoogle;
   private String lastPage = "inicio";
   private boolean visible, loaded;
   private int attempts;
@@ -90,10 +121,7 @@ public final class StudioActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 33)
       getOnBackInvokedDispatcher()
           .registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
-    if (Intent.ACTION_VIEW.equals(getIntent().getAction())
-        && getIntent().getData() != null
-        && "google".equals(getIntent().getData().getHost()))
-      toast("O Android reiniciou o aplicativo. Toque em Entrar e tente o Google novamente.");
+    acceptReturn(getIntent());
     lastPage = state == null ? "inicio" : state.getString("page", "inicio");
     if ((state != null && state.getBoolean("lite"))
         || "app.revolutx.android.LITE".equals(getIntent().getAction())) lightMode(false);
@@ -140,12 +168,25 @@ public final class StudioActivity extends Activity {
   @Override
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
+    acceptReturn(intent);
+  }
+
+  private void acceptReturn(Intent intent) {
     Uri uri = intent.getData();
     if (Intent.ACTION_VIEW.equals(intent.getAction())
         && uri != null
         && uri.toString().matches("revolutx://google/[a-f0-9]{64}")) {
-      if (channel != null) send("returnGoogle", "code", uri.getLastPathSegment());
-      else toast("Abra a entrada do Google novamente.");
+      pendingGoogle = uri.getLastPathSegment();
+      setIntent(new Intent(this, StudioActivity.class));
+      deliverGoogle();
+    }
+  }
+
+  private void deliverGoogle() {
+    if (pendingGoogle != null && channel != null && loaded) {
+      String code = pendingGoogle;
+      pendingGoogle = null;
+      send("returnGoogle", "code", code);
     }
   }
 
@@ -223,12 +264,13 @@ public final class StudioActivity extends Activity {
       return;
     }
     WebView view = web;
-    view.setBackgroundColor(0xff101113);
+    view.setBackgroundColor(
+        getSharedPreferences("appearance", 0).getBoolean("light", false) ? 0xfff5f4f1 : 0xff000000);
     view.setSaveEnabled(false);
-    FrameLayout stack = new FrameLayout(this);
-    stack.addView(view, -1, -1);
-    root.addView(stack, new LinearLayout.LayoutParams(-1, 0, 1));
-    controls = new StudioControls(this, root, stack, view);
+    // There is a single home screen. The WebView draws the bundled studio,
+    // including its original canvas, account dialog, composer and cards.
+    root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+    controls = new StudioControls(this, root);
     WebSettings settings = view.getSettings();
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);
@@ -236,11 +278,12 @@ public final class StudioActivity extends Activity {
     settings.setAllowContentAccess(false);
     settings.setAllowFileAccessFromFileURLs(false);
     settings.setAllowUniversalAccessFromFileURLs(false);
+    settings.setSafeBrowsingEnabled(true);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     settings.setJavaScriptCanOpenWindowsAutomatically(false);
     settings.setSupportMultipleWindows(false);
     settings.setGeolocationEnabled(false);
-    settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    settings.setCacheMode(WebSettings.LOAD_DEFAULT);
     CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
     view.setWebViewClient(new LocalClient());
     view.setWebChromeClient(new MediaClient());
@@ -279,8 +322,27 @@ public final class StudioActivity extends Activity {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
       Uri uri = request.getUrl();
-      if (!"pyyrho.github.io".equalsIgnoreCase(uri.getHost()))
-        return request.isForMainFrame() ? missing() : null;
+      if (!request.isForMainFrame()
+          && ("data".equals(uri.getScheme())
+              || "about".equals(uri.getScheme())
+              || "blob".equals(uri.getScheme()))) return null;
+      if (!"pyyrho.github.io".equalsIgnoreCase(uri.getHost())) {
+        if (request.isForMainFrame()
+            || !"https".equals(uri.getScheme())
+            || uri.getUserInfo() != null
+            || (uri.getPort() != -1 && uri.getPort() != 443)) return missing();
+        String host = uri.getHost(), requested = uri.getPath();
+        if (host == null || requested == null) return missing();
+        if ("revolutx-studio.isabellesophi77.workers.dev".equals(host)
+            && requested.startsWith("/api/")) return null;
+        if ("GET".equals(request.getMethod())
+            && (host.matches("lh[0-9]+\\.googleusercontent\\.com")
+                || ("cdn.jsdelivr.net".equals(host)
+                    && (requested.startsWith("/pyodide/") || requested.startsWith("/npm/")))
+                || ("api.puter.com".equals(host)
+                    && requested.equals("/puterai/chat/models/details")))) return null;
+        return missing();
+      }
       if (!"https".equals(uri.getScheme())
           || !"pyyrho.github.io".equals(uri.getAuthority())
           || !"GET".equals(request.getMethod())) return missing();
@@ -298,6 +360,13 @@ public final class StudioActivity extends Activity {
         headers.put("Cache-Control", "no-store");
         headers.put("X-Content-Type-Options", "nosniff");
         headers.put("Referrer-Policy", "no-referrer");
+        if (file.equals("index.html"))
+          headers.put(
+              "Content-Security-Policy",
+              "base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self';"
+                  + " frame-src 'self' blob:; connect-src 'self'"
+                  + " https://revolutx-studio.isabellesophi77.workers.dev https://cdn.jsdelivr.net"
+                  + " https://api.puter.com blob: data:");
         return new WebResourceResponse(
             mime,
             mime.startsWith("text/") ? "utf-8" : null,
@@ -358,10 +427,17 @@ public final class StudioActivity extends Activity {
 
   private void receive(JSONObject msg) {
     switch (msg.optString("type")) {
+      case "seal":
+        sessionMessage(msg, true);
+        break;
+      case "unseal":
+        sessionMessage(msg, false);
+        break;
       case "state":
         loaded = true;
         lastPage = msg.optString("page", "inicio");
         controls.update(msg);
+        deliverGoogle();
         if (pending != null) {
           String action = pending;
           pending = null;
@@ -380,7 +456,7 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html#android=" + challenge);
+          browse(START + "google-access.html?rx=12.2&app=android#android=" + challenge);
         break;
       case "share":
         String text = msg.optString("text");
@@ -544,20 +620,19 @@ public final class StudioActivity extends Activity {
   protected void onResume() {
     super.onResume();
     visible = true;
-    if (controls != null) controls.resume();
     if (web != null) web.onResume();
   }
 
   @Override
   protected void onPause() {
     visible = false;
-    if (controls != null) controls.pause();
     if (web != null) web.onPause();
     super.onPause();
   }
 
   @Override
   protected void onDestroy() {
+    vault.shutdownNow();
     main.removeCallbacksAndMessages(null);
     exportData = null;
     if (lite != null) lite.close();

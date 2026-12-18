@@ -1,4 +1,3 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
  <item android:drawable="@color/night"/>
- <item android:width="104dp" android:height="104dp" android:gravity="center" android:drawable="@drawable/mark"/>
 </layer-list>

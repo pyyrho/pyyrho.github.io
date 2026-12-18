@@ -14,6 +14,17 @@ export const unavailable = () =>
     "billing_unavailable",
     "A cobrança está temporariamente indisponível. Tente novamente em instantes.",
   );
+function paymentLink(raw, host) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw unavailable();
+  }
+  if (url.origin !== "https://" + host || url.username || url.password)
+    throw unavailable();
+  return url.href;
+}
 function stripeMode(env) {
   return env.STRIPE_MODE === "test" ? "test" : "live";
 }
@@ -164,8 +175,17 @@ export class Billing {
           "charges/" + encodeURIComponent(invoice.charge),
         );
         if (
-          charge.paid &&
-          !charge.disputed &&
+          charge.id === invoice.charge &&
+          charge.livemode === (stripeMode(env) === "live") &&
+          charge.status === "succeeded" &&
+          charge.paid === true &&
+          charge.captured === true &&
+          charge.refunded === false &&
+          charge.disputed === false &&
+          charge.currency === "brl" &&
+          Number.isSafeInteger(charge.amount_captured) &&
+          charge.amount_captured >= plans[tier].monthly &&
+          (charge.invoice == null || charge.invoice === invoice.id) &&
           charge.amount_refunded === 0 &&
           charge.customer === customer
         ) {
@@ -225,7 +245,7 @@ export class Billing {
           (attempt.tier || "prisma") === tier &&
           (!attempt.price || attempt.price === price.id)
         )
-          return { url: prior.url };
+          return { url: paymentLink(prior.url, "checkout.stripe.com") };
         // A second live checkout could produce two subscriptions.
         const expired = await stripe(
           env,
@@ -297,7 +317,7 @@ export class Billing {
       ...attempt,
       session: session.id,
     });
-    return { url: session.url };
+    return { url: paymentLink(session.url, "checkout.stripe.com") };
   }
   async portal() {
     const customer = await this.storage.get(this.customerKey);
@@ -313,7 +333,7 @@ export class Billing {
       { customer, return_url: this.env.APP_URL + "#planos/retorno" },
       "rx:portal:" + crypto.randomUUID(),
     );
-    return { url: result.url };
+    return { url: paymentLink(result.url, "billing.stripe.com") };
   }
 }
 

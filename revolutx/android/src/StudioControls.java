@@ -12,7 +12,6 @@ import android.text.method.PasswordTransformationMethod;
 import android.util.*;
 import android.view.*;
 import android.view.animation.PathInterpolator;
-import android.webkit.WebView;
 import android.widget.*;
 import org.json.JSONObject;
 
@@ -34,12 +33,8 @@ final class StudioControls {
   private boolean busy;
   private final SharedPreferences prefs;
 
-  StudioControls(
-      StudioActivity activity, LinearLayout parent, FrameLayout holder, WebView content) {
-    stack = holder;
-    web = content;
+  StudioControls(StudioActivity activity, LinearLayout parent) {
     prefs = activity.getSharedPreferences("appearance", 0);
-    paused = prefs.getBoolean("paused", false);
     a = activity;
     dock = linear(false);
     dock.setPadding(dp(4), dp(4), dp(4), dp(5));
@@ -85,7 +80,7 @@ final class StudioControls {
             String.valueOf(prefs.getBoolean("light", system)),
             "motion",
             String.valueOf(prefs.getBoolean("moves", true)),
-            "guest",
+            "hidden",
             "true");
     update(initial);
   }
@@ -145,7 +140,7 @@ final class StudioControls {
     String before = page;
     page = msg.optString("page");
     light = msg.optBoolean("light");
-    boolean oldMotion = motion;
+    boolean oldLight = light;
     motion = msg.optBoolean("motion") && ValueAnimator.areAnimatorsEnabled();
     hidden = msg.optBoolean("hidden");
     bg = light ? 0xfffcfbf8 : 0xff101113;
@@ -154,7 +149,7 @@ final class StudioControls {
     fill = light ? 0xffefefed : 0xff202125;
     line = light ? 0xffdadad6 : 0xff343639;
     accent = light ? 0xff754222 : 0xffedbc8b;
-    a.colors(light, bg);
+    if (before.isEmpty() || oldLight != light) a.colors(light, bg);
     dock.setBackgroundColor(bg);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = tabs[i];
@@ -166,234 +161,25 @@ final class StudioControls {
       image.setColorFilter(i == 2 ? bg : color);
       if (i == 2) image.setBackground(round(ink, 0, 18));
       ((TextView) tab.getChildAt(1)).setTextColor(color);
-      if (selected && !page.equals(before) && motion && !hidden) {
-        image.setCameraDistance(dp(320));
-        ObjectAnimator.ofFloat(image, "rotationY", -82, 14, 0).setDuration(650).start();
+      if (!page.equals(before)) {
+        image.animate().cancel();
+        image.setRotationY(0);
+        if (selected && !before.isEmpty() && motion && !hidden) {
+          image.setCameraDistance(dp(420));
+          image.setRotationY(-78f);
+          image
+              .animate()
+              .rotationY(0)
+              .setDuration(450)
+              .setInterpolator(new PathInterpolator(.2f, .82f, .24f, 1f))
+              .start();
+        }
       }
     }
-    isGuest = msg.optBoolean("guest", true);
-    if (a.ready())
+    if (a.ready()
+        && (oldLight != light || prefs.getBoolean("moves", true) != msg.optBoolean("motion")))
       prefs.edit().putBoolean("light", light).putBoolean("moves", msg.optBoolean("motion")).apply();
     visibility();
-    showHome(oldMotion != motion);
-  }
-
-  private ScrollView home;
-  private boolean homeLight, paused;
-  private ImageView metal;
-  private Button account;
-  private TextView greeting, tagline;
-  private ObjectAnimator spin;
-  private final FrameLayout stack;
-  private final WebView web;
-  private ProgressBar boot;
-  private boolean isGuest = true;
-
-  private void animateHero() {
-    if (spin != null) {
-      spin.cancel();
-      spin = null;
-    }
-    if (metal == null) return;
-    metal.setRotationY(0);
-    if (!paused && motion && home.getVisibility() == View.VISIBLE) {
-      metal.setCameraDistance(dp(1200));
-      spin = ObjectAnimator.ofFloat(metal, "rotationY", -36, 28, 5, -36);
-      spin.setDuration(5600);
-      spin.setRepeatCount(ValueAnimator.INFINITE);
-      spin.start();
-    }
-  }
-
-  void pause() {
-    if (spin != null) spin.pause();
-  }
-
-  void resume() {
-    if (spin != null) spin.resume();
-    greet();
-  }
-
-  private void greet() {
-    if (greeting == null) return;
-    int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-    greeting.setText(
-        hour < 5
-            ? "E aí, coruja!"
-            : hour < 12 ? "Bom dia!" : hour < 18 ? "Boa tarde!" : "Boa noite!");
-    tagline.setText(hour < 5 ? "Qual é o plano?" : "Como te ajudo?");
-  }
-
-  private ImageView action(int id, String desc, View.OnClickListener listener) {
-    ImageView v = icon(id, ink);
-    v.setBackground(ripple(Color.TRANSPARENT, 0, 24));
-    v.setContentDescription(desc);
-    v.setOnClickListener(listener);
-    int p = dp(11);
-    v.setPadding(p, p, p, p);
-    v.setFocusable(true);
-    return v;
-  }
-
-  private void buildHome() {
-    if (home != null) stack.removeView(home);
-    homeLight = light;
-    home = new ScrollView(a);
-    home.setFillViewport(true);
-    home.setBackgroundColor(bg);
-    home.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-    LinearLayout body = linear(true);
-    body.setPadding(dp(15), dp(6), dp(15), dp(14));
-    LinearLayout bar = linear(false);
-    bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.addView(
-        action(R.drawable.menu, "Menu", v -> a.send("action", "value", "menu")), dp(44), dp(44));
-    bar.addView(label("Revolutx", 22, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-    bar.addView(
-        action(R.drawable.search, "Buscar", v -> a.send("action", "value", "search")),
-        dp(44),
-        dp(44));
-    account = button("Entrar", fill, ink, line);
-    account.setTextSize(14);
-    account.setMinHeight(dp(44));
-    account.setMinimumHeight(dp(44));
-    account.setOnClickListener(
-        v -> {
-          tap(v);
-          a.send("action", "value", "account");
-        });
-    bar.addView(account);
-    row(body, bar, 0);
-    boot = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-    boot.setIndeterminate(true);
-    boot.setIndeterminateTintList(ColorStateList.valueOf(accent));
-    body.addView(boot, -1, dp(5));
-    FrameLayout card = new FrameLayout(a);
-    GradientDrawable sky =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            light
-                ? new int[] {0xffe4e8ed, 0xfff7f6f3, 0xffe4e1da}
-                : new int[] {0xff333b49, 0xff17191e, 0xff242123});
-    sky.setCornerRadius(dp(26));
-    sky.setStroke(1, line);
-    card.setBackground(sky);
-    LinearLayout inside = linear(true);
-    inside.setGravity(Gravity.CENTER);
-    inside.setPadding(dp(14), dp(12), dp(14), dp(23));
-    metal = new ImageView(a);
-    metal.setScaleType(ImageView.ScaleType.FIT_CENTER);
-    try (java.io.InputStream in = a.getAssets().open("studio/art/emblem-studio.webp")) {
-      BitmapFactory.Options opts = new BitmapFactory.Options();
-      opts.inSampleSize = 2;
-      metal.setImageBitmap(BitmapFactory.decodeStream(in, null, opts));
-    } catch (java.io.IOException e) {
-      metal.setImageResource(R.drawable.mark);
-    }
-    metal.setMinimumHeight(dp(120));
-    inside.addView(
-        metal,
-        -1,
-        dp(Math.min(225, Math.max(125, a.getResources().getConfiguration().screenHeightDp / 4))));
-    greeting = label("", 31, ink, true);
-    tagline = label("", 32, ink, false);
-    tagline.setTypeface(Typeface.create("serif", Typeface.ITALIC));
-    greet();
-    greeting.setGravity(Gravity.CENTER);
-    tagline.setGravity(Gravity.CENTER);
-    inside.addView(greeting);
-    inside.addView(tagline);
-    card.addView(inside, -1, -2);
-    if (motion) {
-      Button toggle = button(paused ? "▶" : "Ⅱ", fill, ink, line);
-      toggle.setMinimumWidth(dp(44));
-      toggle.setMinWidth(dp(44));
-      toggle.setMinimumHeight(dp(44));
-      toggle.setMinHeight(dp(44));
-      toggle.setContentDescription(paused ? "Animar emblema" : "Pausar emblema");
-      toggle.setOnClickListener(
-          v -> {
-            paused = !paused;
-            toggle.setText(paused ? "▶" : "Ⅱ");
-            toggle.setContentDescription(paused ? "Animar emblema" : "Pausar emblema");
-            animateHero();
-            prefs.edit().putBoolean("paused", paused).apply();
-          });
-      FrameLayout.LayoutParams p =
-          new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END | Gravity.TOP);
-      p.setMargins(0, dp(12), dp(12), 0);
-      card.addView(toggle, p);
-    }
-    row(body, card, 10);
-    LinearLayout start = linear(false);
-    start.setGravity(Gravity.CENTER_VERTICAL);
-    start.setBackground(ripple(ink, 0, 21));
-    start.setPadding(dp(18), dp(16), dp(18), dp(16));
-    start.addView(icon(R.drawable.add, bg), dp(24), dp(24));
-    TextView msg = label("Nova conversa", 17, bg, true);
-    msg.setPadding(dp(12), 0, dp(12), 0);
-    start.addView(msg, new LinearLayout.LayoutParams(0, -2, 1));
-    start.addView(icon(R.drawable.next, bg), dp(18), dp(18));
-    start.setOnClickListener(
-        v -> {
-          tap(v);
-          a.send("create", "value", "chat");
-        });
-    start.setOnLongClickListener(
-        v -> {
-          a.lightMode(false);
-          return true;
-        });
-    row(body, start, 13);
-    LinearLayout title = linear(false);
-    title.setGravity(Gravity.CENTER_VERTICAL);
-    title.addView(label("Comece por aqui", 19, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-    Button library = button("Biblioteca", Color.TRANSPARENT, dim, 0);
-    library.setOnClickListener(v -> a.send("tab", "value", "biblioteca"));
-    title.addView(library);
-    row(body, title, 9);
-    LinearLayout quick = linear(false);
-    for (int i = 0; i < 2; i++) {
-      final String kind = i == 0 ? "site" : "document";
-      LinearLayout entry = linear(true);
-      entry.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-      entry.setPadding(dp(15), dp(15), dp(14), dp(15));
-      entry.setBackground(ripple(fill, line, 18));
-      entry.addView(icon(i == 0 ? R.drawable.web : R.drawable.document, accent), dp(24), dp(24));
-      row(entry, label(i == 0 ? "Criar site" : "Escrever", 16, ink, true), 12);
-      row(entry, label(i == 0 ? "HTML e CSS" : "Word e PDF", 13, dim, false), 2);
-      entry.setOnClickListener(
-          v -> {
-            tap(v);
-            a.send("create", "value", kind);
-          });
-      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
-      p.leftMargin = i == 1 ? dp(6) : 0;
-      p.rightMargin = i == 0 ? dp(6) : 0;
-      quick.addView(entry, p);
-    }
-    quick.setBaselineAligned(false);
-    row(body, quick, 3);
-    home.addView(body, -1, -2);
-    stack.addView(home, -1, -1);
-  }
-
-  private void showHome(boolean rebuild) {
-    boolean show = "inicio".equals(page) && !hidden;
-    if (show && (home == null || homeLight != light || rebuild)) buildHome();
-    if (home == null) return;
-    boolean was = home.getVisibility() == View.VISIBLE;
-    home.setVisibility(show ? View.VISIBLE : View.GONE);
-    web.setImportantForAccessibility(
-        show
-            ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-    if (show) {
-      account.setText(isGuest ? "Entrar" : "Conta");
-      boot.setVisibility(a.ready() ? View.INVISIBLE : View.VISIBLE);
-      greet();
-    }
-    if (was != show || rebuild || spin == null) animateHero();
   }
 
   private void tap(View v) {
@@ -404,14 +190,15 @@ final class StudioControls {
     if (!motion) return;
     v.setCameraDistance(dp(1500));
     v.setPivotY(v.getHeight());
-    v.setRotationX(27f);
-    v.setTranslationY(dp(90));
+    v.setPivotX(v.getWidth() / 2f);
+    v.setRotationX(22f);
+    v.setTranslationY(dp(56));
     v.setAlpha(.3f);
     v.animate()
         .rotationX(0)
         .translationY(0)
         .alpha(1)
-        .setDuration(580)
+        .setDuration(430)
         .setInterpolator(new PathInterpolator(.18f, .82f, .24f, 1f))
         .start();
   }
@@ -426,6 +213,7 @@ final class StudioControls {
     Window w = d.getWindow();
     w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     w.setDimAmount(.57f);
+    w.setWindowAnimations(0);
     w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     ScrollView scroll = new ScrollView(a);
     scroll.setBackground(round(bg, line, 25));
@@ -743,7 +531,6 @@ final class StudioControls {
   }
 
   void close() {
-    if (spin != null) spin.cancel();
     if (sheet != null) sheet.dismiss();
     dismissLogin();
   }

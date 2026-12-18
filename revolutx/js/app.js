@@ -1,3 +1,4 @@
+import { eclipse, discard, revealThread } from "./gestures.js";
 import {
   forgot,
   securityPanel,
@@ -31,6 +32,7 @@ import {
   displayName,
   avatar,
   bindProfile,
+  refreshProfile,
   editProfile,
   livePet,
   currentTier,
@@ -73,7 +75,6 @@ import {
   returnGoogle,
   cancelGoogle,
   mountGoogle,
-  warmGoogle,
   videoForm,
   videoMarkup,
 } from "./native-ui.js";
@@ -92,6 +93,8 @@ import {
   enter,
   leave,
   savedSession,
+  restoreSession,
+  clearSession,
   videoRequest,
   audioLanguage,
 } from "./hosting.js";
@@ -333,6 +336,7 @@ function readRoute(restore = false) {
     changeDraft(cid || "new");
   if (cid) mode = db.own("thread", cid)?.mode || "geral";
   render();
+  if (page === "chat" && restore !== true && moves()) revealThread();
   void checkUsage();
   if (restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -1097,6 +1101,11 @@ function settings() {
         )
       : "") +
     setting(
+      "Controles de dados",
+      "Defina quando usar memórias e consultar fontes externas.",
+      button("privacy-settings", "Minhas escolhas", "settings", "outline"),
+    ) +
+    setting(
       "Privacidade e termos",
       "Como usamos seus dados, como cancelar e onde pedir ajuda.",
       '<div class="rx-links"><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="./termos.html" target="_blank" rel="noopener">Termos</a><a href="./excluir-conta.html" target="_blank" rel="noopener">Exclusão</a></div>',
@@ -1105,7 +1114,7 @@ function settings() {
       ? setting(
           "Sincronização",
           syncState === "ok"
-            ? "Conversas, memórias e favoritos acompanham sua conta neste endereço."
+            ? "Conversas, memórias, preferências e favoritos acompanham sua conta no site e no Android."
             : "Há alterações aguardando conexão.",
           button("sync", "Sincronizar", "refresh"),
         )
@@ -1457,10 +1466,7 @@ function render() {
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
-  updateSculpture(
-    $(".sculpt"),
-    moves() && !(window.RxAndroid && page === "inicio"),
-  );
+  updateSculpture($(".sculpt"), moves());
   resizePrompt();
   if (page === "chat") {
     void loadArt(db.scope, async (url) => {
@@ -1585,6 +1591,7 @@ async function signin(method, credentials) {
       credentials,
       (code) => (savedCode = code),
     );
+    cancelGoogle();
     window.RxAndroid?.send("loginDone");
     await switchUser(current);
     dismiss();
@@ -1650,8 +1657,7 @@ window.addEventListener("rx-profile", () => {
   }
 });
 async function erasedAccount(result) {
-  if (savedSession()?.user?.uuid === result.scope)
-    localStorage.removeItem("rx-native-account");
+  if (savedSession()?.user?.uuid === result.scope) clearSession();
   window.google?.accounts?.id?.disableAutoSelect?.();
   user = null;
   planSnapshot = null;
@@ -1664,6 +1670,7 @@ async function erasedAccount(result) {
   const failed = (await Promise.allSettled(tasks)).some(
     (r) => r.status === "rejected",
   );
+  refreshDue = false;
   await db.useScope("guest");
   draftKey = "";
   attachment = null;
@@ -3067,6 +3074,49 @@ async function dispatch(act, key = "", target) {
       );
       break;
     }
+    case "privacy-settings": {
+      const web = db.pref("search-mode", "auto") !== "off";
+      show(
+        "Minhas escolhas",
+        '<div class="rx-security"><p class="help">' +
+          (user
+            ? "As escolhas acompanham sua conta quando os aparelhos sincronizam."
+            : "As escolhas de visitante ficam neste aparelho.") +
+          '</p><div class="rx-privacy"><div><strong>Usar memórias</strong><p class="help">Inclui lembranças ativas nas próximas respostas. Desativar preserva as que você salvou.</p></div>' +
+          toggle(
+            "privacy-memory",
+            "Usar memórias",
+            db.pref("useMemory", true),
+          ) +
+          "</div>" +
+          '<div class="rx-privacy"><div><strong>Pesquisa externa</strong><p class="help">Permite enviar termos de busca a outras fontes nas novas perguntas. Você pode rever o modo de pesquisa na conversa.</p></div>' +
+          toggle("privacy-web", "Pesquisa externa", web) +
+          "</div>" +
+          '<p class="help">O serviço de IA recebe o pedido e o contexto necessário, mesmo com essas opções desligadas. Para revogar o microfone ou as notificações, use as permissões do aplicativo ou navegador.</p>' +
+          '<a target="_blank" rel="noopener" href="./privacidade.html#cookies">Cookies e armazenamento</a>' +
+          button("close", "Concluir", "check", "primary") +
+          "</div>",
+      );
+      break;
+    }
+    case "privacy-memory":
+    case "privacy-web": {
+      if (!target || target.disabled) break;
+      target.disabled = true;
+      const allow = target.getAttribute("aria-checked") !== "true";
+      const field = act === "privacy-memory" ? "useMemory" : "search-mode";
+      try {
+        await db.savePref(
+          field,
+          act === "privacy-memory" ? allow : allow ? "auto" : "off",
+        );
+        target.setAttribute("aria-checked", String(allow));
+        target.classList.toggle("on", allow);
+      } finally {
+        target.disabled = false;
+      }
+      break;
+    }
     case "search-settings":
       show(
         "Pesquisa na conversa",
@@ -3178,8 +3228,42 @@ async function dispatch(act, key = "", target) {
       if (!hasHostedEngine()) break;
       route("nova");
       break;
-    case "checkout":
+    case "checkout": {
+      if (!user || openingPayment || !isPaid(key)) break;
+      const amount = (plans[key].monthly / 100).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      });
+      show(
+        plans[key].name,
+        '<div class="rx-security"><div class="rx-identity"><strong>' +
+          esc(amount) +
+          ' por mês</strong><p class="help">Renovação mensal automática até o cancelamento. Você vai conferir o valor e confirmar a compra na Stripe.</p></div><p class="help">Para interromper a renovação, abra Planos e uso e escolha Gerenciar assinatura. Desinstalar o aplicativo mantém a assinatura.</p><a href="./termos.html#cancelamento" target="_blank" rel="noopener">Cancelamento, reembolso e atendimento</a>' +
+          button(
+            "continue-payment",
+            "Continuar para a Stripe",
+            "arrow",
+            "primary",
+            key,
+          ) +
+          button("close", "Agora não", "close", "outline") +
+          "</div>",
+      );
+      break;
+    }
+    case "continue-payment":
     case "portal": {
+      if (act === "continue-payment") {
+        if (
+          !modal.open ||
+          !isPaid(key) ||
+          !target?.closest("#dialog") ||
+          page !== "planos"
+        )
+          break;
+        dismiss();
+        act = "checkout";
+      }
       if (!user || openingPayment) break;
       openingPayment = true;
       const owner = user;
@@ -3205,8 +3289,17 @@ async function dispatch(act, key = "", target) {
     case "set-pref": {
       const [name, value] = key.split("/");
       if (!validChoice(name, value)) break;
+      const previous = document.documentElement.dataset.theme;
       await db.savePref(name, value);
       applyPreferences();
+      const theme = document.documentElement.dataset.theme;
+      if (
+        name === "theme" &&
+        previous !== theme &&
+        moves() &&
+        target?.isConnected
+      )
+        eclipse(target, theme === "dark");
       const buttons = main.querySelectorAll(
         '[data-act="set-pref"][data-id^="' + name + '/"]',
       );
@@ -3433,7 +3526,8 @@ async function dispatch(act, key = "", target) {
           {
             version: 1,
             conversas: threads().map((t) => ({ ...t, mensagens: msgs(t.id) })),
-            memorias: memory(),
+            preferencias: db.all("pref"),
+            memorias: db.all("memory"),
             favoritos: db.all("favorite"),
           },
           null,
@@ -3473,21 +3567,34 @@ async function dispatch(act, key = "", target) {
       confirmDelete("thread", key);
       break;
     case "confirm-thread":
+      if (target?.disabled || !db.own("thread", key)) break;
       if (job?.cid === key) {
         dismiss();
         break;
       }
-      for (const msg of msgs(key)) {
-        if (msg.imageId) await eraseArt(db.scope, msg.imageId);
-        if (msg.file) await eraseFiles(db.scope, msg.file);
-        await db.write("msg", msg.id, null);
+      if (target) target.disabled = true;
+      try {
+        const deleting = db.scope;
+        for (const msg of msgs(key)) {
+          if (db.scope !== deleting) return;
+          if (msg.imageId) await eraseArt(db.scope, msg.imageId);
+          if (msg.file) await eraseFiles(deleting, msg.file);
+        }
+        if (deleting !== db.scope) return;
+        await db.deleteThread(
+          key,
+          msgs(key).map((m) => m.id),
+        );
+        if (deleting !== db.scope) return;
+        safeStorage.del("rx-draft:" + db.scope + ":" + key);
+        dismiss();
+        if (key === cid) route("nova");
+        else render();
+        notice("Conversa excluída.");
+        if (moves()) discard();
+      } finally {
+        if (target) target.disabled = false;
       }
-      await db.write("thread", key, null);
-      safeStorage.del("rx-draft:" + db.scope + ":" + key);
-      dismiss();
-      if (key === cid) route("nova");
-      else render();
-      notice("Conversa excluída.");
       break;
     case "all-threads":
     case "pinned":
@@ -3923,31 +4030,47 @@ window.addEventListener("appinstalled", () => {
   rememberInstallation(true);
   notice("Revolutx instalado.");
 });
+let refreshDue = false;
+function updateFromCloud() {
+  if (
+    !refreshDue ||
+    !user ||
+    job ||
+    quick ||
+    document.hidden ||
+    modal.open ||
+    document.activeElement?.matches(
+      "textarea,input,select,[contenteditable=true]",
+    ) ||
+    document.body.classList.contains("menu-open")
+  )
+    return;
+  refreshDue = false;
+  readRoute(true);
+}
+window.addEventListener("rx-remote", () => {
+  refreshDue = true;
+  applyPreferences();
+  updateFromCloud();
+});
+document.addEventListener("focusout", () => {
+  if (refreshDue) setTimeout(updateFromCloud, 150);
+});
+modal.addEventListener("close", updateFromCloud);
+function pullUpdates() {
+  if (document.hidden || !user || job || !navigator.onLine) return;
+  updateFromCloud();
+  void db.sync().catch(() => {});
+  if (!modal.open) refreshProfile();
+}
+setInterval(pullUpdates, 60000);
 window.addEventListener("rx-sync", (e) => {
   syncState = e.detail;
   side();
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void checkUsage();
-  if (!document.hidden && user && !job)
-    void db
-      .sync()
-      .then(() => {
-        if (
-          !modal.open &&
-          !$("#prompt:focus") &&
-          !document.activeElement?.matches("input,textarea")
-        )
-          render();
-      })
-      .catch(() => {});
-});
-window.addEventListener("storage", (e) => {
-  if (
-    e.key === "rx-native-account" &&
-    savedSession()?.user?.uuid !== user?.uuid
-  )
-    location.reload();
+  if (!document.hidden) pullUpdates();
 });
 window.addEventListener("rx-session-ended", () => location.reload());
 window.addEventListener("storage", (e) => {
@@ -3967,8 +4090,9 @@ async function init() {
   void detectInstallation();
   discovering = discoverWorker();
   viewportHeight();
+  await restoreSession();
   user = savedSession()?.user || null;
-  if (!user) warmGoogle();
+
   bindProfile(user?.uuid);
   await importLocalAccount(user);
   await db.useScope(user ? "user-" + user.uuid : "guest");
@@ -4006,6 +4130,8 @@ async function init() {
       await androidGoogle(
         (credential) => signin("google", { credential }),
         (message) => window.RxAndroid.send("loginError", { message }),
+        () => !user,
+        true,
       );
     }
     if (m.type === "cancelLogin") {
@@ -4013,7 +4139,12 @@ async function init() {
       if (!authBusy) authPurpose = "";
     }
     if (m.type === "forgot") forgot(show, m.email || "");
-    if (m.type === "returnGoogle") await returnGoogle(m.code);
+    if (m.type === "returnGoogle")
+      await returnGoogle(m.code, {
+        valid: () => !user && !authBusy,
+        report: notice,
+        onCredential: (credential) => signin("google", { credential }),
+      });
   });
   window.dispatchEvent(new Event("rx-first-view"));
 

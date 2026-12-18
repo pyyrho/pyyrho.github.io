@@ -10,6 +10,7 @@
   "migrations": [{ "tag": "plans-v1", "new_sqlite_classes": ["RevolutxAccount"] }],
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "101", "simple": { "limit": 30, "period": 60 } }],
   "vars": {
+    "SECURITY_EVENTS":"on",
     "ALLOWED_ORIGINS": "https://pyyrho.github.io",
     "APP_URL": "https://pyyrho.github.io/revolutx/",
     "STRIPE_MODE": "live",

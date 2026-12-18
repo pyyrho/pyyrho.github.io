@@ -9,11 +9,48 @@ let backend = local ? location.origin : workerOrigin,
   billing = false,
   billingApex = false;
 let mail = false;
+export let batchSync = false;
 export const hasRecoveryMail = () => mail;
 let features = {},
   googleId = publicGoogleClient;
 export const googleClient = () => googleId;
+const sealedKey = "rx-android-session-v1";
+let unlocked = null,
+  generation = 0;
+export function clearSession() {
+  ++generation;
+  unlocked = null;
+  localStorage.removeItem("rx-pending-google");
+  localStorage.removeItem(sealedKey);
+  localStorage.removeItem("rx-native-account");
+}
+export async function restoreSession() {
+  if (!window.RxAndroid?.unseal) return;
+  const payload = localStorage.getItem(sealedKey);
+  const ticket = generation;
+  try {
+    if (payload) {
+      const json = await window.RxAndroid.unseal(payload);
+      const record = JSON.parse(json);
+      if (!record.token || !record.user?.uuid) throw Error();
+      if (ticket === generation) unlocked = record;
+    } else {
+      const previous = JSON.parse(
+        localStorage.getItem("rx-native-account") || "null",
+      );
+      if (previous?.token && previous.user) void saveSession(previous);
+    }
+  } catch {
+    if (ticket === generation) {
+      clearSession();
+      window.RxAndroid.send("notice", {
+        message: "Entre novamente para reabrir sua sessão protegida.",
+      });
+    }
+  }
+}
 export function savedSession() {
+  if (window.RxAndroid?.unseal) return unlocked;
   try {
     return JSON.parse(localStorage.getItem("rx-native-account"));
   } catch {
@@ -24,12 +61,31 @@ export async function enter(action, credentials, onCode) {
   const result = await (
     await api("auth/" + action, { method: "POST", body: credentials })
   ).json();
-  saveSession(result);
+  await saveSession(result);
   if (result.code) onCode?.(result.code);
   return result.user;
 }
-export function saveSession({ token, user }) {
-  localStorage.setItem("rx-native-account", JSON.stringify({ token, user }));
+export async function saveSession({ token, user }) {
+  const raw = JSON.stringify({ token, user });
+  if (!window.RxAndroid?.seal) {
+    localStorage.setItem("rx-native-account", raw);
+    return;
+  }
+  unlocked = { token, user };
+  const ticket = ++generation;
+  localStorage.removeItem(sealedKey);
+  try {
+    const sealed = await window.RxAndroid.seal(raw);
+    if (generation === ticket) localStorage.setItem(sealedKey, sealed);
+  } catch {
+    if (generation === ticket)
+      window.RxAndroid.send("notice", {
+        message:
+          "Sua sessão ficará ativa apenas enquanto o app estiver aberto.",
+      });
+  } finally {
+    if (generation === ticket) localStorage.removeItem("rx-native-account");
+  }
 }
 export async function securityRequest(action, fields = {}) {
   return (
@@ -62,7 +118,7 @@ export async function leave() {
       signal: AbortSignal.timeout(3500),
     });
   } finally {
-    localStorage.removeItem("rx-native-account");
+    clearSession();
   }
 }
 export async function syncData(body) {
@@ -107,6 +163,7 @@ export async function discoverWorker() {
       backend = url.origin;
       ready = status.ready === true;
       mail = status.recoveryEmail === true;
+      batchSync = status.securityVersion >= 2;
       billing = status.billing === true;
       billingApex = status.billingApex === true;
     }
@@ -115,7 +172,8 @@ export async function discoverWorker() {
 async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   if (!backend)
     throw new Error("O serviço de planos está indisponível neste momento.");
-  const token = savedSession()?.token;
+  // Browser handoff belongs exclusively to the Android installation.
+  const token = path.startsWith("auth/android-") ? null : savedSession()?.token;
   const response = await fetch(backend + "/api/" + path, {
     method,
     body: blob || (body ? JSON.stringify(body) : undefined),
@@ -140,7 +198,7 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
       !path.startsWith("auth/") &&
       token === savedSession()?.token
     ) {
-      localStorage.removeItem("rx-native-account");
+      clearSession();
       window.dispatchEvent(new Event("rx-session-ended"));
     }
     throw Object.assign(

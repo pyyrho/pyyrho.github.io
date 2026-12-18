@@ -10,3 +10,7 @@ node_modules/
 *.jks
 *.apk
 *.idsig
+*.pem
+*.key
+*.sqlite*
+*.pfx

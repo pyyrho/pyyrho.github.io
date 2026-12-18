@@ -27,7 +27,12 @@ export function authForm(register) {
 let activeGoogle, configuredId, returning;
 const hex = (bytes) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-export async function androidGoogle(onCredential, report, valid = () => true) {
+export async function androidGoogle(
+  onCredential,
+  report,
+  valid = () => true,
+  resumable = false,
+) {
   const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = hex(
     new Uint8Array(
@@ -41,14 +46,54 @@ export async function androidGoogle(onCredential, report, valid = () => true) {
     valid,
     until: Date.now() + 5 * 60 * 1000,
   };
-  window.RxAndroid.send("google", { challenge });
+  const flow = returning;
+  localStorage.removeItem("rx-pending-google");
+  // Only the ordinary login may be resumed after Android reclaims the
+  // process. Password changes, deletion and account linking must restart.
+  if (resumable && window.RxAndroid.seal) {
+    try {
+      const envelope = await window.RxAndroid.seal(
+        JSON.stringify({ purpose: "signin", verifier, until: flow.until }),
+      );
+      if (returning !== flow) return;
+      localStorage.setItem("rx-pending-google", envelope);
+    } catch {}
+  }
+  if (returning === flow && flow.valid())
+    window.RxAndroid.send("google", { challenge });
 }
 export function cancelGoogle() {
   returning = null;
+  localStorage.removeItem("rx-pending-google");
 }
-export async function returnGoogle(code) {
+export async function returnGoogle(code, resume) {
+  if (!/^[a-f0-9]{64}$/.test(code)) return;
+  if (!returning && resume?.valid()) {
+    const saved = localStorage.getItem("rx-pending-google");
+    if (!saved) return;
+    try {
+      const data = JSON.parse(await window.RxAndroid.unseal(saved));
+      if (
+        data.purpose !== "signin" ||
+        !data.verifier ||
+        data.until < Date.now()
+      )
+        throw Error();
+      if (
+        !returning &&
+        resume.valid() &&
+        localStorage.getItem("rx-pending-google") === saved
+      )
+        returning = { ...resume, verifier: data.verifier, until: data.until };
+    } catch {
+      if (localStorage.getItem("rx-pending-google") === saved)
+        localStorage.removeItem("rx-pending-google");
+      resume.report("A entrada terminou. Escolha sua conta novamente.");
+      return;
+    }
+  }
   const flow = returning;
-  if (!flow || !flow.valid() || !code?.match(/^[a-f0-9]{64}$/)) return;
+  if (!flow || flow.busy || !flow.valid()) return;
   if (Date.now() > flow.until) {
     flow.report(
       "O tempo de entrada acabou. Toque no Google para tentar de novo.",
@@ -56,15 +101,17 @@ export async function returnGoogle(code) {
     return;
   }
   try {
+    flow.busy = true;
     const data = await resetRequest("android-finish", {
       code,
       verifier: flow.verifier,
     });
     if (returning !== flow || !flow.valid()) return;
-    returning = null;
+    cancelGoogle();
     if (!data.credential) throw Error();
     await flow.onCredential(data.credential);
   } catch {
+    flow.busy = false;
     if (flow.valid())
       flow.report("Não foi possível voltar do Google. Tente entrar de novo.");
   }
