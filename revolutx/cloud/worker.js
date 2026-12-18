@@ -171,6 +171,7 @@ export default {
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
           researchVersion: 4,
+          calendarVersion: 2,
           agentVersion: 1,
           androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),

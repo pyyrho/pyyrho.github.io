@@ -188,7 +188,10 @@ test("os três planos recebem uma manchete atual se as demais fontes falharem", 
     assert.equal(rows[0].via, "Google Notícias");
     assert.match(rows[0].title, /Time Azul/);
   }
-  assert.equal(urls.filter((u) => String(u).includes("news.google.com/rss")).length, 3);
+  assert.equal(
+    urls.filter((u) => String(u).includes("news.google.com/rss")).length,
+    3,
+  );
 });
 test("a aba de pesquisa tem limite de requisições e acesso só a índices públicos", async (t) => {
   freeze(t);
@@ -249,4 +252,46 @@ test("sistemas de instalação e descritor correspondem ao arquivo assinado", ()
     { versionCode: -1 },
   ])
     assert.throws(() => validateRelease({ ...meta, ...part }));
+});
+
+test("se um índice de clubes sair do ar, o calendário alternativo vence uma prévia antiga", async (t) => {
+  freeze(t);
+  const fixture = (title, date, status = "CONFIRMED") =>
+    [
+      "BEGIN:VEVENT",
+      "DTSTART:" + date,
+      "SUMMARY:" + title,
+      "STATUS:" + status,
+      "END:VEVENT",
+    ].join("\r\n");
+  const calendar = [
+    "BEGIN:VCALENDAR",
+    "X-WR-CALNAME:Real Madrid",
+    fixture("Real Madrid - Ontem", "20261202T233000Z"),
+    fixture("Outro - Time", "20261218T183000Z"),
+    fixture("Real Madrid - Adiado", "20261218T184000Z", "CANCELLED"),
+    fixture("Real Madrid - Clu\r\n be", "20261220T200000Z"),
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const targets = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    targets.push(String(url));
+    if (String(url).startsWith("https://news.google.com/"))
+      return new Response(feed("Real Madrid x Ontem: onde assistir"));
+    if (String(url) === "https://ics.fixtur.es/v2/real-madrid.ics") {
+      assert.equal(options.redirect, "manual");
+      return new Response(calendar);
+    }
+    return new Response(null, { status: 503 });
+  });
+  const rows = await research(match, "web", "essential", {
+    TAVILY_API_KEY: "test",
+  });
+  assert.deepEqual(
+    rows.map((r) => r.via),
+    ["Fixtur.es"],
+  );
+  assert.match(rows[0].excerpt, /Real Madrid x Clube em 20\/12\/2026, 17:00/);
+  assert(!targets.some((u) => u.includes("tavily")));
+  assert(!JSON.stringify(rows).includes("Ontem"));
 });

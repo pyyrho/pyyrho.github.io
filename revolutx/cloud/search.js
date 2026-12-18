@@ -10,7 +10,12 @@ import {
   uniqueSources,
   searchQuery,
 } from "../js/research.js";
-import { googleNews, footballSchedule, topicFor } from "./current.js";
+import {
+  googleNews,
+  footballSchedule,
+  fixtureCalendar,
+  topicFor,
+} from "./current.js";
 import { assess } from "../js/evidence.js";
 const named = [
   [/philpapers/i, "philpapers.org"],
@@ -187,7 +192,12 @@ export async function research(text, mode, tier, env) {
   const work = [];
   // Ask each paid index at most once. The public lookup has no API keys.
   if (current) {
-    if (plan.fixture) work.push(footballSchedule(plan, budget(11500)));
+    if (plan.fixture) {
+      work.push(
+        footballSchedule(plan, budget(11500)),
+        fixtureCalendar(plan, budget(7400)),
+      );
+    }
     if (google)
       work.push(
         serper(env, plan.goty ? topicFor(plan) : main, domains, wanted, signal),
@@ -214,7 +224,30 @@ export async function research(text, mode, tier, env) {
     });
     for (let i = 0; i < wanted; i++)
       for (const list of lists) if (list[i]) candidates.push(list[i]);
-    return assess(uniqueSources(relevantDates(candidates, q), 40), plan, limit);
+    const rows = uniqueSources(relevantDates(candidates, q), 40);
+    if (current && plan.fixture) {
+      // A past preview often has today's publication date. Explicit calendars
+      // take precedence. Retain genuinely matching news for broadcast details.
+      const schedules = rows.filter(
+        (r) => r.via === "ESPN" || r.via === "Fixtur.es",
+      );
+      if (schedules.length) {
+        const coverage = rows.filter(
+          (r) =>
+            !schedules.includes(r) &&
+            schedules.some((g) =>
+              g.title
+                .split(" x ")
+                .every((n) => r.title.toLowerCase().includes(n.toLowerCase())),
+            ),
+        );
+        return {
+          rows: schedules.concat(coverage).slice(0, limit),
+          enough: true,
+        };
+      }
+    }
+    return assess(rows, plan, limit);
   }
   let chosen = await collect(work);
   if (!chosen.enough && !deadline.aborted) {

@@ -7,7 +7,13 @@ async function read(url, signal, limit) {
     signal,
     redirect: "manual",
     credentials: "omit",
-    headers: { Accept: "application/rss+xml, application/json, text/xml" },
+    headers: {
+      Accept: url.startsWith("https://news.google.com/")
+        ? "application/rss+xml, text/xml"
+        : url.startsWith("https://ics.fixtur.es/")
+          ? "text/calendar"
+          : "application/json",
+    },
   });
   if (!res.ok || !res.body) throw Error("index");
   const reader = res.body.getReader(),
@@ -261,11 +267,13 @@ export async function footballSchedule(plan, signal, now = Date.now()) {
     const title = pair
       .map((c) => cleanText(c.team.displayName, 65))
       .join(" x ");
-    const url = e.links?.find((l) =>
-      /^https:\/\/www\.espn\.com\/(?:soccer|football)\/match\/_\/gameId\/\d+(?:\/[\w-]+)?$/.test(
-        l.href,
-      ),
-    )?.href;
+    const url = /^\d{3,15}$/.test(String(e.id))
+      ? "https://www.espn.com/soccer/match/_/gameId/" + e.id
+      : e.links?.find((l) =>
+          /^https:\/\/www\.espn\.com\/(?:soccer|football)\/match\/_\/gameId\/\d+(?:\/[\w-]+)?$/.test(
+            l.href,
+          ),
+        )?.href;
     if (!url) continue;
     const date =
       e.timeValid === true
@@ -294,4 +302,93 @@ export async function footballSchedule(plan, signal, now = Date.now()) {
         ? { ...r, excerpt: r.excerpt.replace("Próxima partida", "Partida") }
         : r,
     );
+}
+
+// A second, independent source for teams with a published iCalendar feed.
+// Only consume confirmed events in UTC. Ignore the calendar's URLs, HTML,
+// alarms and other active fields. A missing or ambiguous club is not a match.
+export function calendarEvents(text, name, plan, now = Date.now()) {
+  const ics = text.replace(/\r?\n[ \t]/g, "");
+  if (
+    !ics.startsWith("BEGIN:VCALENDAR") ||
+    normalize(ics.match(/^X-WR-CALNAME:([^\r\n]+)/m)?.[1]) !== name
+  )
+    return [];
+  const day = /\bhoje\b/.test(normalize(plan.main))
+    ? brasiliaDate(now)
+    : /\bamanha\b/.test(normalize(plan.main))
+      ? brasiliaDate(now + 86400000)
+      : null;
+  const rows = [];
+  for (const e of ics.split("BEGIN:VEVENT", 1200).slice(1)) {
+    const block = e.split("END:VEVENT", 1)[0];
+    if (!/^STATUS:CONFIRMED\r?$/m.test(block)) continue;
+    const match = block.match(
+      /^DTSTART:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\r?$/m,
+    );
+    if (!match) continue;
+    const [, y, m, d, h, mi, s] = match;
+    const start = Date.parse(
+      y + "-" + m + "-" + d + "T" + h + ":" + mi + ":" + s + "Z",
+    );
+    if (
+      !Number.isFinite(start) ||
+      start <= now ||
+      (day && brasiliaDate(start) !== day)
+    )
+      continue;
+    const teams = cleanText(
+      block.match(/^SUMMARY:([^\r\n]+)/m)?.[1],
+      154,
+    ).split(" - ");
+    if (
+      teams.length !== 2 ||
+      !teams.some((t) => normalize(t) === name) ||
+      teams.some((t) => !t.trim())
+    )
+      continue;
+    const stadium = cleanText(block.match(/^LOCATION:([^\r\n]+)/m)?.[1], 80);
+    rows.push({ start, title: teams.join(" x "), stadium });
+  }
+  return rows.sort((a, b) => a.start - b.start);
+}
+export async function fixtureCalendar(plan, signal, now = Date.now()) {
+  if (
+    !plan.fixture ||
+    /\b(?:feminin[oa]|women|femenin[oa])\b/.test(normalize(plan.main))
+  )
+    return [];
+  const name = club(plan);
+  if (
+    !/^[a-z0-9]{2,24}(?: [a-z0-9]{1,24}){0,4}$/.test(name) ||
+    name.length > 56
+  )
+    return [];
+  const slug = name.replaceAll(" ", "-");
+  const text = await read(
+    "https://ics.fixtur.es/v2/" + slug + ".ics",
+    signal,
+    1100000,
+  );
+  const matches = calendarEvents(text, name, plan, now);
+  if (!matches.length) return [];
+  const count = /\bproxim[ao]s\b/.test(normalize(plan.main)) ? 3 : 1;
+  const list = matches
+    .slice(0, count)
+    .map(
+      (g) =>
+        g.title +
+        " em " +
+        brTime.format(g.start) +
+        " (horário de Brasília)" +
+        (g.stadium ? " · " + g.stadium : ""),
+    );
+  return [
+    {
+      title: matches[0].title,
+      url: "https://fixtur.es/en/team/" + slug,
+      via: "Fixtur.es",
+      excerpt: "Agenda confirmada de futebol. " + list.join(". "),
+    },
+  ];
 }
