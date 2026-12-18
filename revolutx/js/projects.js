@@ -1,3 +1,4 @@
+import { miniSpec, visualSpec } from "./creative.js";
 import { searchTurn } from "./research.js";
 // A project lives inside one conversation. A completed version is immutable.
 // The current file is data for this turn only, never a search term or a memory.
@@ -8,6 +9,13 @@ export const formats = {
     ext: "html",
     label: "HTML e CSS · ZIP",
     help: "Uma página HTML completa com <!doctype html>, viewport, CSS interno, estrutura semântica e responsiva. Use imagens SVG internas e interações nativas como details, sem scripts, dependências ou formulários externos. Feche body e html.",
+  },
+  report: {
+    name: "Relatório de pesquisa",
+    icon: "search",
+    ext: "markdown",
+    label: "Evidências · Fontes · Word",
+    help: "Relatório de pesquisa em Markdown começando por # e o título. Delimite a pergunta e o período. Separe o que as evidências confirmam, o que diverge e o que falta verificar. Prefira fontes primárias e diferencie previsão de fato. Dê a conclusão primeiro. Se a busca não trouxe evidências, assinale que não houve verificação externa e ofereça um plano de investigação. Não simule buscas e não insira bibliografia, referências numeradas ou URLs no corpo. O aplicativo anexa as fontes consultadas.",
   },
   document: {
     name: "Documento",
@@ -36,6 +44,34 @@ export const formats = {
     ext: "python",
     label: "Executar neste dispositivo · PY",
     help: "Programa Python 3 para Skulpt no navegador. Use print, cálculos e funções simples, math e random. Sem pip, rede, input, sistema de arquivos nem APIs externas.",
+  },
+  mini: {
+    name: "Miniapp",
+    icon: "play",
+    ext: "json",
+    label: "Quiz · Memória · Tarefas",
+    help: 'JSON sem marcação. Use {"type":"quiz","title":"...","items":[{"question":"...","options":["A","B"],"answer":0}]} com índice a partir de zero ou {"type":"tasks","title":"...","items":["..."]} ou {"type":"memory","title":"...","items":["Lua","Sol"]} com 2 a 10 nomes diferentes de até 20 letras. Apenas esses três tipos funcionam. Se for outro, pergunte qual adaptação o usuário prefere.',
+  },
+  science: {
+    name: "Cálculo científico",
+    icon: "code",
+    ext: "python",
+    label: "SymPy · NumPy · SciPy",
+    help: "Python 3 no Pyodide. Use print e apenas a biblioteca padrão pura ou sympy, numpy, scipy, mpmath. Use import ou from no começo de cada linha. Sem arquivos externos, pip, gráficos, rede ou input.",
+  },
+  logic: {
+    name: "Lógica",
+    icon: "memory",
+    ext: "smt2",
+    label: "Verificação com Z3",
+    help: "SMT-LIB 2 para Z3. Declare constantes com tipos, inclua (assert ...) e (check-sat). Em provas, procure contraexemplo à afirmação. Não use comandos de sistema nem arquivos. Comente a interpretação de sat, unsat e unknown em linhas com ponto e vírgula. Só use get-model se o problema admitir solução.",
+  },
+  visual: {
+    name: "Visualização",
+    icon: "layers",
+    ext: "txt",
+    label: "Fluxograma · Gráfico · Cena 3D",
+    help: 'Uma opção de acordo com o pedido. Para fluxograma use texto Mermaid com flowchart TD e setas --> sem estilos, links, HTML ou diretivas. Para gráfico use JSON {"type":"chart","style":"bar","title":"Título","labels":["A","B"],"values":[1,2]} com style bar ou line. Para cena 3D use JSON {"type":"scene","objects":[{"form":"cube","color":"#F07842","xyz":[0,0,0],"size":1}]} com até 25 objetos sphere, cube, ring ou knot, posição entre -3 e 3 e tamanho de 0.01 a 3. Sem scripts.',
   },
 };
 export const validKind = (v) =>
@@ -79,14 +115,29 @@ export function detectProject(text, active = "") {
   const object = start
     .slice(0, 100)
     .match(
-      /\b(site|website|landing page|pagina (?:web|html|de vendas)|apresentacao|slides?|powerpoint|pptx|planilha|tabela em excel|csv|xlsx|spreadsheet|documento?|relatorio|pdf|docx|python|imagem|logo|banner|foto|video|prompt|texto|mensagem|resumo|roteiro|ideias?|tutorial|post|lista|icone|perguntas?)\b/,
+      /\b(site|website|landing page|pagina (?:web|html|de vendas)|apresentacao|slides?|powerpoint|pptx|planilha|tabela em excel|csv|xlsx|spreadsheet|documento?|relatorio de pesquisa|relatorio com fontes|relatorio|pdf|docx|python|quiz|jogo da memoria|miniapp|aplicativo de tarefas|app de tarefas|lista de tarefas|fluxograma|diagrama|cena 3d|grafico interativo|mermaid|smt-lib|z3|sympy|numpy|scipy|imagem|logo|banner|foto|video|prompt|texto|mensagem|resumo|roteiro|ideias?|tutorial|post|lista|icone|perguntas?)\b/,
     );
   if (!object) return "";
   const word = object[1];
+  if (word.startsWith("relatorio ")) return "report";
   if (/^(site|website|landing|pagina)/.test(word)) return "site";
   if (/^(apresentacao|slide|powerpoint|pptx)/.test(word)) return "slides";
   if (/^(planilha|tabela|csv|xlsx|spreadsheet)/.test(word)) return "sheet";
   if (/^(document|relatorio|pdf|docx)/.test(word)) return "document";
+  if (
+    /^(quiz|jogo da memoria|miniapp|aplicativo de tarefas|app de tarefas|lista de tarefas)$/.test(
+      word,
+    )
+  )
+    return "mini";
+  if (/^(fluxograma|diagrama|cena 3d|grafico interativo|mermaid)$/.test(word))
+    return "visual";
+  if (word === "smt-lib" || word === "z3") return "logic";
+  if (
+    /^(python|sympy|scipy|numpy)$/.test(word) &&
+    /\b(sympy|numpy|scipy|mpmath)\b/.test(start)
+  )
+    return "science";
   return word === "python" ? "python" : "";
 }
 export function sample(kind) {
@@ -125,8 +176,25 @@ summary{cursor:pointer}
 </section>
 <details id="agenda"><summary>Como participar?</summary><p>O encontro é aberto. Traga um casaco e, se tiver, um binóculo.</p></details>
 </main></body></html>`,
+    report:
+      "# Pergunta de pesquisa\n\nQual é a hipótese e qual período comparar?\n\n## Evidências a procurar\n\n- Documento original ou dados publicados\n- Confirmação independente com data e contexto\n\n## Pontos em aberto\n\nRegistre eventuais divergências e explique os limites da comparação.\n\n## Conclusão\n\nUse Pedir à IA e informe o tema. As fontes consultadas aparecerão abaixo.",
     document:
       "# Caderno de estudo\n\n## A série exponencial\n\nA soma parcial de ordem $n$ aproxima a função exponencial perto de zero.\n\n$$e^x=\\sum_{k=0}^{\\infty}\\frac{x^k}{k!}$$\n\n## Para experimentar\n\n- Calcule a soma até o quinto termo em $x=1$.\n- Compare com o valor de $e$.",
+    mini: JSON.stringify(
+      {
+        type: "memory",
+        title: "Pares no céu",
+        items: ["Sol", "Lua", "Marte", "Vênus", "Terra", "Saturno"],
+      },
+      null,
+      2,
+    ),
+    science:
+      "import sympy as sp\n\nx = sp.symbols('x')\nf = sp.exp(x)\nprint('Taylor até a quinta ordem')\nprint(sp.series(f, x, 0, 6))\nprint('Integral de 0 a 1')\nprint(sp.integrate(f, (x, 0, 1)))",
+    logic:
+      "; Existe um inteiro entre 2 e 4?\n(declare-const x Int)\n(assert (and (> x 2) (< x 4)))\n(check-sat)\n(get-model)",
+    visual:
+      "flowchart TD\n  A[Ideia] --> B[Primeiro modelo]\n  B --> C{Funciona?}\n  C -->|Sim| D[Publicar]\n  C -->|Ainda não| E[Revisar]\n  E --> B",
     sheet:
       "Etapa;Horas previstas;Horas usadas\nPesquisa;4;3\nDesenho;6;7\nProdução;12;10\nRevisão;3;2",
     slides:
@@ -233,6 +301,14 @@ export function checkSource(kind, s) {
     s.length > maxSource
   )
     throw Error("Use de 1 a 36.000 caracteres.");
+  if (kind === "mini") miniSpec(s);
+  if (kind === "visual") visualSpec(s);
+  if (
+    kind === "logic" &&
+    (!/\(check-sat(?:-assuming)?[\s)]/.test(s) ||
+      /\(\s*(?:include|exit|set-option)\b/i.test(s))
+  )
+    throw Error("Inclua (check-sat) e remova include, exit ou set-option.");
   if (kind === "sheet") rowsOf(s);
   if (kind === "slides") slidesOf(s);
   if (
@@ -256,8 +332,8 @@ export function extractProject(kind, text) {
       "";
   if (!blocks.length && !/^(?:```|~~~)/m.test(text)) {
     if (
-      kind === "sheet" ||
-      (["document", "slides"].includes(kind) &&
+      ["sheet", "mini", "visual", "logic"].includes(kind) ||
+      (["document", "report", "slides"].includes(kind) &&
         /^#\s+/m.test(text.trim().slice(0, 120)))
     )
       source = text.trim();
@@ -306,9 +382,42 @@ export function projectContext(messages, kind, base, notes = "") {
 
 // Resolve before adding private project text. A leading "agora" often marks
 // the next editing step, not a request for current information.
-export function projectSearch(messages, files) {
+export function projectSearch(messages, files, newReport = false) {
   const last = messages.at(-1);
   if (!last || files?.length) return "off";
   const content = last.content.replace(/^\s*(?:agora|agora sim)[, :]+/i, "");
-  return searchTurn([{ role: "user", content }], "auto").intent;
+  const turn = searchTurn([{ role: "user", content }], "auto");
+  const localEdit =
+    /^(?:corrij[ae]|corrige|mude|edite|organize|revise|melhore|remova|altere|reescreva|traduza|transcreva|ajuste|resuma|adicione|atualize o titulo)\b/.test(
+      clean(content),
+    );
+  return newReport && turn.allowed && !localEdit && turn.intent === "off"
+    ? "web"
+    : turn.intent;
+}
+
+const mapping = {
+  document: "docx",
+  report: "docx",
+  site: "zip",
+  slides: "pptx",
+  python: "py",
+  mini: "html",
+  science: "py",
+  logic: "smt2",
+  visual: "txt",
+  sheet: "xlsx",
+};
+export function exportsFor(kind) {
+  return [
+    mapping[kind],
+    ...({
+      document: ["md", "pdf"],
+      report: ["md", "pdf"],
+      site: ["html"],
+      mini: ["zip", "json"],
+      slides: ["md", "pdf"],
+      sheet: ["csv"],
+    }[kind] || []),
+  ];
 }

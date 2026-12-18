@@ -1,0 +1,567 @@
+package app.revolutx.android;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.print.PrintManager;
+import android.util.Base64;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import android.window.OnBackInvokedDispatcher;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+
+// The origin is also registered for CORS on the studio API. It is virtual here:
+// every request to this host, including misses, terminates in the asset loader.
+public final class StudioActivity extends Activity {
+  private static final String ORIGIN = "https://pyyrho.github.io", START = ORIGIN + "/revolutx/";
+  private static final int PICK = 14, SAVE = 15, AUDIO = 16;
+  private LinearLayout root;
+  private WebView web;
+  private NativeMode lite;
+  private StudioControls controls;
+  private WebMessagePort channel;
+  private ValueCallback<Uri[]> picker;
+  private PermissionRequest microphone;
+  private byte[] exportData;
+  private String pending;
+  private String lastPage = "inicio";
+  private boolean visible, loaded;
+  private int attempts;
+  private final Handler main = new Handler(Looper.getMainLooper());
+
+  static JSONObject obj(String type, String... pairs) {
+    JSONObject o = new JSONObject();
+    try {
+      o.put("type", type);
+      for (int i = 0; i < pairs.length; i += 2) o.put(pairs[i], pairs[i + 1]);
+    } catch (JSONException ignored) {
+    }
+    return o;
+  }
+
+  boolean ready() {
+    return loaded && channel != null;
+  }
+
+  void send(String type, String... pairs) {
+    if (!ready() && (type.equals("action") || type.equals("tab") || type.equals("create"))) {
+      pending = obj(type, pairs).toString();
+      toast("Abrindo o estúdio…");
+      return;
+    }
+    if (channel != null) channel.postMessage(new WebMessage(obj(type, pairs).toString()));
+  }
+
+  void toast(String message) {
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+  }
+
+  @Override
+  public void onCreate(Bundle state) {
+    super.onCreate(state);
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(0xff101113);
+    setContentView(root);
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setDecorFitsSystemWindows(false);
+      getWindow().setStatusBarColor(Color.TRANSPARENT);
+      getWindow().setNavigationBarColor(Color.TRANSPARENT);
+      root.setOnApplyWindowInsetsListener(
+          (v, insets) -> {
+            Insets i =
+                insets.getInsets(
+                    WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout()
+                        | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            if (controls != null) controls.keyboard(insets.isVisible(WindowInsets.Type.ime()));
+            return WindowInsets.CONSUMED;
+          });
+    }
+    if (Build.VERSION.SDK_INT >= 33)
+      getOnBackInvokedDispatcher()
+          .registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    if (Intent.ACTION_VIEW.equals(getIntent().getAction())
+        && getIntent().getData() != null
+        && "google".equals(getIntent().getData().getHost()))
+      toast("O Android reiniciou o aplicativo. Toque em Entrar e tente o Google novamente.");
+    lastPage = state == null ? "inicio" : state.getString("page", "inicio");
+    if ((state != null && state.getBoolean("lite"))
+        || "app.revolutx.android.LITE".equals(getIntent().getAction())) lightMode(false);
+    else startStudio(state != null);
+  }
+
+  void colors(boolean light, int background) {
+    root.setBackgroundColor(background);
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowInsetsController c = getWindow().getInsetsController();
+      int flags =
+          WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+              | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      if (c != null) c.setSystemBarsAppearance(light ? flags : 0, flags);
+    } else {
+      getWindow().setStatusBarColor(background);
+      getWindow().setNavigationBarColor(background);
+      getWindow()
+          .getDecorView()
+          .setSystemUiVisibility(
+              light
+                  ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                  : 0);
+    }
+  }
+
+  private void back() {
+    if (channel != null && loaded) send("back");
+    else moveTaskToBack(true);
+  }
+
+  @Override
+  public void onBackPressed() {
+    back();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putString("page", lastPage);
+    state.putBoolean("lite", lite != null);
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    Uri uri = intent.getData();
+    if (Intent.ACTION_VIEW.equals(intent.getAction())
+        && uri != null
+        && uri.toString().matches("revolutx://google/[a-f0-9]{64}")) {
+      if (channel != null) send("returnGoogle", "code", uri.getLastPathSegment());
+      else toast("Abra a entrada do Google novamente.");
+    }
+  }
+
+  void browse(String address) {
+    Uri uri = Uri.parse(address);
+    if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null)
+      return;
+    try {
+      startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+    } catch (ActivityNotFoundException e) {
+      toast("Instale um navegador para abrir o link.");
+    }
+  }
+
+  private void release() {
+    loaded = false;
+    if (channel != null) {
+      channel.close();
+      channel = null;
+    }
+    if (controls != null) {
+      controls.close();
+      controls = null;
+    }
+    root.removeAllViews();
+    if (web != null) {
+      web.destroy();
+      web = null;
+    }
+    if (picker != null) {
+      picker.onReceiveValue(null);
+      picker = null;
+    }
+    microphone = null;
+  }
+
+  private void recovery() {
+    lightMode(true);
+  }
+
+  void lightMode(boolean failed) {
+    if (lite != null || isDestroyed() || isFinishing()) return;
+    pending = null;
+    release();
+    lite = new NativeMode(this, root, failed);
+  }
+
+  void retryStudio() {
+    lite = null;
+    root.removeAllViews();
+    attempts = 0;
+    startStudio(true);
+  }
+
+  void saveText(String name, String value) {
+    save(
+        obj(
+            "file",
+            "name",
+            name,
+            "mime",
+            name.endsWith(".html")
+                ? "text/html"
+                : name.endsWith(".csv") ? "text/csv" : "text/plain",
+            "data",
+            Base64.encodeToString(
+                value.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP)));
+  }
+
+  private void startStudio(boolean restore) {
+    try {
+      web = new WebView(this);
+    } catch (RuntimeException e) {
+      recovery();
+      return;
+    }
+    WebView view = web;
+    view.setBackgroundColor(0xff101113);
+    view.setSaveEnabled(false);
+    FrameLayout stack = new FrameLayout(this);
+    stack.addView(view, -1, -1);
+    root.addView(stack, new LinearLayout.LayoutParams(-1, 0, 1));
+    controls = new StudioControls(this, root, stack, view);
+    WebSettings settings = view.getSettings();
+    settings.setJavaScriptEnabled(true);
+    settings.setDomStorageEnabled(true);
+    settings.setAllowFileAccess(false);
+    settings.setAllowContentAccess(false);
+    settings.setAllowFileAccessFromFileURLs(false);
+    settings.setAllowUniversalAccessFromFileURLs(false);
+    settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    settings.setJavaScriptCanOpenWindowsAutomatically(false);
+    settings.setSupportMultipleWindows(false);
+    settings.setGeolocationEnabled(false);
+    settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
+    view.setWebViewClient(new LocalClient());
+    view.setWebChromeClient(new MediaClient());
+    String suffix = restore && lastPage.matches("[a-z]+") ? "#" + lastPage : "";
+    view.loadUrl(START + suffix);
+    main.postDelayed(
+        () -> {
+          if (view == web && !loaded && !isFinishing()) recovery();
+        },
+        45000);
+  }
+
+  private static String type(String name) {
+    if (name.endsWith(".js")) return "text/javascript";
+    if (name.endsWith(".css")) return "text/css";
+    if (name.endsWith(".html")) return "text/html";
+    if (name.endsWith(".woff2")) return "font/woff2";
+    if (name.endsWith(".webmanifest")) return "application/manifest+json";
+    if (name.endsWith(".svg")) return "image/svg+xml";
+    if (name.endsWith(".webp")) return "image/webp";
+    if (name.endsWith(".png")) return "image/png";
+    return "application/octet-stream";
+  }
+
+  private static WebResourceResponse missing() {
+    return new WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        404,
+        "Missing",
+        Collections.emptyMap(),
+        new ByteArrayInputStream(new byte[0]));
+  }
+
+  private final class LocalClient extends WebViewClient {
+    @Override
+    public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+      Uri uri = request.getUrl();
+      if (!"pyyrho.github.io".equalsIgnoreCase(uri.getHost()))
+        return request.isForMainFrame() ? missing() : null;
+      if (!"https".equals(uri.getScheme())
+          || !"pyyrho.github.io".equals(uri.getAuthority())
+          || !"GET".equals(request.getMethod())) return missing();
+      String path = uri.getPath();
+      if (path == null
+          || !path.startsWith("/revolutx/")
+          || path.contains("..")
+          || !path.matches("/[A-Za-z0-9._/-]+")) return missing();
+      String file = path.substring(10);
+      if (file.isEmpty()) file = "index.html";
+      if (request.isForMainFrame() && !file.equals("index.html")) return missing();
+      try {
+        String mime = type(file);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-Content-Type-Options", "nosniff");
+        headers.put("Referrer-Policy", "no-referrer");
+        return new WebResourceResponse(
+            mime,
+            mime.startsWith("text/") ? "utf-8" : null,
+            200,
+            "OK",
+            headers,
+            getAssets().open("studio/" + file));
+      } catch (IOException ignored) {
+        return missing();
+      }
+    }
+
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+      Uri uri = request.getUrl();
+      if (!request.isForMainFrame())
+        return !(uri.toString().startsWith("about:") || uri.toString().startsWith("blob:"));
+      if (uri.toString().equals(START) || uri.toString().startsWith(START + "#")) return false;
+      if ("https".equals(uri.getScheme())) browse(uri.toString());
+      return true;
+    }
+
+    @Override
+    public void onPageFinished(WebView view, String url) {
+      if (view != web || channel != null || !(url.equals(START) || url.startsWith(START + "#")))
+        return;
+      WebMessagePort[] ports = view.createWebMessageChannel();
+      channel = ports[0];
+      channel.setWebMessageCallback(
+          new WebMessagePort.WebMessageCallback() {
+            @Override
+            public void onMessage(WebMessagePort port, WebMessage message) {
+              if (port != channel || message.getData() == null) return;
+              try {
+                receive(new JSONObject(message.getData()));
+              } catch (JSONException | IllegalArgumentException ignored) {
+                toast("Não foi possível concluir essa ação.");
+              }
+            }
+          });
+      view.postWebMessage(
+          new WebMessage("rx-mobile-port-v1", new WebMessagePort[] {ports[1]}), Uri.parse(ORIGIN));
+    }
+
+    @Override
+    public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+      if (view != web) return true;
+      release();
+      if (attempts++ == 0 && visible)
+        main.post(
+            () -> {
+              if (!isFinishing() && !isDestroyed()) startStudio(true);
+            });
+      else recovery();
+      return true;
+    }
+  }
+
+  private void receive(JSONObject msg) {
+    switch (msg.optString("type")) {
+      case "state":
+        loaded = true;
+        lastPage = msg.optString("page", "inicio");
+        controls.update(msg);
+        if (pending != null) {
+          String action = pending;
+          pending = null;
+          channel.postMessage(new WebMessage(action));
+        }
+        break;
+      case "login":
+        controls.login(msg.optBoolean("register"), msg.optBoolean("google"));
+        break;
+      case "loginDone":
+        controls.dismissLogin();
+        break;
+      case "loginError":
+        controls.error(msg.optString("message"));
+        break;
+      case "google":
+        String challenge = msg.optString("challenge");
+        if (challenge.matches("[a-f0-9]{64}"))
+          browse(START + "google-access.html#android=" + challenge);
+        break;
+      case "share":
+        String text = msg.optString("text");
+        if (text.length() > 120000) {
+          toast("Selecione uma parte menor para compartilhar.");
+          break;
+        }
+        startActivity(
+            Intent.createChooser(
+                new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text),
+                "Compartilhar resposta"));
+        break;
+      case "print":
+        PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
+        if (printer != null)
+          printer.print("Revolutx", web.createPrintDocumentAdapter("Revolutx"), null);
+        else toast("Impressão indisponível.");
+        break;
+      case "save":
+        save(msg);
+        break;
+      case "exit":
+        moveTaskToBack(true);
+        break;
+      case "notice":
+        toast(msg.optString("message"));
+        break;
+    }
+  }
+
+  private final class MediaClient extends WebChromeClient {
+    @Override
+    public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+      if (picker != null) picker.onReceiveValue(null);
+      picker = cb;
+      Intent intent =
+          new Intent(Intent.ACTION_OPEN_DOCUMENT)
+              .addCategory(Intent.CATEGORY_OPENABLE)
+              .setType("*/*");
+      List<String> types = new ArrayList<>();
+      for (String s : params.getAcceptTypes()) if (s.contains("/")) types.add(s);
+      if (!types.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+      intent.putExtra(
+          Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+      try {
+        startActivityForResult(intent, PICK);
+      } catch (ActivityNotFoundException e) {
+        picker = null;
+        cb.onReceiveValue(null);
+        toast("Seletor de arquivos indisponível.");
+      }
+      return true;
+    }
+
+    @Override
+    public void onPermissionRequest(PermissionRequest request) {
+      if (!visible
+          || !ORIGIN.equals(request.getOrigin().toString())
+          || microphone != null
+          || !Arrays.asList(request.getResources())
+              .contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+        request.deny();
+        return;
+      }
+      microphone = request;
+      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+          == PackageManager.PERMISSION_GRANTED) completeAudio(true);
+      else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, AUDIO);
+    }
+
+    @Override
+    public void onPermissionRequestCanceled(PermissionRequest request) {
+      if (microphone == request) microphone = null;
+    }
+  }
+
+  private void completeAudio(boolean ok) {
+    PermissionRequest pending = microphone;
+    microphone = null;
+    if (pending != null) {
+      if (ok) pending.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+      else pending.deny();
+    }
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] list, int[] results) {
+    super.onRequestPermissionsResult(request, list, results);
+    if (request == AUDIO)
+      completeAudio(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+  }
+
+  private void save(JSONObject msg) {
+    if (exportData != null) {
+      toast("Termine de salvar o arquivo anterior.");
+      return;
+    }
+    String input = msg.optString("data");
+    if (input.length() > 21400000) {
+      toast("Máximo de 16 MB.");
+      return;
+    }
+    String name = msg.optString("name").replaceAll("[\\\\/\\p{Cntrl}]", "_");
+    String mime = msg.optString("mime");
+    exportData = Base64.decode(input, Base64.DEFAULT);
+    try {
+      startActivityForResult(
+          new Intent(Intent.ACTION_CREATE_DOCUMENT)
+              .addCategory(Intent.CATEGORY_OPENABLE)
+              .setType(mime.contains("/") ? mime : "application/octet-stream")
+              .putExtra(Intent.EXTRA_TITLE, name),
+          SAVE);
+    } catch (ActivityNotFoundException e) {
+      exportData = null;
+      toast("Seletor de arquivos indisponível.");
+    }
+  }
+
+  @Override
+  protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request == PICK && picker != null) {
+      ArrayList<Uri> safe = new ArrayList<>();
+      if (result == RESULT_OK && data != null) {
+        if (data.getClipData() != null) {
+          ClipData items = data.getClipData();
+          for (int n = 0; n < Math.min(items.getItemCount(), 12); n++)
+            safe.add(items.getItemAt(n).getUri());
+        } else safe.add(data.getData());
+      }
+      safe.removeIf(uri -> uri == null || !"content".equals(uri.getScheme()));
+      picker.onReceiveValue(safe.isEmpty() ? null : safe.toArray(new Uri[0]));
+      picker = null;
+    } else if (request == SAVE) {
+      final byte[] bytes = exportData;
+      exportData = null;
+      if (result != RESULT_OK || data == null || data.getData() == null) return;
+      Uri uri = data.getData();
+      if (bytes == null || !"content".equals(uri.getScheme())) {
+        toast("Selecione o arquivo de novo.");
+        return;
+      }
+      new Thread(
+              () -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                  if (out == null) throw new IOException();
+                  out.write(bytes);
+                } catch (Exception e) {
+                  runOnUiThread(() -> toast("Não foi possível salvar."));
+                  return;
+                }
+                runOnUiThread(() -> toast("Arquivo salvo."));
+              })
+          .start();
+    }
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    visible = true;
+    if (controls != null) controls.resume();
+    if (web != null) web.onResume();
+  }
+
+  @Override
+  protected void onPause() {
+    visible = false;
+    if (controls != null) controls.pause();
+    if (web != null) web.onPause();
+    super.onPause();
+  }
+
+  @Override
+  protected void onDestroy() {
+    main.removeCallbacksAndMessages(null);
+    exportData = null;
+    if (lite != null) lite.close();
+    release();
+    super.onDestroy();
+  }
+}

@@ -1,0 +1,9 @@
+<resources>
+ <color name="night">#101113</color>
+ <style name="Studio" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowBackground">@drawable/launch</item>
+  <item name="android:windowActionModeOverlay">true</item>
+  <item name="android:fontFamily">sans</item>
+  <item name="android:colorAccent">#E9B686</item>
+ </style>
+</resources>

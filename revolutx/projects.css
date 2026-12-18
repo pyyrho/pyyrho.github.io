@@ -327,6 +327,19 @@ dialog.rx-work[open] {
   margin: 10px auto;
   max-width: 720px;
 }
+.rx-edit .rx-example,
+.rx-edit [data-work="repair"] {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: var(--surface);
+  padding: 8px 10px;
+  min-height: 40px;
+  max-width: 100%;
+  align-self: stretch;
+}
+.rx-work[data-kind="mini"] .rx-preview,
+.rx-work[data-kind="visual"] .rx-preview:has(iframe),
 .rx-work[data-kind="site"] .rx-preview {
   padding: 0;
 }

@@ -1,6 +1,8 @@
 import { esc, icon } from "./icons.js";
 import {
   formats,
+  exportsFor,
+  sample,
   validKind,
   rowsOf,
   cellNumber,
@@ -8,7 +10,10 @@ import {
   maxSource,
   checkSource,
 } from "./projects.js";
-import { exportsFor, download } from "./project-files.js";
+import { download } from "./project-files.js";
+import { showMini, repairHTML, visualSpec } from "./creative.js";
+import { runLab } from "./lab.js";
+const executable = (k) => ["python", "logic", "science", "visual"].includes(k);
 import { runPython, showSite } from "./project-sandbox.js";
 import { answerSources, sourcesPanel } from "./sources.js";
 import { renderReply } from "./rich-text.js";
@@ -227,6 +232,9 @@ function tableView(out, source, preferred) {
 function draw(out, kind, source, sources) {
   checkSource(kind, source);
   switch (kind) {
+    case "mini":
+      showMini(out, source);
+      break;
     case "site":
       showSite(out, source);
       break;
@@ -251,6 +259,7 @@ function draw(out, kind, source, sources) {
         .join("");
       break;
     }
+    case "report":
     case "document":
       out.innerHTML =
         '<article class="msg assistant"><div class="msg-text">' +
@@ -336,7 +345,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   });
   const preview = () => {
     clearTimeout(timer);
-    if (current.projectKind === "python") return;
+    if (executable(current.projectKind)) return;
     const out = $(".rx-preview");
     try {
       draw(out, current.projectKind, fields().source, answerSources(current));
@@ -384,11 +393,20 @@ export function openEditor({ scope, version, title, history, save, ask }) {
     stop?.();
     const k = current.projectKind,
       f = formats[k],
-      python = k === "python";
+      python = executable(k);
     const help = {
+      mini: "Edite o JSON. O miniapp funciona offline. A prévia reinicia ao editar o arquivo.",
+      science:
+        "Pyodide · Até 30 s por execução. O primeiro uso baixa as bibliotecas necessárias (até 42 MB).",
+      logic:
+        "Z3 · Até 30 s. Primeiro uso de até 24 MB. sat indica solução, unsat indica incompatibilidade e unknown é inconclusivo.",
+      visual:
+        "Mermaid, Plotly ou Three.js · Até 3 MB no primeiro uso. A cena 3D exige WebGL 2. Arraste para girar.",
+      report:
+        "Informe o tema ao pedir à IA. A consulta segue as opções de pesquisa. As fontes usadas ficam no fim do relatório.",
       site: "Prévia isolada, sem scripts nem rede. Revise o código antes de abrir o HTML exportado.",
       python:
-        "Python básico com Skulpt · Sem rede ou pacotes externos · Até 6 s",
+        "Python básico · 6 s offline. Importar SymPy, NumPy, SciPy ou mpmath ativa o cálculo científico (até 42 MB no primeiro uso).",
       document:
         "Markdown e LaTeX. Para preservar as fórmulas renderizadas, imprima em PDF.",
       sheet:
@@ -413,7 +431,9 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       control("edit", "Editar") +
       control("history", "Versões") +
       "</div>" +
-      (k === "site" ? control("phone", "Celular", "smartphone") : "") +
+      (["site", "mini"].includes(k)
+        ? control("phone", "Celular", "smartphone")
+        : "") +
       (python ? control("run", "Executar", "play", "primary") : "") +
       '<details class="rx-download"><summary>' +
       icon("install", 16) +
@@ -425,14 +445,31 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         .join("") +
       "</div></details></div>" +
       '<div class="rx-panels"><div class="rx-edit"><label for="rx-source">' +
-      (k === "python"
-        ? "Código Python"
-        : k === "sheet"
-          ? "Dados CSV"
-          : k === "site"
-            ? "Código HTML"
-            : "Texto Markdown") +
-      '</label><textarea spellcheck="false" autocapitalize="off" autocorrect="off" id="rx-source" maxlength="' +
+      (k === "logic"
+        ? "Fórmula SMT-LIB"
+        : k === "mini"
+          ? "Configuração JSON"
+          : k === "visual"
+            ? "Mermaid ou JSON"
+            : ["python", "science"].includes(k)
+              ? "Código Python"
+              : k === "sheet"
+                ? "Dados CSV"
+                : k === "site"
+                  ? "Código HTML"
+                  : "Texto Markdown") +
+      "</label>" +
+      (k === "site"
+        ? control("repair", "Corrigir estrutura HTML", "code")
+        : "") +
+      (k === "visual" || k === "mini"
+        ? '<select aria-label="Exemplo do editor" class="rx-example"><option value="">Inserir exemplo…</option>' +
+          (k === "visual"
+            ? '<option value="diagram">Fluxograma</option><option value="chart">Gráfico</option><option value="scene">Cena 3D</option>'
+            : '<option value="tasks">Lista de tarefas</option><option value="quiz">Quiz</option><option value="memory">Jogo da memória</option>') +
+          "</select>"
+        : "") +
+      '<textarea spellcheck="false" autocapitalize="off" autocorrect="off" id="rx-source" maxlength="' +
       maxSource +
       '"></textarea>' +
       '<details><summary>Instruções do projeto</summary><textarea aria-label="Instruções do projeto" id="rx-notes" rows="3" maxlength="1200" placeholder="O que manter nas próximas edições com IA?"></textarea></details></div>' +
@@ -489,18 +526,41 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         return;
       }
       const { source, notes } = fields();
+      if (a === "repair") {
+        const fixed = repairHTML(source);
+        if (fixed.length > maxSource)
+          throw Error("Reduza o HTML antes da correção.");
+        const field = $("#rx-source");
+        field.value = fixed;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        report("Estrutura revisada. Confira e salve a nova versão.");
+        return;
+      }
       checkSource(k, source);
       if (a === "run") {
         const out = $(".rx-preview"),
           b = $('[data-work="run"]');
         switchPane("preview");
+        out.querySelector("iframe")?.remove();
+        out.querySelector("pre").hidden = false;
         out.querySelector("pre").textContent = "Executando…";
         b.textContent = "Parar";
-        stop = runPython(source, out, (result) => {
+        const handle = (result) => {
           out.querySelector("pre").textContent = result;
           b.innerHTML = icon("play", 17) + "Executar";
           stop = null;
-        });
+        };
+        stop =
+          k === "python" &&
+          !/\b(?:import|from)\s+(?:sympy|scipy|numpy|mpmath)\b/.test(source)
+            ? runPython(source, out, handle)
+            : runLab(
+                k === "python" ? "science" : k,
+                source,
+                out,
+                handle,
+                k === "visual" ? visualSpec(source) : undefined,
+              );
         return;
       }
       busy = true;
@@ -558,12 +618,72 @@ export function openEditor({ scope, version, title, history, save, ask }) {
     } else if (!e.target.closest(".rx-download"))
       $(".rx-download").open = false;
   });
+  dialog.onchange = (e) => {
+    if (!e.target.matches(".rx-example") || !e.target.value) return;
+    const key = e.target.value;
+    e.target.value = "";
+    if (dirty() && !confirm("Substituir o rascunho pelo exemplo?")) return;
+    const examples = {
+      chart: {
+        type: "chart",
+        style: "bar",
+        title: "Horas por etapa",
+        labels: ["Estudo", "Prática", "Revisão"],
+        values: [4, 7, 2],
+      },
+      scene: {
+        type: "scene",
+        objects: [
+          { form: "sphere", color: "#F59D63", xyz: [0, 0, 0], size: 1 },
+          { form: "ring", color: "#F9DCAD", xyz: [0, 0, 0], size: 1 },
+          {
+            form: "sphere",
+            color: "#A6BDD9",
+            xyz: [1.46, 0.57, -0.3],
+            size: 0.22,
+          },
+        ],
+      },
+      quiz: {
+        type: "quiz",
+        title: "Astronomia",
+        items: [
+          {
+            question: "Qual é a estrela mais próxima da Terra?",
+            options: ["Sol", "Sirius", "Vega"],
+            answer: 0,
+          },
+          {
+            question: "Qual é o maior planeta do Sistema Solar?",
+            options: ["Marte", "Júpiter", "Saturno"],
+            answer: 1,
+          },
+        ],
+      },
+      tasks: {
+        type: "tasks",
+        title: "Plano de estudo",
+        items: [
+          "Reler as anotações",
+          "Resolver três exercícios",
+          "Revisar os erros",
+        ],
+      },
+    };
+    const field = $("#rx-source");
+    field.value = examples[key]
+      ? JSON.stringify(examples[key], null, 2)
+      : sample(current.projectKind);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   dialog.oninput = (e) => {
     if (!e.target.matches("textarea")) return;
     report(dirty() ? "Alterações pendentes" : "");
     if (e.target.id !== "rx-source") return;
-    if (current.projectKind === "python") {
+    if (executable(current.projectKind)) {
       stop?.();
+      $(".rx-preview iframe")?.remove();
+      $(".rx-preview pre").hidden = false;
       $(".rx-preview pre").textContent =
         "O código mudou. Execute para atualizar a saída.";
     } else if (pane === "edit" && matchMedia("(min-width:880px)").matches) {

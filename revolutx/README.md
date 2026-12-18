@@ -2,7 +2,39 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Atualizar o aplicativo instalado
+## Projetos e Android na versão 12.1
+
+Abra **Projetos** na navegação ou use **+ → Criar projeto** na conversa. **Modelo** abre um exemplo editável sem usar mensagens. **Salvar** cria uma versão e **Versões** permite recuperar uma anterior. As instruções pertencem à conversa do projeto. Uma edição pedida à IA usa a cota normal da conta e envia o arquivo atual e suas instruções ao modelo. O projeto não é publicado automaticamente.
+
+| Projeto | Como usar |
+| --- | --- |
+| Site | Edite HTML e CSS, alterne para a largura de celular, revise a estrutura e baixe HTML ou ZIP. |
+| Documento e apresentação | Escreva em Markdown e baixe DOCX ou PPTX. A impressão em PDF preserva a aparência das fórmulas. |
+| Planilha | Cole dados com cabeçalho, compare colunas no gráfico e exporte CSV ou XLSX. |
+| Miniapp | Escolha quiz, jogo da memória ou tarefas. Edite os dados em JSON e baixe um HTML independente. Recarregar a página reinicia a partida ou as marcações. |
+| Python | Use **Executar** para rodar o subconjunto local com Skulpt, limitado a seis segundos. |
+| Cálculo científico | Use Python com Pyodide e importe SymPy, NumPy, SciPy ou mpmath. |
+| Lógica | Escreva o problema em SMT-LIB 2 e use `(check-sat)` para verificar as restrições no Z3. |
+| Visualização | Escolha um fluxograma simples de Mermaid, um gráfico Plotly ou uma cena Three.js. WebGL 2 é necessário para a cena. |
+| Relatório de pesquisa | Informe o tema ao pedir à IA. A consulta segue a preferência de pesquisa e o serviço disponível. O relatório e as exportações trazem as fontes retornadas quando houver consulta. |
+
+A prévia de sites filtra scripts e recursos remotos. **Corrigir estrutura HTML** normaliza o documento, fecha elementos pelo analisador HTML e inclui marcação básica ausente. Confira o rascunho antes de salvar e revise o código original antes de abrir uma exportação. A prévia de miniapps usa componentes fixos e recebe somente dados. O estúdio não oferece terminal Linux, execução arbitrária de JavaScript nem hospedagem de projetos.
+
+As bibliotecas avançadas são baixadas do jsDelivr ao executar. O código verifica o tamanho e o SHA-256 de cada arquivo e tenta mantê-lo no cache do dispositivo. O download inicial pode chegar a 42 MB no cálculo científico, 24 MB na lógica ou 3 MB nas visualizações. Os programas rodam em processos de trabalho do navegador, dentro de uma prévia isolada com a rede bloqueada e limite de 30 segundos. O limite de tempo não restringe toda a memória que um programa pode consumir. Confira o programa antes de executá-lo.
+
+### Pacote Android
+
+O aplicativo `app.revolutx.android` combina início, navegação, acesso à conta e recursos do Android em Java com o estúdio incluído nos arquivos locais do APK. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. Se o Android encerrar o processo durante a autenticação, inicie o login novamente. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
+
+Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Também se pode pressionar e segurar a caixa de mensagem da tela inicial para abrir o modo leve. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+
+### Desenvolvimento
+
+Em Linux com JDK 17, Android SDK Platform 36 e Build Tools 36.0.0, defina `ANDROID_HOME`, `RX_KEYSTORE` (caminho absoluto do arquivo PKCS12 com alias `revolutx`) e `RX_PASSWORD_FILE` (caminho absoluto do arquivo de senha). Use `bash android/build.sh` a partir de `revolutx/`. Opcionalmente, indique `BUILD_TOOLS` para outra pasta de ferramentas ou `ECJ_JAR` para o compilador Eclipse. Mantenha as chaves fora do repositório. A compilação verifica o alinhamento e a assinatura. Execute `node --test cloud/*.test.mjs` com Node 24 para os testes automatizados.
+
+As dependências opcionais, suas versões, URLs e resumos de integridade ficam em `js/lab.js`. O pacote de lógica usa a compilação WebAssembly de Z3 distribuída com prolog-z3-wasm. Para atualizar uma biblioteca, revise sua origem, os arquivos necessários e os testes do navegador antes de atualizar o manifesto de integridade.
+
+## Atualizar a versão web instalada pelo navegador
 
 No mesmo navegador usado na instalação, abra [Atualizar o Revolutx](https://pyyrho.github.io/revolutx/atualizar.html). Quando aparecer a confirmação, feche a janela anterior em aplicativos recentes e abra o ícone de novo. No próprio aplicativo, **Configurações → Geral → Versão do aplicativo** mostra a versão e permite verificar atualizações. A atualização substitui os arquivos da interface e mantém o banco local, as preferências, o rascunho e a sessão.
 

@@ -1,4 +1,11 @@
-import { formats, slidesOf, rowsOf, cellNumber } from "./projects.js";
+import {
+  exportsFor,
+  formats,
+  slidesOf,
+  rowsOf,
+  cellNumber,
+} from "./projects.js";
+import { miniHTML } from "./creative.js";
 import { strToU8, zipSync } from "./zip.js";
 import { esc } from "./icons.js";
 import { release } from "./updates.js";
@@ -255,24 +262,6 @@ async function slides(source) {
   });
   return deck.write({ outputType: "blob", compression: true });
 }
-const mapping = {
-  document: "docx",
-  site: "zip",
-  slides: "pptx",
-  python: "py",
-  sheet: "xlsx",
-};
-export function exportsFor(kind) {
-  return [
-    mapping[kind],
-    ...({
-      document: ["md", "pdf"],
-      site: ["html"],
-      slides: ["md", "pdf"],
-      sheet: ["csv"],
-    }[kind] || []),
-  ];
-}
 export async function download(kind, source, ext, title, sources = []) {
   if (!Object.hasOwn(formats, kind) || !exportsFor(kind).includes(ext)) return;
   const name =
@@ -285,6 +274,7 @@ export async function download(kind, source, ext, title, sources = []) {
     ? "\n\n## Fontes\n\n" +
       sources.map((r) => "- " + r.title + " · " + r.url).join("\n")
     : "";
+  if (kind === "mini" && ext !== "json") source = miniHTML(source);
   let data = source,
     type = "text/plain;charset=utf-8";
   switch (ext) {
@@ -292,7 +282,7 @@ export async function download(kind, source, ext, title, sources = []) {
       window.print();
       return;
     case "md":
-      if (kind === "document") data += refs;
+      if (kind === "document" || kind === "report") data += refs;
       break;
     case "html":
       type = "text/html;charset=utf-8";

@@ -645,6 +645,11 @@ async function startSample(kind) {
         slides: "Do esboço ao lançamento",
         document: "Caderno de estudo",
         python: "Aproximando o número e",
+        mini: "Pares no céu",
+        science: "Série de Taylor",
+        report: "Plano de investigação",
+        logic: "Solução inteira",
+        visual: "Da ideia ao teste",
       }[kind],
     time: Date.now(),
     mode: "geral",
@@ -2223,7 +2228,12 @@ async function submit(retry = false) {
         ? "off"
         : turns.at(-1)?.search || db.pref("search-mode", "auto");
     if (creation) {
-      if (search === "auto") search = projectSearch(messages, payload);
+      if (search === "auto")
+        search = projectSearch(
+          messages,
+          payload,
+          creation === "report" && (!base || base.source === sample("report")),
+        );
       projectContext(
         messages,
         creation,
