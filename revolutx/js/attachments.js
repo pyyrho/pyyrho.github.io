@@ -379,7 +379,9 @@ export async function showFile(scope, item) {
   const a = document.createElement("a");
   a.href = url;
   a.download = item.name;
+  document.body.append(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 export async function thumbnails(scope, draft) {

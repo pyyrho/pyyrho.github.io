@@ -19,7 +19,7 @@ const decode = (value) =>
   );
 let googleKeys,
   refreshAt = 0;
-export async function googleIdentity(jwt, client) {
+export async function googleIdentity(jwt, client, nonce) {
   if (!client)
     throw new ServiceError(
       503,
@@ -62,6 +62,7 @@ export async function googleIdentity(jwt, client) {
         data.iss,
       ) ||
       data.aud !== client ||
+      (nonce !== undefined && nonce !== data.nonce) ||
       !Number.isFinite(data.exp) ||
       data.exp * 1000 <= Date.now() ||
       data.iat * 1000 > Date.now() + 60000 ||

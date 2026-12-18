@@ -303,6 +303,7 @@ async function* streamParts(response) {
     reader.releaseLock();
   }
 }
+import { androidTicket, sweepTickets } from "./android-login.js";
 export class RevolutxAccount {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -313,6 +314,18 @@ export class RevolutxAccount {
     this.billing = new Billing(ctx.storage, env, ctx.id.toString());
   }
   async alarm() {
+    const sql = this.ctx.storage.sql;
+    if (
+      sql
+        .exec(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='tickets'",
+        )
+        .toArray().length
+    ) {
+      const due = sweepTickets(sql);
+      if (due) await this.ctx.storage.setAlarm(due + 1000);
+      return;
+    }
     this.ledger.clean(Date.now());
     cleanMedia(this.ctx.storage.sql, Date.now(), quotaDay(Date.now()));
     const next = this.ctx.storage.sql
@@ -339,6 +352,8 @@ export class RevolutxAccount {
   async handle(request) {
     try {
       const path = new URL(request.url).pathname;
+      if (path === "/android-ticket")
+        return androidTicket(this.ctx.storage, await request.json());
       const sql = this.ctx.storage.sql;
       restoreBilling(this);
       if (path.startsWith("/private/"))

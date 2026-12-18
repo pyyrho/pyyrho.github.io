@@ -1,5 +1,11 @@
-import { discoverWorker, googleClient, enter } from "./hosting.js";
+import {
+  discoverWorker,
+  googleClient,
+  enter,
+  resetRequest,
+} from "./hosting.js";
 import { mountGoogle } from "./native-ui.js";
+const challenge = location.hash.match(/^#android=([a-f0-9]{64})$/)?.[1];
 const back = new URL("./", location.href);
 let route;
 try {
@@ -23,6 +29,27 @@ else {
     busy = true;
     try {
       status.textContent = "Conectando sua conta…";
+      if (challenge) {
+        const { code } = await resetRequest("android-start", {
+          challenge,
+          credential: proof,
+        });
+        if (!/^[a-f0-9]{64}$/.test(code))
+          throw Error("Tente entrar novamente.");
+        proof = "";
+        document.querySelector("#google-entry").replaceChildren();
+        status.textContent =
+          "Conta confirmada. Volte ao aplicativo em até 90 segundos.";
+        const a = document.querySelector("#go-back");
+        a.className = "primary";
+        a.textContent = "Voltar ao aplicativo";
+        a.href =
+          "intent://google/" +
+          code +
+          "#Intent;scheme=revolutx;package=app.revolutx.android;end";
+        a.focus();
+        return;
+      }
       await enter("google", { credential: proof, ...extra });
       try {
         sessionStorage.setItem("rx-return-from-google", "1");
@@ -46,10 +73,15 @@ else {
   };
   document.querySelector("#skip-link").onclick = () =>
     complete({ separate: true });
-  await mountGoogle(document.querySelector("#google-entry"), (credential) => {
-    proof = credential;
-    form.hidden = true;
-    form.reset();
-    return complete();
-  });
+  await mountGoogle(
+    document.querySelector("#google-entry"),
+    (credential) => {
+      proof = credential;
+      form.hidden = true;
+      form.reset();
+      return complete();
+    },
+    !challenge,
+    challenge,
+  );
 }

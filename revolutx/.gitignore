@@ -4,3 +4,9 @@
 .env.*
 node_modules/
 .wrangler/
+
+*.keystore
+*.p12
+*.jks
+*.apk
+*.idsig

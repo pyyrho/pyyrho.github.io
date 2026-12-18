@@ -62,7 +62,7 @@ export async function checkUpdate() {
   }
 }
 export function installUpdates() {
-  if (!("serviceWorker" in navigator)) return;
+  if (window.RxAndroid || !("serviceWorker" in navigator)) return;
   lastCheck = Date.now();
   navigator.serviceWorker.addEventListener("controllerchange", inspect);
   void register()

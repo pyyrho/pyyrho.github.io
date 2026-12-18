@@ -19,7 +19,7 @@ const keys = await crypto.subtle.generateKey(
   ["sign", "verify"],
 );
 const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-async function sign(address = email, seconds = 0) {
+async function sign(address = email, seconds = 0, nonce) {
   const pack = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
   const now = Date.now() / 1000;
   const signed =
@@ -28,6 +28,7 @@ async function sign(address = email, seconds = 0) {
     pack({
       iss: "https://accounts.google.com",
       aud: "fixture",
+      nonce,
       exp: now + 3600,
       iat: now - seconds,
       email_verified: true,
@@ -408,4 +409,44 @@ test("ambiente Stripe de teste isolado por plano e restrito ao proprietário", a
   );
   env.STRIPE_TEST_SECRET_KEY = "sk_live_fixture";
   await call("sandbox", { tier: "prisma", action: "checkout" }, g.token, 503);
+});
+
+test("Android valida a origem do login, uso único, expiração e instalação de destino", async (t) => {
+  const { call, accounts } = fixture(t);
+  const verifier = "1".repeat(64),
+    challenge = await digest(verifier);
+  const credential = await sign(email, 0, challenge);
+  await call(
+    "auth/android-start",
+    { challenge, credential: await sign() },
+    null,
+    401,
+  );
+  await call(
+    "auth/android-start",
+    { challenge, credential: await sign(email, 600, challenge) },
+    null,
+    400,
+  );
+  const issued = await call("auth/android-start", { challenge, credential });
+  assert.deepEqual(Object.keys(issued), ["code"]);
+  const { code } = issued;
+  const target = accounts.get("android-login:" + (await digest(code))[0]);
+  const [row] = target.ctx.storage.sql.exec("SELECT * FROM tickets").toArray();
+  for (const secret of [credential, verifier, code, email])
+    assert(!JSON.stringify(row).includes(secret));
+  await call(
+    "auth/android-finish",
+    { code, verifier: "3".repeat(64) },
+    null,
+    400,
+  );
+  const finished = await call("auth/android-finish", { code, verifier });
+  assert.equal(finished.credential, credential);
+  await call("auth/android-finish", { code, verifier }, null, 400);
+  const second = await call("auth/android-start", { challenge, credential });
+  const store = accounts.get("android-login:" + (await digest(second.code))[0]);
+  store.ctx.storage.sql.exec("UPDATE tickets SET expires=0");
+  await store.alarm();
+  await call("auth/android-finish", { code: second.code, verifier }, null, 400);
 });

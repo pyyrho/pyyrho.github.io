@@ -69,6 +69,9 @@ import {
 } from "./studio-tools.js";
 import {
   authForm,
+  androidGoogle,
+  returnGoogle,
+  cancelGoogle,
   mountGoogle,
   warmGoogle,
   videoForm,
@@ -110,6 +113,24 @@ import {
   accountInfo,
   billingLink,
 } from "./hosting.js";
+import {
+  formats,
+  validKind,
+  detectProject,
+  extractProject,
+  projectContext,
+  sample,
+  projectSearch,
+} from "./projects.js";
+import {
+  isVersion,
+  guardEditor,
+  openEditor,
+  projectMenu,
+  projectMessage,
+  projectGallery,
+  projectBar,
+} from "./workbench.js";
 import { planContents } from "./plans.js";
 
 const $ = (s) => document.querySelector(s),
@@ -118,6 +139,7 @@ const $ = (s) => document.querySelector(s),
 const pages = {
   inicio: ["Visão geral", "home"],
   conversas: ["Conversas", "chat"],
+  projetos: ["Projetos", "folder"],
   biblioteca: ["Biblioteca", "library"],
   memoria: ["Memória", "memory"],
   personalizacao: ["Personalização", "sliders"],
@@ -221,6 +243,7 @@ let page = "inicio",
   mode = "geral",
   user = null,
   job = null,
+  projectMode = "",
   draft = "",
   attachment = null,
   installEvent = null,
@@ -279,6 +302,7 @@ function route(p, arg = "") {
 function changeDraft(key) {
   if (draftKey === key) return;
   imageMode = false;
+  projectMode = "";
   draftKey = key;
   draft = safeStorage.get("rx-draft:" + db.scope + ":" + key) || "";
   attachment = null;
@@ -324,6 +348,7 @@ function side() {
       [
         "inicio",
         "conversas",
+        "projetos",
         "biblioteca",
         "pesquisa",
         "memoria",
@@ -369,7 +394,9 @@ function side() {
       nav("ajustes", "Configurações", "settings", page === "ajustes") +
       '<button class="navitem release-link" data-act="update-app">' +
       icon("refresh", 17) +
-      "Atualizar aplicativo</button>" +
+      (window.RxAndroid
+        ? "Versão do aplicativo</button>"
+        : "Atualizar aplicativo</button>") +
       '<button class="navitem" data-act="install">' +
       icon("smartphone") +
       'Instalar aplicativo</button><button class="side-account" data-act="' +
@@ -555,6 +582,81 @@ function refreshSelector() {
   if (modal.open && modal.querySelector(".mode-choices"))
     show(plans[currentTier()].name, modePicker(effort()));
 }
+const versions = (thread) => msgs(thread).filter(isVersion).reverse();
+const latestProject = (thread) => (thread ? versions(thread)[0] : null);
+function chooseProject(kind, thread) {
+  const fromChat = ["nova", "inicio", "chat"].includes(page);
+  const destination = thread || (fromChat ? cid : "");
+  changeDraft(destination || "new");
+  imageMode = false;
+  projectMode = kind;
+  dismiss();
+  if (thread && thread !== cid) route("chat", thread);
+  else if (!fromChat) route("nova");
+  else render();
+  setTimeout(() => $("#prompt")?.focus(), 60);
+}
+async function saveRevision(base, { source, notes }, owner) {
+  if (db.scope !== owner || !db.own("thread", base.thread)) return null;
+  const key = id();
+  const { projectKind, thread } = base;
+  await db.write("msg", key, {
+    role: "assistant",
+    thread,
+    projectKind,
+    manual: true,
+    text: formats[projectKind].name + " · Edição local",
+    source,
+    notes,
+    sources: answerSources(base),
+    time: Math.max(Date.now(), (msgs(thread).at(-1)?.time || 0) + 1),
+  });
+  if (db.scope !== owner) return null;
+  render();
+  return db.own("msg", key);
+}
+function editProject(version) {
+  if (!isVersion(version)) return;
+  const { thread } = version,
+    scope = db.scope;
+  const t = db.own("thread", thread);
+  if (!t) return;
+  dismiss();
+  openEditor({
+    scope,
+    version,
+    title: t.title,
+    history: () => versions(thread),
+    save: (base, fields) => saveRevision(base, fields, scope),
+    ask: (v) => chooseProject(v.projectKind, thread),
+  });
+}
+async function startSample(kind) {
+  if (!validKind(kind)) return;
+  const scope = db.scope,
+    thread = id();
+  await db.write("thread", thread, {
+    title:
+      formats[kind].name +
+      " · " +
+      {
+        site: "Órbita",
+        sheet: "Horas por etapa",
+        slides: "Do esboço ao lançamento",
+        document: "Caderno de estudo",
+        python: "Aproximando o número e",
+      }[kind],
+    time: Date.now(),
+    mode: "geral",
+    pinned: false,
+  });
+  const revision = await saveRevision(
+    { projectKind: kind, thread },
+    { source: sample(kind), notes: "" },
+    scope,
+  );
+  editProject(revision);
+}
 function composer() {
   const isJob =
     !!job && (cid === job.cid || page === "inicio" || page === "nova");
@@ -562,11 +664,14 @@ function composer() {
     ? attachment
       ? "O que quer mudar?"
       : "Sua imagem"
-    : "Mensagem";
+    : projectMode
+      ? "Descreva o que deseja criar ou mudar"
+      : "Mensagem";
   return (
     '<form class="composer compact-compose" id="composer"><div id="attached">' +
     fileChip() +
     "</div>" +
+    (imageMode ? "" : projectBar(latestProject(cid), projectMode)) +
     (imageMode
       ? '<button class="filechip" type="button" data-act="image-mode">Imagem · Remover</button>'
       : "") +
@@ -1010,7 +1115,11 @@ function settings() {
       "Revolutx " +
         release +
         '<span id="update-available" hidden> · Atualização disponível</span>',
-      button("update-app", "Verificar atualização", "refresh"),
+      button(
+        "update-app",
+        window.RxAndroid ? "Sobre esta versão" : "Verificar atualização",
+        "refresh",
+      ),
     ) +
     setting(
       "Exportar dados",
@@ -1128,12 +1237,14 @@ function msgView(m) {
     ">" +
     (!mine ? thinking(m) : "") +
     '<div class="msg-text">' +
-    (mine
-      ? renderQuestion(m.text)
-      : renderReply(
-          m.memoryId && !saved ? "Lembrança removida." : m.text,
-          sources,
-        )) +
+    (isVersion(m)
+      ? projectMessage(m)
+      : mine
+        ? renderQuestion(m.text)
+        : renderReply(
+            m.memoryId && !saved ? "Lembrança removida." : m.text,
+            sources,
+          )) +
     "</div>" +
     imageMarkup(m) +
     videoMarkup(m) +
@@ -1169,14 +1280,14 @@ function liveView() {
     liveActivity(job) +
     "</div>" +
     '<div class="msg-text" id="live-text">' +
-    renderReply(job.visible, job.sources, true) +
+    (job.creation ? "" : renderReply(job.visible, job.sources, true)) +
     '</div><div class="live-status" id="live-status" role="status">' +
     esc(job.progress) +
     "</div></article>"
   );
 }
 function chat() {
-  const list = cid ? msgs(cid) : [];
+  const list = cid ? msgs(cid).filter((m) => !m.manual) : [];
   return (
     '<div class="chat-frame"><div class="messages" tabindex="0" role="region" aria-label="Conversa">' +
     (list.length
@@ -1253,6 +1364,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && page === "planos") void refreshPlan();
 });
 function render() {
+  guardEditor(db.scope, (thread) => db.own("thread", thread));
   const previous = $(".messages"),
     oldId = main.dataset.chat;
   const previousTop = previous?.scrollTop || 0;
@@ -1272,6 +1384,12 @@ function render() {
   const views = {
     inicio: home,
     conversas: history,
+    projetos: () =>
+      layoutTitle(
+        "Estúdio",
+        "Projetos",
+        "Crie no chat, ajuste na prévia e guarde cada versão.",
+      ) + projectGallery(threads(), db.all("msg"), db.scope === "guest"),
     biblioteca: library,
     memoria: memoryPage,
     personalizacao: () => preferencesPage(location.hash.split("/")[1], moves()),
@@ -1334,7 +1452,10 @@ function render() {
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
-  updateSculpture($(".sculpt"), moves());
+  updateSculpture(
+    $(".sculpt"),
+    moves() && !(window.RxAndroid && page === "inicio"),
+  );
   resizePrompt();
   if (page === "chat") {
     void loadArt(db.scope, async (url) => {
@@ -1405,6 +1526,10 @@ let discovering;
 async function login(purpose = "", register = false) {
   if (user) return account();
   authPurpose = purpose;
+  if (window.RxAndroid?.ready && !modal.open) {
+    window.RxAndroid.send("login", { register, google: !!googleClient() });
+    return;
+  }
   show(register ? "Criar sua conta" : "Entrar no Revolutx", authForm(register));
   const target = $("#google-entry");
   if (!googleClient()) await discovering;
@@ -1442,7 +1567,7 @@ async function signin(method, credentials) {
   if (control) control.disabled = true;
   const wanted = authPurpose === "send",
     repeat = authPurpose === "retry",
-    pending = { draft, attachment, mode, imageMode },
+    pending = { draft, attachment, mode, imageMode, projectMode },
     oldThread = cid;
   try {
     if (user && method === "google" && credentials.linkPassword) {
@@ -1455,6 +1580,7 @@ async function signin(method, credentials) {
       credentials,
       (code) => (savedCode = code),
     );
+    window.RxAndroid?.send("loginDone");
     await switchUser(current);
     dismiss();
     if (wanted) {
@@ -1468,6 +1594,7 @@ async function signin(method, credentials) {
       setDraft(pending.draft);
       attachment = pending.attachment;
       imageMode = pending.imageMode;
+      projectMode = pending.projectMode;
       page = "nova";
       cid = "";
       window.history.replaceState(null, "", "#nova");
@@ -1488,11 +1615,16 @@ async function signin(method, credentials) {
     if (savedCode) recoveryCard(show, savedCode, "Guarde seu código", "close");
   } catch (e) {
     if (e.code === "link_required" && method === "google") {
+      window.RxAndroid?.send("loginDone");
       linkDialog(show, credentials.credential, signin, !user);
       return;
     }
     const hint = $("#auth-result") || $(".rx-account-result");
     if (hint) hint.textContent = e.message || "Não foi possível entrar agora.";
+    else if (window.RxAndroid)
+      window.RxAndroid.send("loginError", {
+        message: e.message || "Tente entrar de novo.",
+      });
     else notice("Não foi possível concluir a entrada.");
   } finally {
     authBusy = false;
@@ -1595,15 +1727,21 @@ function memoryDialog(key = "", text = "") {
 function searchResults(q = "") {
   q = q.trim().toLocaleLowerCase();
   const rows = [
-    ...["inicio", "conversas", "biblioteca", "memoria", "ajustes", "sobre"].map(
-      (k) => ({
-        group: "Página",
-        title: pages[k][0],
-        ico: pages[k][1],
-        act: "go",
-        key: k,
-      }),
-    ),
+    ...[
+      "inicio",
+      "conversas",
+      "projetos",
+      "biblioteca",
+      "memoria",
+      "ajustes",
+      "sobre",
+    ].map((k) => ({
+      group: "Página",
+      title: pages[k][0],
+      ico: pages[k][1],
+      act: "go",
+      key: k,
+    })),
     ...threads().map((t) => ({
       group: "Conversa",
       title: t.title,
@@ -1837,7 +1975,10 @@ async function submit(retry = false) {
         .at(-1)
     : null;
   const command =
-    !attachment && !imageMode && (!retry || remembered?.memoryEvent)
+    !attachment &&
+    !imageMode &&
+    !projectMode &&
+    (!retry || remembered?.memoryEvent)
       ? memoryCommand(retry ? remembered?.text || "" : question)
       : null;
   if (command) {
@@ -1880,12 +2021,21 @@ async function submit(retry = false) {
         .filter((t) => t.role === "user")
         .at(-1)
     : null;
+  const base = latestProject(cid);
+  const creation = retry
+    ? validKind(lastTurn?.creation)
+      ? lastTurn.creation
+      : ""
+    : imageMode || command
+      ? ""
+      : projectMode || detectProject(question, base?.projectKind);
   const wantsImage = retry
     ? Boolean(lastTurn?.art)
     : imageMode ||
-      (attachment
-        ? attachmentEdit(question)
-        : imageRequest(question, cid ? msgs(cid) : []));
+      (!creation &&
+        (attachment
+          ? attachmentEdit(question)
+          : imageRequest(question, cid ? msgs(cid) : [])));
   if (wantsImage && !toolReady("image")) {
     notice("A criação de imagens depende da ativação do servidor do estúdio.");
     return;
@@ -1935,6 +2085,7 @@ async function submit(retry = false) {
     }
   }
   const hello =
+    !creation &&
     !retry &&
     !attachment &&
     !imageMode &&
@@ -1950,6 +2101,7 @@ async function submit(retry = false) {
         )
       : "";
   const request = {
+    creation,
     cid: cid || id(),
     session: id(),
     scope: db.scope,
@@ -1999,11 +2151,13 @@ async function submit(retry = false) {
         file: stored,
         search: db.pref("search-mode", "auto"),
         art: wantsImage,
+        ...(creation ? { creation } : {}),
         ...(command ? { memoryEvent: true } : {}),
         thread: cid,
         time: Date.now(),
       });
       setDraft("");
+      projectMode = "";
       imageMode = false;
       attachment = null;
     }
@@ -2027,7 +2181,7 @@ async function submit(retry = false) {
       await saveCommand(command, request);
       return;
     }
-    const turns = msgs(cid).filter((turn) => !turn.interrupted);
+    const turns = msgs(cid).filter((turn) => !turn.interrupted && !turn.manual);
     const turnId = turns.at(-1)?.id;
     if (wantsImage) {
       request.progress =
@@ -2054,12 +2208,29 @@ async function submit(retry = false) {
       return;
     }
     const messages = context(
-      turns,
+      turns.map((m) =>
+        isVersion(m)
+          ? { ...m, text: formats[m.projectKind].name + " criado no editor." }
+          : m,
+      ),
       db.pref("useMemory", true) ? memory() : [],
       mode,
       false,
       writingPreferences(),
     );
+    let search =
+      attached && turns.at(-1)?.search === "auto"
+        ? "off"
+        : turns.at(-1)?.search || db.pref("search-mode", "auto");
+    if (creation) {
+      if (search === "auto") search = projectSearch(messages, payload);
+      projectContext(
+        messages,
+        creation,
+        base,
+        base?.projectKind === creation ? base.notes : "",
+      );
+    }
     const refreshLive = () => {
       const target = $("#live-text");
       if (!target || cid !== request.cid || request.scope !== db.scope) return;
@@ -2068,13 +2239,15 @@ async function submit(retry = false) {
         box &&
         box.scrollHeight - box.clientHeight - box.scrollTop < 78 &&
         settingValue("autoScroll") !== "no";
-      if (request.visible)
+      if (request.visible && !request.creation)
         paintBlocks(
           target,
           renderReply(request.visible, request.sources, true),
         );
       const label = $("#live-status");
-      if (label) label.textContent = request.visible ? "" : request.progress;
+      if (label)
+        label.textContent =
+          request.visible && !request.creation ? "" : request.progress;
       if (stick) box.scrollTop = box.scrollHeight;
     };
     const reveal = (request.reveal = createReveal(request, refreshLive, moves));
@@ -2089,6 +2262,17 @@ async function submit(retry = false) {
           refreshActivity(request, "writing");
         }
         request.text += part;
+        if (creation) {
+          request.progress =
+            "Preparando " +
+            formats[creation].name.toLowerCase() +
+            " · " +
+            request.text.length.toLocaleString("pt-BR") +
+            " caracteres";
+          request.visible = request.text;
+          refreshLive();
+          return;
+        }
         request.progress = "";
         reveal.schedule();
       },
@@ -2112,10 +2296,7 @@ async function submit(retry = false) {
         effort: request.activity.mode,
         tone: settingValue("tone"),
         onStage: (event) => refreshActivity(request, event.status, event),
-        search:
-          attached && turns.at(-1)?.search === "auto"
-            ? "off"
-            : turns.at(-1)?.search || db.pref("search-mode", "auto"),
+        search,
         onUsage: (data) => updateQuota(data, request.scope),
         onSources: (rows) => {
           request.sources = uniqueSources(rows, 8);
@@ -2123,14 +2304,22 @@ async function submit(retry = false) {
       },
     );
     if (db.scope !== request.scope) return;
-    await reveal.finish();
+    if (!creation) await reveal.finish();
     if (request.controller.signal.aborted)
       throw new DOMException("Interrompido", "AbortError");
     if (db.scope !== request.scope) return;
     if (!request.text.trim())
       throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
     refreshActivity(request, "complete");
+    const source = creation ? extractProject(creation, request.text) : null;
     await db.write("msg", id(), {
+      ...(source
+        ? {
+            source,
+            projectKind: creation,
+            notes: base?.projectKind === creation ? base.notes || "" : "",
+          }
+        : {}),
       role: "assistant",
       text: request.text,
       ...(isPaid(request.activity.tier) ? { activity: request.activity } : {}),
@@ -2138,7 +2327,7 @@ async function submit(retry = false) {
       sources: request.sources,
       firstTextMs: request.firstTextMs,
       thread: request.cid,
-      time: Date.now(),
+      time: Math.max(Date.now(), (msgs(request.cid).at(-1)?.time || 0) + 1),
     });
     void notifyReply(
       request.scope,
@@ -2198,6 +2387,7 @@ const displayMode = matchMedia(
 );
 function appInstalled() {
   return (
+    !!window.RxAndroid ||
     displayMode.matches ||
     navigator.standalone === true ||
     safeStorage.get(
@@ -2267,7 +2457,9 @@ function download(name, text, type) {
     a = document.createElement("a");
   a.href = url;
   a.download = name;
+  document.body.append(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 let dictation = null;
@@ -2636,6 +2828,29 @@ function updateSwitch(act, key, on) {
 }
 async function dispatch(act, key = "", target) {
   switch (act) {
+    case "project-new":
+      show("Criar projeto", projectMenu());
+      break;
+    case "project-sample":
+      await startSample(key);
+      break;
+    case "project-open":
+      editProject(db.own("msg", key));
+      break;
+    case "project-chat":
+      route("chat", key);
+      break;
+    case "project-options":
+      threadActions(key);
+      break;
+    case "project-pick":
+      if (validKind(key)) chooseProject(key);
+      break;
+    case "project-cancel":
+      projectMode = "";
+      render();
+      $("#prompt")?.focus();
+      break;
     case "notifications": {
       try {
         notice(await toggleNotifications(db.scope));
@@ -2674,6 +2889,15 @@ async function dispatch(act, key = "", target) {
       break;
     }
     case "update-app": {
+      if (window.RxAndroid) {
+        show(
+          "Revolutx para Android",
+          '<p class="help">Versão ' +
+            esc(release) +
+            " · Instale uma versão mais recente do APK com a mesma assinatura para atualizar mantendo seus dados.</p>",
+        );
+        break;
+      }
       if (job || quick || audioPending || attachment) {
         notice("Conclua a atividade em andamento antes de atualizar.");
         break;
@@ -2760,6 +2984,10 @@ async function dispatch(act, key = "", target) {
         $("#share-art").append(art.cloneNode(true));
         break;
       }
+      if (window.RxAndroid?.ready) {
+        window.RxAndroid.send("share", { text });
+        break;
+      }
       if (typeof navigator.share === "function") {
         try {
           await navigator.share({ text });
@@ -2806,6 +3034,7 @@ async function dispatch(act, key = "", target) {
           button("photo", "Fotos", "image", "outline") +
           button("file", "Arquivos", "clip", "outline") +
           '</div><div class="tool-rows">' +
+          tool("project-new", "Criar projeto", "folder") +
           tool(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
@@ -2871,6 +3100,7 @@ async function dispatch(act, key = "", target) {
         notice("Para criar uma imagem, use apenas fotos como referência.");
         break;
       }
+      projectMode = "";
       imageMode = !imageMode;
       dismiss();
       render();
@@ -3150,6 +3380,15 @@ async function dispatch(act, key = "", target) {
       if (planSnapshot?.owner === user && planSnapshot?.data?.owner)
         await stripePanel(show, planSnapshot.data.sandbox);
       break;
+    case "show-pass": {
+      const input = $('#auth-form [name="password"]'),
+        button = $('#auth-form [data-act="show-pass"]');
+      const reveal = input.type === "password";
+      input.type = reveal ? "text" : "password";
+      button.setAttribute("aria-pressed", String(reveal));
+      button.textContent = reveal ? "Ocultar" : "Mostrar";
+      break;
+    }
     case "forgot":
       forgot(show, $('#auth-form [name="email"]')?.value || "");
       break;
@@ -3497,6 +3736,7 @@ document.addEventListener("submit", async (e) => {
         t = templates.find((x) => x.id === e.target.dataset.id);
       if (!text) return;
       changeDraft("new");
+      projectMode = "";
       setDraft(text);
       mode = t.mode;
       route("nova");
@@ -3621,6 +3861,7 @@ modal.addEventListener("click", (e) => {
   }
 });
 modal.addEventListener("close", () => {
+  if (!modal.open) cancelGoogle();
   if (!modal.open && modal.querySelector(".rx-security, #auth-form"))
     $("#dialog-body").replaceChildren();
   if (!quick) closeVoice();
@@ -3723,6 +3964,47 @@ async function init() {
   await db.useScope(user ? "user-" + user.uuid : "guest");
   mode = settingValue("defaultMode");
   readRoute();
+  window.RxAndroid?.bind(async (m) => {
+    if (m.type === "back") {
+      if (page === "inicio") window.RxAndroid.send("exit");
+      else if (page === "chat" && location.hash.startsWith("#chat/"))
+        route("conversas");
+      else route("inicio");
+    }
+    if (m.type === "action" && ["menu", "search", "account"].includes(m.value))
+      void dispatch(m.value);
+    if (
+      m.type === "tab" &&
+      ["inicio", "conversas", "projetos", "biblioteca", "ajustes"].includes(
+        m.value,
+      )
+    )
+      route(m.value);
+    if (m.type === "create") {
+      if (m.value === "chat") void dispatch("new");
+      else if (validKind(m.value)) {
+        changeDraft("new");
+        projectMode = m.value;
+        imageMode = false;
+        route("nova");
+        setTimeout(() => $("#prompt")?.focus(), 60);
+      }
+    }
+    if (m.type === "auth" && ["register", "login"].includes(m.method))
+      await signin(m.method, { email: m.email, password: m.password });
+    if (m.type === "beginGoogle" && !authBusy) {
+      await androidGoogle(
+        (credential) => signin("google", { credential }),
+        (message) => window.RxAndroid.send("loginError", { message }),
+      );
+    }
+    if (m.type === "cancelLogin") {
+      cancelGoogle();
+      if (!authBusy) authPurpose = "";
+    }
+    if (m.type === "forgot") forgot(show, m.email || "");
+    if (m.type === "returnGoogle") await returnGoogle(m.code);
+  });
   window.dispatchEvent(new Event("rx-first-view"));
 
   installUpdates();

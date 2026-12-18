@@ -1,15 +1,15 @@
 import { esc } from "./icons.js";
-import { googleClient } from "./hosting.js";
+import { googleClient, resetRequest } from "./hosting.js";
 let gis;
 export function authForm(register) {
   return (
     '<form id="auth-form" class="native-form" data-method="' +
     (register ? "register" : "login") +
-    '"><label>E-mail<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label><label>Senha<input name="password" type="password" autocomplete="' +
+    '"><label>E-mail<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label><label>Senha<span class="rx-secret"><input name="password" type="password" autocomplete="' +
     (register ? "new-password" : "current-password") +
     '" minlength="' +
     (register ? 10 : 1) +
-    '" maxlength="256" required></label>' +
+    '" maxlength="256" required><button type="button" data-act="show-pass" aria-pressed="false">Mostrar</button></span></label>' +
     (register ? "<small>Use pelo menos 10 caracteres.</small>" : "") +
     '<button class="primary" id="auth-button">' +
     (register ? "Criar conta" : "Entrar") +
@@ -24,7 +24,52 @@ export function authForm(register) {
     '</button><p class="rx-legal">Ao continuar, você aceita os <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> e pode consultar a <a href="./privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p>'
   );
 }
-let activeGoogle, configuredId;
+let activeGoogle, configuredId, returning;
+const hex = (bytes) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+export async function androidGoogle(onCredential, report, valid = () => true) {
+  const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = hex(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+    ),
+  );
+  returning = {
+    onCredential,
+    verifier,
+    report,
+    valid,
+    until: Date.now() + 5 * 60 * 1000,
+  };
+  window.RxAndroid.send("google", { challenge });
+}
+export function cancelGoogle() {
+  returning = null;
+}
+export async function returnGoogle(code) {
+  const flow = returning;
+  if (!flow || !flow.valid() || !code?.match(/^[a-f0-9]{64}$/)) return;
+  if (Date.now() > flow.until) {
+    flow.report(
+      "O tempo de entrada acabou. Toque no Google para tentar de novo.",
+    );
+    return;
+  }
+  try {
+    const data = await resetRequest("android-finish", {
+      code,
+      verifier: flow.verifier,
+    });
+    if (returning !== flow || !flow.valid()) return;
+    returning = null;
+    if (!data.credential) throw Error();
+    await flow.onCredential(data.credential);
+  } catch {
+    if (flow.valid())
+      flow.report("Não foi possível voltar do Google. Tente entrar de novo.");
+  }
+}
+
 function loadGoogle() {
   if (window.google?.accounts?.id) return Promise.resolve();
   if (!gis)
@@ -52,7 +97,7 @@ function loadGoogle() {
 // Start only the script download for guests. Account selection still requires
 // an explicit action in the sign-in dialog.
 export function warmGoogle() {
-  if (googleClient()) void loadGoogle().catch(() => {});
+  if (!window.RxAndroid && googleClient()) void loadGoogle().catch(() => {});
 }
 
 function googleAccessLink() {
@@ -78,13 +123,32 @@ function immediateGoogleOption() {
   return link;
 }
 
-export async function mountGoogle(target, onCredential, fallback = true) {
+export async function mountGoogle(
+  target,
+  onCredential,
+  fallback = true,
+  nonce = "",
+) {
   if (!googleClient() || !target?.isConnected) return;
   const status = document.createElement("p"),
     slot = document.createElement("div");
   status.className = "google-feedback";
   status.setAttribute("role", "status");
   target.replaceChildren(slot, status);
+  if (window.RxAndroid) {
+    const button = immediateGoogleOption();
+    button.href = "#";
+    button.onclick = (e) => {
+      e.preventDefault();
+      androidGoogle(
+        onCredential,
+        (text) => (status.textContent = text),
+        () => target.isConnected && !!target.closest("dialog")?.open,
+      );
+    };
+    slot.append(button);
+    return;
+  }
   if (fallback && target.closest("dialog")) {
     const help = document.createElement("details"),
       summary = document.createElement("summary"),
@@ -125,14 +189,16 @@ export async function mountGoogle(target, onCredential, fallback = true) {
   dialog?.addEventListener("close", onClose);
   try {
     if (!window.google?.accounts?.id) {
-      if (!slot.firstChild) status.textContent = "Carregando acesso pelo Google…";
+      if (!slot.firstChild)
+        status.textContent = "Carregando acesso pelo Google…";
       await loadGoogle();
     }
     if (!target.isConnected || (dialog && !dialog.open)) return;
     activeGoogle = attempt;
-    if (configuredId !== googleClient()) {
+    if (configuredId !== googleClient() + nonce) {
       google.accounts.id.initialize({
         client_id: googleClient(),
+        ...(nonce ? { nonce } : {}),
         callback: (r) => activeGoogle?.complete(r.credential),
         use_fedcm_for_button: true,
         use_fedcm_for_prompt: true,
@@ -140,7 +206,7 @@ export async function mountGoogle(target, onCredential, fallback = true) {
         auto_select: false,
         itp_support: true,
       });
-      configuredId = googleClient();
+      configuredId = googleClient() + nonce;
     }
     const draw = () => {
       if (!target.isConnected || (dialog && !dialog.open)) {
@@ -181,6 +247,8 @@ export async function mountGoogle(target, onCredential, fallback = true) {
     }
   } catch {
     if (!target.isConnected) return;
+    if (!slot.firstChild && dialog && fallback)
+      slot.append(immediateGoogleOption());
     status.textContent = "Não foi possível carregar o Google. ";
     const again = document.createElement("button");
     again.className = "textlink";
@@ -188,7 +256,7 @@ export async function mountGoogle(target, onCredential, fallback = true) {
     again.textContent = "Tentar novamente";
     again.onclick = () => {
       reset();
-      void mountGoogle(target, onCredential, fallback);
+      void mountGoogle(target, onCredential, fallback, nonce);
     };
     status.append(again);
   }

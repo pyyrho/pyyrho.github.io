@@ -1,3 +1,4 @@
+import { exchangeAndroid } from "./android-login.js";
 import { modeKey, toneKey } from "../js/response-options.js";
 import { availableTools } from "./capabilities.js";
 import { routing, verifyProviders } from "./providers.js";
@@ -163,6 +164,7 @@ export default {
           ready,
           researchVersion: 3,
           agentVersion: 1,
+          androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),
           recoveryEmail: mailReady(env),
           sandbox: sandboxReady(env),
@@ -172,6 +174,8 @@ export default {
       } else {
         if (
           ![
+            "/api/auth/android-start",
+            "/api/auth/android-finish",
             "/api/chat",
             "/api/image",
             "/api/audio",
@@ -218,23 +222,15 @@ export default {
             "busy",
             "Muitos pedidos em sequência. Aguarde um instante.",
           );
-        let owner,
-          body,
-          forwardHeaders = {};
-        const path = url.pathname,
-          authorization = request.headers.get("Authorization");
         if (
-          [
-            "/api/auth/recover",
-            "/api/auth/reset",
-            "/api/auth/register",
-            "/api/auth/login",
-            "/api/auth/google",
-          ].includes(path)
+          url.pathname === "/api/auth/android-start" ||
+          url.pathname === "/api/auth/android-finish"
         ) {
-          let form;
+          let input;
           try {
-            form = JSON.parse(await (await limitedBody(request, 16000)).text());
+            input = JSON.parse(
+              await (await limitedBody(request, 16000)).text(),
+            );
           } catch {
             throw new ServiceError(
               400,
@@ -242,226 +238,271 @@ export default {
               "Dados de acesso inválidos.",
             );
           }
-          let login;
-          if (path.endsWith("/google")) {
-            login = await googleIdentity(
-              form?.credential,
-              env.GOOGLE_CLIENT_ID,
-            );
-            login.email = login.email.trim().toLowerCase();
-            if (form?.expectedEmail && form.expectedEmail !== login.email)
-              throw new ServiceError(
-                400,
-                "email",
-                "Escolha a conta Google com o mesmo e-mail do seu perfil.",
+          res = await exchangeAndroid(
+            env,
+            input,
+            url.pathname.endsWith("-start"),
+          );
+        } else {
+          let owner,
+            body,
+            forwardHeaders = {};
+          const path = url.pathname,
+            authorization = request.headers.get("Authorization");
+          if (
+            [
+              "/api/auth/recover",
+              "/api/auth/reset",
+              "/api/auth/register",
+              "/api/auth/login",
+              "/api/auth/google",
+            ].includes(path)
+          ) {
+            let form;
+            try {
+              form = JSON.parse(
+                await (await limitedBody(request, 16000)).text(),
               );
-            login.googleLogin = true;
-            login.linkPassword =
-              typeof form?.linkPassword === "string" ? form.linkPassword : null;
-            login.separate = form?.separate === true;
-          } else {
-            const email = String(form?.email || "")
-                .trim()
-                .toLowerCase(),
-              password = form?.password;
-            if (
-              email.length > 254 ||
-              !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-              (!path.endsWith("/recover") &&
-                (typeof password !== "string" ||
-                  !password.length ||
-                  password.length > 256 ||
-                  (!path.endsWith("/login") && password.length < 10)))
-            )
+            } catch {
               throw new ServiceError(
                 400,
                 "invalid",
-                "Informe um e-mail válido. Para criar conta, use uma senha de 10 a 256 caracteres.",
+                "Dados de acesso inválidos.",
               );
-            login = {
-              id: await digest("email:" + email),
-              email,
-              password,
-              code: typeof form?.code === "string" ? form.code : "",
-            };
-            if (path.endsWith("/reset") && form?.credential) {
-              const google = await googleIdentity(
-                form.credential,
+            }
+            let login;
+            if (path.endsWith("/google")) {
+              login = await googleIdentity(
+                form?.credential,
                 env.GOOGLE_CLIENT_ID,
               );
+              login.email = login.email.trim().toLowerCase();
+              if (form?.expectedEmail && form.expectedEmail !== login.email)
+                throw new ServiceError(
+                  400,
+                  "email",
+                  "Escolha a conta Google com o mesmo e-mail do seu perfil.",
+                );
+              login.googleLogin = true;
+              login.linkPassword =
+                typeof form?.linkPassword === "string"
+                  ? form.linkPassword
+                  : null;
+              login.separate = form?.separate === true;
+            } else {
+              const email = String(form?.email || "")
+                  .trim()
+                  .toLowerCase(),
+                password = form?.password;
               if (
-                !email.endsWith("@gmail.com") ||
-                google.email.trim().toLowerCase() !== email ||
-                google.issuedAt < Date.now() / 1000 - 300
+                email.length > 254 ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+                (!path.endsWith("/recover") &&
+                  (typeof password !== "string" ||
+                    !password.length ||
+                    password.length > 256 ||
+                    (!path.endsWith("/login") && password.length < 10)))
               )
                 throw new ServiceError(
                   400,
-                  "confirmation",
-                  "Confirme o mesmo endereço Gmail ou use o código de recuperação.",
+                  "invalid",
+                  "Informe um e-mail válido. Para criar conta, use uma senha de 10 a 256 caracteres.",
                 );
-              login.gmailProof = google.id;
+              login = {
+                id: await digest("email:" + email),
+                email,
+                password,
+                code: typeof form?.code === "string" ? form.code : "",
+              };
+              if (path.endsWith("/reset") && form?.credential) {
+                const google = await googleIdentity(
+                  form.credential,
+                  env.GOOGLE_CLIENT_ID,
+                );
+                if (
+                  !email.endsWith("@gmail.com") ||
+                  google.email.trim().toLowerCase() !== email ||
+                  google.issuedAt < Date.now() / 1000 - 300
+                )
+                  throw new ServiceError(
+                    400,
+                    "confirmation",
+                    "Confirme o mesmo endereço Gmail ou use o código de recuperação.",
+                  );
+                login.gmailProof = google.id;
+              }
             }
+            owner = "native:" + login.id;
+            body = JSON.stringify(login);
+          } else if (authorization?.startsWith("Bearer rx1.")) {
+            const match = /^Bearer rx1\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(
+              authorization,
+            );
+            if (!match)
+              throw new ServiceError(
+                401,
+                "login",
+                "Entre novamente para continuar.",
+              );
+            owner = "native:" + match[1];
+            forwardHeaders["X-Session"] = match[2];
+            forwardHeaders["X-Native-Id"] = match[1];
+          } else if (
+            path === "/api/chat" &&
+            !authorization &&
+            request.headers.get("CF-Connecting-IP")
+          ) {
+            forwardHeaders["X-RX-Guest"] = "1";
+            owner =
+              "guest:" +
+              (await digest(request.headers.get("CF-Connecting-IP")));
+          } else {
+            if (
+              path === "/api/security" ||
+              path === "/api/sandbox" ||
+              path === "/api/profile" ||
+              path === "/api/owner-plan" ||
+              path === "/api/sync" ||
+              path === "/api/video" ||
+              path.startsWith("/api/auth/")
+            )
+              throw new ServiceError(
+                401,
+                "login",
+                "Entre na sua conta Revolutx.",
+              );
+            owner = "puter:" + (await identity(request));
           }
-          owner = "native:" + login.id;
-          body = JSON.stringify(login);
-        } else if (authorization?.startsWith("Bearer rx1.")) {
-          const match = /^Bearer rx1\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(
-            authorization,
-          );
-          if (!match)
-            throw new ServiceError(
-              401,
-              "login",
-              "Entre novamente para continuar.",
-            );
-          owner = "native:" + match[1];
-          forwardHeaders["X-Session"] = match[2];
-          forwardHeaders["X-Native-Id"] = match[1];
-        } else if (
-          path === "/api/chat" &&
-          !authorization &&
-          request.headers.get("CF-Connecting-IP")
-        ) {
-          forwardHeaders["X-RX-Guest"] = "1";
-          owner =
-            "guest:" + (await digest(request.headers.get("CF-Connecting-IP")));
-        } else {
-          if (
-            path === "/api/security" ||
-            path === "/api/sandbox" ||
-            path === "/api/profile" ||
-            path === "/api/owner-plan" ||
-            path === "/api/sync" ||
-            path === "/api/video" ||
-            path.startsWith("/api/auth/")
-          )
-            throw new ServiceError(
-              401,
-              "login",
-              "Entre na sua conta Revolutx.",
-            );
-          owner = "puter:" + (await identity(request));
-        }
-        if (path === "/api/security") {
-          let data;
-          try {
-            data = JSON.parse(await (await limitedBody(request, 16000)).text());
-          } catch {
-            throw new ServiceError(
-              400,
-              "invalid",
-              "Confira os dados enviados.",
-            );
-          }
-          const proof = data?.credential
-            ? await googleIdentity(data.credential, env.GOOGLE_CLIENT_ID)
-            : null;
-          body = JSON.stringify({
-            action: data?.action,
-            password: data?.password,
-            next: data?.next,
-            confirmation: data?.confirmation,
-            verified:
-              !!proof &&
-              owner === "native:" + proof.id &&
-              Number(proof.issuedAt) >= Date.now() / 1000 - 300,
-            accountId: owner.slice(7),
-          });
-        }
-        if (path === "/api/sandbox") body = await limitedBody(request, 512);
-        if (path === "/api/owner-plan") body = await limitedBody(request, 512);
-        if (path === "/api/checkout") {
-          let tier = "prisma";
-          if (request.body) {
+          if (path === "/api/security") {
+            let data;
             try {
-              tier = JSON.parse(
-                await (await limitedBody(request, 512)).text(),
-              ).tier;
+              data = JSON.parse(
+                await (await limitedBody(request, 16000)).text(),
+              );
             } catch {
+              throw new ServiceError(
+                400,
+                "invalid",
+                "Confira os dados enviados.",
+              );
+            }
+            const proof = data?.credential
+              ? await googleIdentity(data.credential, env.GOOGLE_CLIENT_ID)
+              : null;
+            body = JSON.stringify({
+              action: data?.action,
+              password: data?.password,
+              next: data?.next,
+              confirmation: data?.confirmation,
+              verified:
+                !!proof &&
+                owner === "native:" + proof.id &&
+                Number(proof.issuedAt) >= Date.now() / 1000 - 300,
+              accountId: owner.slice(7),
+            });
+          }
+          if (path === "/api/sandbox") body = await limitedBody(request, 512);
+          if (path === "/api/owner-plan")
+            body = await limitedBody(request, 512);
+          if (path === "/api/checkout") {
+            let tier = "prisma";
+            if (request.body) {
+              try {
+                tier = JSON.parse(
+                  await (await limitedBody(request, 512)).text(),
+                ).tier;
+              } catch {
+                throw new ServiceError(
+                  400,
+                  "invalid",
+                  "Escolha um plano válido.",
+                );
+              }
+            }
+            if (tier !== "prisma" && tier !== "apex")
               throw new ServiceError(
                 400,
                 "invalid",
                 "Escolha um plano válido.",
               );
-            }
+            body = JSON.stringify({ tier });
           }
-          if (tier !== "prisma" && tier !== "apex")
-            throw new ServiceError(400, "invalid", "Escolha um plano válido.");
-          body = JSON.stringify({ tier });
-        }
-        if (path === "/api/sync" || path === "/api/video")
-          body = await limitedBody(
-            request,
-            path === "/api/sync" ? 550000 : 10000,
-          );
-        if (path === "/api/profile" && method === "POST")
-          body = await limitedBody(request, 105000);
-        if (url.pathname === "/api/chat") body = await chatBody(request);
-        if (["/api/image", "/api/audio"].includes(url.pathname)) {
-          const mediaId = request.headers.get("X-Request-Id") || "";
-          if (!uuidPattern.test(mediaId))
-            throw new ServiceError(400, "invalid", "Identificador inválido.");
-          const type = request.headers.get("Content-Type")?.split(";")[0];
-          if (
-            url.pathname === "/api/audio"
-              ? !Object.hasOwn(audioTypes, type)
-              : type !== "application/json"
-          )
-            throw new ServiceError(415, "format", "Formato incompatível.");
-          const blob = await limitedBody(
-            request,
-            url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 1960000,
-          );
-          if (url.pathname === "/api/image") {
-            try {
-              const value = JSON.parse(await blob.text());
-              if (typeof value?.prompt !== "string") throw Error();
-              body = JSON.stringify({
-                prompt: value.prompt,
-                ...(value.references !== undefined
-                  ? { references: value.references }
-                  : {}),
-                ...(value.overlay === true ? { overlay: true } : {}),
-                context:
-                  typeof value.context === "string"
-                    ? value.context.slice(-1600)
-                    : "",
-              });
-            } catch {
-              throw new ServiceError(400, "invalid", "Descrição inválida.");
-            }
-          } else body = blob;
-          forwardHeaders = {
-            ...forwardHeaders,
-            "X-Request-Id": mediaId,
-            "X-Audio-Language":
-              request.headers.get("X-Audio-Language") === "auto"
-                ? "auto"
-                : "pt",
-            "Content-Type": type,
-          };
-        }
-        const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner));
-        res = await stub.fetch("https://account.internal" + url.pathname, {
-          method,
-          body,
-          headers: forwardHeaders,
-        });
-        const alias = res.headers.get("X-RX-Route");
-        if (
-          alias &&
-          ["/api/auth/login", "/api/auth/recover", "/api/auth/reset"].includes(
-            path,
-          ) &&
-          /^[0-9a-f]{64}$/.test(alias)
-        ) {
-          const next = env.ACCOUNTS.get(
-            env.ACCOUNTS.idFromName("native:" + alias),
-          );
-          res = await next.fetch("https://account.internal" + path, {
+          if (path === "/api/sync" || path === "/api/video")
+            body = await limitedBody(
+              request,
+              path === "/api/sync" ? 550000 : 10000,
+            );
+          if (path === "/api/profile" && method === "POST")
+            body = await limitedBody(request, 105000);
+          if (url.pathname === "/api/chat") body = await chatBody(request);
+          if (["/api/image", "/api/audio"].includes(url.pathname)) {
+            const mediaId = request.headers.get("X-Request-Id") || "";
+            if (!uuidPattern.test(mediaId))
+              throw new ServiceError(400, "invalid", "Identificador inválido.");
+            const type = request.headers.get("Content-Type")?.split(";")[0];
+            if (
+              url.pathname === "/api/audio"
+                ? !Object.hasOwn(audioTypes, type)
+                : type !== "application/json"
+            )
+              throw new ServiceError(415, "format", "Formato incompatível.");
+            const blob = await limitedBody(
+              request,
+              url.pathname === "/api/audio" ? 6 * 1024 * 1024 : 1960000,
+            );
+            if (url.pathname === "/api/image") {
+              try {
+                const value = JSON.parse(await blob.text());
+                if (typeof value?.prompt !== "string") throw Error();
+                body = JSON.stringify({
+                  prompt: value.prompt,
+                  ...(value.references !== undefined
+                    ? { references: value.references }
+                    : {}),
+                  ...(value.overlay === true ? { overlay: true } : {}),
+                  context:
+                    typeof value.context === "string"
+                      ? value.context.slice(-1600)
+                      : "",
+                });
+              } catch {
+                throw new ServiceError(400, "invalid", "Descrição inválida.");
+              }
+            } else body = blob;
+            forwardHeaders = {
+              ...forwardHeaders,
+              "X-Request-Id": mediaId,
+              "X-Audio-Language":
+                request.headers.get("X-Audio-Language") === "auto"
+                  ? "auto"
+                  : "pt",
+              "Content-Type": type,
+            };
+          }
+          const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner));
+          res = await stub.fetch("https://account.internal" + url.pathname, {
             method,
-            body: JSON.stringify({ ...JSON.parse(body), id: alias }),
+            body,
+            headers: forwardHeaders,
           });
+          const alias = res.headers.get("X-RX-Route");
+          if (
+            alias &&
+            [
+              "/api/auth/login",
+              "/api/auth/recover",
+              "/api/auth/reset",
+            ].includes(path) &&
+            /^[0-9a-f]{64}$/.test(alias)
+          ) {
+            const next = env.ACCOUNTS.get(
+              env.ACCOUNTS.idFromName("native:" + alias),
+            );
+            res = await next.fetch("https://account.internal" + path, {
+              method,
+              body: JSON.stringify({ ...JSON.parse(body), id: alias }),
+            });
+          }
         }
       }
     } catch (error) {

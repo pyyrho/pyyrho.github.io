@@ -26,7 +26,7 @@
   max-width: 100%;
   border-radius: 6px;
 }
-#google-entry .google-direct {
+:is(#google-entry, #rx-link-google, #rx-check-google) .google-direct {
   display: grid;
   grid-template-columns: 20px 1fr 20px;
   align-items: center;
@@ -39,14 +39,20 @@
   color: #1f1f1f;
   text-align: center;
   text-decoration: none;
-  font: 500 14px/20px Roboto, Arial, sans-serif;
+  font:
+    500 14px/20px Roboto,
+    Arial,
+    sans-serif;
 }
-:root[data-theme="dark"] #google-entry .google-direct {
+:root[data-theme="dark"]
+  :is(#google-entry, #rx-link-google, #rx-check-google)
+  .google-direct {
   color: #e3e3e3;
   background: #131314;
   border-color: #8e918f;
 }
-#google-entry .google-direct:focus-visible {
+:is(#google-entry, #rx-link-google, #rx-check-google)
+  .google-direct:focus-visible {
   outline-offset: -3px;
 }
 .google-feedback {
@@ -541,4 +547,139 @@
 
 #link-form[hidden] {
   display: none;
+}
+
+/* Stable touch targets and login controls, including during GIS startup. */
+#dialog:has(#auth-form) {
+  border-radius: 24px;
+  width: min(446px, calc(100vw - 24px));
+  padding: clamp(17px, 5vw, 28px);
+  max-height: calc(
+    100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+}
+#dialog:has(#auth-form) h2 {
+  font-size: 1.48rem;
+  line-height: 1.3;
+}
+#dialog:has(#auth-form) .dialog-head {
+  margin-bottom: 23px;
+}
+#dialog:has(#auth-form) .dialog-head button {
+  border-radius: 50%;
+  background: var(--field);
+  width: 42px;
+  height: 42px;
+}
+#auth-form input {
+  background: var(--field);
+  padding: 12px 14px;
+  font-size: 16px;
+  border-radius: 14px;
+  min-height: 49px;
+}
+#auth-form input:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+#auth-form .primary {
+  border-radius: 15px;
+  min-height: 48px;
+  font-size: 0.98rem;
+}
+#auth-form label {
+  min-width: 0;
+  font-weight: 550;
+}
+#auth-form .rx-secret {
+  position: relative;
+  display: block;
+}
+#auth-form .rx-secret input {
+  padding-right: 83px;
+}
+.rx-secret button {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  min-height: 45px;
+  font-size: 0.81rem;
+  color: var(--soft);
+  padding: 0 12px;
+}
+#dialog:has(#auth-form) #google-entry {
+  margin: 10px auto;
+  min-height: 44px;
+}
+#dialog:has(#auth-form) #auth-result:empty {
+  display: none;
+}
+#dialog:has(#auth-form) .textlink {
+  min-height: 40px;
+}
+#dialog:has(#auth-form)
+  :is([data-act="auth-login"], [data-act="auth-register"]) {
+  display: flex;
+  margin: auto;
+  justify-content: center;
+  width: 100%;
+  font-weight: 650;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.still) :is(#dialog:has(#auth-form), .rx-work)[open] {
+    animation: studio-open 0.58s cubic-bezier(0.18, 0.8, 0.23, 1);
+  }
+  body:not(.still)
+    :is(.rx-tile, .rx-tabs button, .rx-work footer button, .primary, .login) {
+    transition:
+      transform 0.23s ease,
+      background-color 0.2s;
+  }
+  body:not(.still)
+    :is(
+      .rx-tile,
+      .rx-tabs button,
+      .rx-work footer button,
+      .primary,
+      .login
+    ):active {
+    transform: perspective(600px) rotateX(-11deg) scale(0.96);
+    transition-duration: 0.08s;
+  }
+}
+@keyframes studio-open {
+  0% {
+    opacity: 0.2;
+    transform: perspective(1050px) translate3d(0, 15%, -130px) rotateX(29deg);
+  }
+  75% {
+    opacity: 1;
+    transform: perspective(1050px) translate3d(0, -0.65%, 3px) rotateX(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+[data-android] body {
+  overscroll-behavior-y: contain;
+}
+[data-android] main[data-arriving] > .view {
+  animation: none;
+}
+[data-android] button {
+  touch-action: manipulation;
+}
+:where(#google-entry, #rx-link-google, #rx-check-google) .google-direct {
+  min-height: 44px;
+}
+@media (max-width: 380px) {
+  .rx-choices .rx-tile {
+    padding: 10px 7px;
+  }
+  #dialog:has(.rx-choices) {
+    padding: 16px;
+  }
 }
