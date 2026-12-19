@@ -1,4 +1,4 @@
-import { publicCatalogs, searchCatalog } from "./catalogs.js";
+import { publicCatalogs, searchCatalog, verifyCommunity } from "./catalogs.js";
 import { research } from "./search.js";
 import { routeSearch, searchQuery } from "../js/research.js";
 import { exchangeAndroid } from "./android-login.js";
@@ -149,8 +149,9 @@ export default {
         const verify = url.searchParams.get("verify") === "1";
         const payments = url.searchParams.get("verify") === "payments";
         const search = url.searchParams.get("verify") === "search";
+        const community = url.searchParams.get("verify") === "community";
         if (
-          (verify || payments || search) &&
+          (verify || payments || search || community) &&
           !(
             await env.LIMITER.limit({
               key:
@@ -170,6 +171,7 @@ export default {
           securityVersion: 2,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
+          ...(community ? { community: await verifyCommunity() } : {}),
           // Configuration only. No search credits spent and no keys returned.
           ...(search
             ? {

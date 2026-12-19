@@ -57,6 +57,34 @@ const decode = (text) =>
   );
 let stackPause = 0;
 export async function searchCatalog(query, kind, signal) {
+  return readCatalog(query, kind, signal);
+}
+// Fixed anonymous check for both Stack Exchange communities. Ordinary status
+// requests never consume the public API quota. Cache only a coarse outcome.
+let communityHealth;
+export async function verifyCommunity() {
+  if (communityHealth?.until > Date.now()) return communityHealth.result;
+  if (stackPause > Date.now()) return { state: "limited" };
+  const result = { state: "network" };
+  communityHealth = {
+    until: Date.now() + 300000,
+    result: { state: "pending" },
+  };
+  try {
+    const sources = await readCatalog(
+      "Taylor series",
+      "math",
+      AbortSignal.timeout(7000),
+      result,
+    );
+    if (sources.length) result.state = "available";
+  } catch {
+    // Do not expose exception or response text.
+  }
+  communityHealth.result = result;
+  return result;
+}
+async function readCatalog(query, kind, signal, diagnostic) {
   const q = searchQuery(query);
   if (!q || !publicCatalogs.includes(kind) || routeSearch(q, "web") === "off")
     return [];
@@ -88,6 +116,15 @@ export async function searchCatalog(query, kind, signal) {
       Accept: repo ? "application/vnd.github+json" : "application/json",
     },
   });
+  if (diagnostic) {
+    diagnostic.status = res.status;
+    diagnostic.state = res.ok ? "invalid_response" : "unavailable";
+  }
+  if (!repo && res.status === 429) {
+    const seconds = Number(res.headers.get("Retry-After")) || 60;
+    stackPause = Date.now() + Math.max(60, seconds) * 1000;
+    if (diagnostic) diagnostic.state = "limited";
+  }
   if (
     !res.ok ||
     !res.body ||
@@ -113,6 +150,8 @@ export async function searchCatalog(query, kind, signal) {
   if (!repo && Number.isInteger(data?.backoff) && data.backoff > 0)
     stackPause = Date.now() + data.backoff * 1000;
   if (!Array.isArray(data?.items)) return [];
+  if (diagnostic)
+    diagnostic.state = data.items.length ? "invalid_items" : "empty";
   return uniqueSources(
     data.items.slice(0, 5).flatMap((r) => {
       if (repo) {

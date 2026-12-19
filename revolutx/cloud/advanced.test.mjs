@@ -70,7 +70,10 @@ test("Só repositórios públicos com nome válido e endereço canônico entram 
     assert.equal(url.pathname, "/search/repositories");
     assert.equal(url.searchParams.get("q"), "estudos");
     assert.equal(opts.redirect, "manual");
-    assert.deepEqual(Object.keys(opts.headers).sort(), ["Accept", "User-Agent"]);
+    assert.deepEqual(Object.keys(opts.headers).sort(), [
+      "Accept",
+      "User-Agent",
+    ]);
     assert(!Object.hasOwn(opts, "credentials"));
     inspected = true;
     return Response.json({
@@ -121,7 +124,9 @@ test("Cada catálogo recusa redirecionamento sem repassar dados da requisição"
     calls.push({ url, init });
     return new Response(
       JSON.stringify({
-        items: [{ private: false, full_name: "a/b", title: "x", question_id: 12 }],
+        items: [
+          { private: false, full_name: "a/b", title: "x", question_id: 12 },
+        ],
       }),
       { status: 307, headers: { Location: "https://example.invalid/" } },
     );
@@ -134,7 +139,10 @@ test("Cada catálogo recusa redirecionamento sem repassar dados da requisição"
   for (const { url, init } of calls) {
     assert(["api.github.com", "api.stackexchange.com"].includes(url.hostname));
     assert.equal(init.redirect, "manual");
-    assert.deepEqual([...new Headers(init.headers).keys()].sort(), ["accept", "user-agent"]);
+    assert.deepEqual([...new Headers(init.headers).keys()].sort(), [
+      "accept",
+      "user-agent",
+    ]);
     assert.equal(init.body, undefined);
     assert(!Object.hasOwn(init, "credentials"));
   }
@@ -376,4 +384,53 @@ test("Se o catálogo falha, a busca de apoio só aceita o domínio solicitado", 
     rows.map((x) => x.url),
     ["https://github.com/autor/roteiro"],
   );
+});
+
+test("Diagnóstico das comunidades não usa a conta, não repete a consulta e obedece ao limite", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const probes = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    probes.push([String(url), init.headers]);
+    if (probes.length === 1)
+      return new Response("sensitive upstream detail", { status: 403 });
+    if (probes.length === 2)
+      return Response.json({ items: [{ question_id: 25, title: "Example" }] });
+    return new Response("", { status: 429, headers: { "Retry-After": "430" } });
+  });
+  const status = async (params = "", allowed = true) => {
+    const r = await worker.fetch(
+      new Request("https://studio.example/api/status" + params),
+      { LIMITER: { limit: async () => ({ success: allowed }) } },
+    );
+    return [r.status, (await r.json()).community];
+  };
+  const check = "?verify=community&query=personal";
+  assert.deepEqual(await status(), [200, undefined]);
+  assert.deepEqual(await status(check, false), [429, undefined]);
+  assert.equal(probes.length, 0);
+  assert.deepEqual(await status(check), [
+    200,
+    { state: "unavailable", status: 403 },
+  ]);
+  assert.deepEqual(await status(check), [
+    200,
+    { state: "unavailable", status: 403 },
+  ]);
+  assert.equal(probes.length, 1);
+  assert(!JSON.stringify(probes).includes("personal"));
+  now += 301000;
+  assert.deepEqual(await status(check), [
+    200,
+    { state: "available", status: 200 },
+  ]);
+  now += 301000;
+  assert.deepEqual(await status(check), [
+    200,
+    { state: "limited", status: 429 },
+  ]);
+  assert.deepEqual(await searchCatalog("numpy", "stackoverflow"), []);
+  now += 301000;
+  assert.deepEqual(await status(check), [200, { state: "limited" }]);
+  assert.equal(probes.length, 3);
 });

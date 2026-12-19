@@ -227,6 +227,8 @@ Em **Personalização → Conversa → Organização**, escolha Natural, Texto c
 4. Em `js/service-config.js`, coloque somente o endereço público do Worker em `workerOrigin`, por exemplo `https://revolutx-studio.SEUSUBDOMINIO.workers.dev`. Publique esse arquivo no GitHub. O site no próprio endereço do Worker detecta o servidor automaticamente.
 5. Confira os provedores em `/api/status?verify=1` e abra o estúdio para enviar uma mensagem de teste.
 
+Para conferir a API compartilhada pelo Stack Overflow e pelo Mathematics Stack Exchange, use `/api/status?verify=community`. Essa verificação usa uma consulta pública fixa, guarda apenas o estado e o código HTTP por cinco minutos por instância e respeita os intervalos de espera. A abertura normal do aplicativo não faz essa consulta. Se o serviço estiver indisponível, os links na aba Pesquisa permitem abrir a busca diretamente na comunidade.
+
 Para publicar a interface no Netlify, acrescente sua origem HTTPS exata a `ALLOWED_ORIGINS` no Wrangler. Em `APP_URL`, use o endereço público completo em que os clientes entram, com a barra final. Rode `npx wrangler@4 deploy` após editar essas variáveis. Mantenha o mesmo endereço para entrar e voltar do pagamento.
 
 ### Conferir as chaves
