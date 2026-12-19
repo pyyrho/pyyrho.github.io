@@ -174,7 +174,8 @@ test("os três planos recebem uma manchete atual se as demais fontes falharem", 
     urls.push(url);
     const u = new URL(url);
     if (u.hostname === "news.google.com") {
-      assert.equal(init.credentials, "omit");
+      assert.deepEqual(Object.keys(init.headers), ["Accept"]);
+      assert.equal(init.redirect, "manual");
       assert.doesNotMatch(JSON.stringify(init), /secret/);
       assert.match(u.searchParams.get("q"), /Copa Intercontinental campeão/);
       return new Response(feed());

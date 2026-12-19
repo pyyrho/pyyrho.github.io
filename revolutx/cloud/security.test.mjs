@@ -122,6 +122,7 @@ function fixture(t, vars = {}) {
     if (u.host === "www.googleapis.com")
       return Response.json({ keys: [{ ...jwk, kid: "fixture" }] });
     if (u.host === "api.resend.com") {
+      assert.equal(opts.redirect, "manual");
       outbox.push(JSON.parse(opts.body));
       return Response.json({ id: "fixture" });
     }

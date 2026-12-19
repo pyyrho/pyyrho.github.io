@@ -105,7 +105,7 @@ async function sendCode(a, email) {
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
       headers: {
         Authorization: "Bearer " + a.env.RESEND_API_KEY,

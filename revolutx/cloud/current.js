@@ -6,7 +6,6 @@ async function read(url, signal, limit) {
   const res = await fetch(url, {
     signal,
     redirect: "manual",
-    credentials: "omit",
     headers: {
       Accept: url.startsWith("https://news.google.com/")
         ? "application/rss+xml, text/xml"

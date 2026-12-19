@@ -78,9 +78,10 @@ export async function searchCatalog(query, kind, signal) {
           pagesize: "5",
         },
   );
+  // Worker compatibility date 2026-06-01. Start a fresh request with
+  // public headers only. Reject redirects below without following Location.
   const res = await fetch(url, {
-    redirect: "error",
-    credentials: "omit",
+    redirect: "manual",
     signal,
     headers: {
       "User-Agent": "Revolutx-Studio (+https://pyyrho.github.io/revolutx/)",

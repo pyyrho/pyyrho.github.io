@@ -69,9 +69,9 @@ test("Só repositórios públicos com nome válido e endereço canônico entram 
     assert.equal(url.origin, "https://api.github.com");
     assert.equal(url.pathname, "/search/repositories");
     assert.equal(url.searchParams.get("q"), "estudos");
-    assert.equal(opts.redirect, "error");
-    assert.equal(opts.credentials, "omit");
-    assert(!Object.hasOwn(opts.headers, "Authorization"));
+    assert.equal(opts.redirect, "manual");
+    assert.deepEqual(Object.keys(opts.headers).sort(), ["Accept", "User-Agent"]);
+    assert(!Object.hasOwn(opts, "credentials"));
     inspected = true;
     return Response.json({
       items: [
@@ -113,6 +113,30 @@ test("As duas comunidades são distintas e a identificação de perguntas é num
         ".com/questions/21",
     );
     assert.equal(sources[0].title, "P & Q");
+  }
+});
+test("Cada catálogo recusa redirecionamento sem repassar dados da requisição", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url, init });
+    return new Response(
+      JSON.stringify({
+        items: [{ private: false, full_name: "a/b", title: "x", question_id: 12 }],
+      }),
+      { status: 307, headers: { Location: "https://example.invalid/" } },
+    );
+  });
+  for (const mode of ["github", "math", "stackoverflow"]) {
+    const res = await lookup("series", mode);
+    assert.deepEqual((await res.json()).sources, []);
+  }
+  assert.equal(calls.length, 3);
+  for (const { url, init } of calls) {
+    assert(["api.github.com", "api.stackexchange.com"].includes(url.hostname));
+    assert.equal(init.redirect, "manual");
+    assert.deepEqual([...new Headers(init.headers).keys()].sort(), ["accept", "user-agent"]);
+    assert.equal(init.body, undefined);
+    assert(!Object.hasOwn(init, "credentials"));
   }
 });
 test("Falha, excesso de dados ou indisponibilidade do catálogo não inventam fonte", async (t) => {
@@ -268,8 +292,8 @@ test("O chat usa o catálogo solicitado sem chamar outro índice quando a lista 
     assert.equal(calls.length, before + 1);
     assert.equal(rows.length, 4);
     const { url, opts } = calls.at(-1);
-    assert.equal(opts.credentials, "omit");
-    assert.equal(opts.redirect, "error");
+    assert(!Object.hasOwn(opts, "credentials"));
+    assert.equal(opts.redirect, "manual");
     assert.equal(opts.headers.Authorization, undefined);
     assert.equal(
       url.searchParams.get(site === "github" ? "q" : "intitle"),
