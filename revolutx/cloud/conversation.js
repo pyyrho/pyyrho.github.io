@@ -1,3 +1,4 @@
+import { resultPlan } from "./outcomes.js";
 import { toneInstruction } from "../js/response-options.js";
 import {
   routeSearch,
@@ -266,7 +267,7 @@ export function interpret(
     }
   }
   if (intent !== "off") {
-    const plan = factPlan(query);
+    const plan = resultPlan(factPlan(query));
     if (plan.year)
       hints.push(
         "A edição ou ano de referência é " +
@@ -274,10 +275,12 @@ export function interpret(
           ". Uma página atualizada agora pode tratar de outro ano.",
       );
     if (plan.fixture)
-      hints.push("Compare o horário de Brasília atual com o início de cada partida. Dê o primeiro confronto futuro confirmado do time solicitado, com adversário, competição, data e hora local de Brasília se informada. Respeite o dia e a categoria pedidos. Não confunda uma chamada de jornal antiga com a agenda, nem presuma transmissão.");
+      hints.push(
+        "Compare o horário de Brasília atual com o início de cada partida. Dê o primeiro confronto futuro confirmado do time solicitado, com adversário, competição, data e hora local de Brasília se informada. Respeite o dia e a categoria pedidos. Não confunda uma chamada de jornal antiga com a agenda, nem presuma transmissão.",
+      );
     if (plan.result)
       hints.push(
-        "Confirme evento, edição e categoria antes de afirmar o resultado. Responda ao que a pessoa perguntou. Evite acrescentar totais de prêmios, placares ou datas não solicitados. Quando forem pedidos, confirme os números em uma fonte primária ou em duas independentes. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",
+        "Confirme evento, edição e categoria antes de afirmar o resultado. Se houver uma notícia que nomeia expressamente o vencedor, comece pelo nome. Leia o título mesmo quando o trecho está vazio. Uma manchete inequívoca sustenta o fato que enuncia. Uma página com apenas data e participantes não contradiz uma notícia do resultado. Não use uma semifinal, outra categoria ou uma previsão para declarar o campeão. Se a consulta anterior não encontrou o resultado, reavalie com as evidências deste turno. Responda ao que a pessoa perguntou. Evite acrescentar totais de prêmios, placares ou datas não solicitados. Quando forem pedidos, confirme os números em uma fonte primária ou em duas independentes. Separe anúncio oficial de indicação, palpite e votação. Se só houver previsões, diga que as fontes não confirmam o vencedor, sem concluir que o evento ainda não ocorreu.",
       );
     if (plan.fresh)
       hints.push(

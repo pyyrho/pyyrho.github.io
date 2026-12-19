@@ -64,7 +64,7 @@ function field(item, name) {
       },
     );
 }
-export function parseHeadlines(xml, now = Date.now()) {
+export function parseHeadlines(xml, now = Date.now(), preserveOrder = false) {
   if (!/<rss\b/i.test(xml) || /<!DOCTYPE|<!ENTITY/i.test(xml)) return [];
   const rows = [];
   for (const segment of xml.split(/<item>/i, 121).slice(1)) {
@@ -82,8 +82,17 @@ export function parseHeadlines(xml, now = Date.now()) {
     const title = cleanText(field(item, "title"), 180);
     if (!title) continue;
     const publisher = cleanText(field(item, "source"), 48);
+    let publisherHost = "";
+    const source = item.match(
+      /<source\s+[^>]*?url=["'](https:\/\/[^"']+)["']/i,
+    )?.[1];
+    try {
+      if (source)
+        publisherHost = new URL(source).hostname.replace(/^www\./, "");
+    } catch {}
     rows.push({
       url,
+      publisher: publisherHost || normalize(publisher),
       title:
         !publisher || title.includes(publisher)
           ? title
@@ -93,7 +102,9 @@ export function parseHeadlines(xml, now = Date.now()) {
       date: new Date(stamp).toISOString(),
     });
   }
-  return rows.sort((a, b) => b.date.localeCompare(a.date));
+  return preserveOrder
+    ? rows
+    : rows.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function topicFor(plan) {
@@ -116,7 +127,7 @@ export function topicFor(plan) {
     .trim();
   return (subject || plan.main).slice(0, 240);
 }
-export async function googleNews(plan, signal) {
+export async function googleNews(plan, signal, retry = false) {
   const topic =
     topicFor(plan)
       .replace(
@@ -141,12 +152,21 @@ export async function googleNews(plan, signal) {
     /\b(?:campea[o]?|torneio|copa|campeonato|liga)\b/.test(
       normalize(plan.main),
     );
-  const terms = (award ? topic + " campeão" : topic) + period;
+  const terms = plan.outcome
+    ? retry
+      ? plan.outcome.retry
+      : plan.outcome.query
+    : (award ? topic + " campeão" : topic) + period;
   const url =
     "https://news.google.com/rss/search?q=" +
     encodeURIComponent(terms) +
     "&hl=pt-BR&gl=BR&ceid=BR:pt-419";
-  const items = parseHeadlines(await read(url, signal, 768000));
+  const items = parseHeadlines(
+    await read(url, signal, 768000),
+    Date.now(),
+    !!plan.outcome,
+  );
+  if (plan.outcome) return items;
   const keys = keyTerms(topic);
   // Sort the whole feed before applying the tier limit. A hundred newer
   // stories about the wrong competition can otherwise obscure the winner.

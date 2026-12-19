@@ -16,6 +16,7 @@ import {
   fixtureCalendar,
   topicFor,
 } from "./current.js";
+import { resultPlan, rankOutcomes } from "./outcomes.js";
 import { assess } from "../js/evidence.js";
 const named = [
   [/philpapers/i, "philpapers.org"],
@@ -173,9 +174,11 @@ export async function research(text, mode, tier, env) {
   if (mode === "off") return [];
   const q = searchQuery(text);
   if (!q) return [];
-  const plan = factPlan(q);
   const limit = plans[tier].sources,
     domains = domainsFor(q, mode);
+  const openWeb = mode === "web" && !domains.length;
+  const plan = openWeb ? resultPlan(factPlan(q)) : factPlan(q);
+  const outcome = plan.outcome;
   const candidates = [],
     wanted = plan.fresh ? Math.min(limit * 2 + 2, 14) : limit;
   const deadline = AbortSignal.timeout(13500);
@@ -187,9 +190,9 @@ export async function research(text, mode, tier, env) {
   if (!options.time_range && plan.live) options.time_range = "day";
   if (plan.fixture) delete options.time_range;
   const main = mode === "web" ? plan.main : q;
-  const openWeb = mode === "web" && !domains.length;
   const current = openWeb && plan.fresh;
   const work = [];
+  let hasNewsResponse = false;
   // Ask each paid index at most once. The public lookup has no API keys.
   if (current) {
     if (plan.fixture) {
@@ -199,10 +202,13 @@ export async function research(text, mode, tier, env) {
       );
     }
     if (google)
-      work.push(
-        serper(env, plan.goty ? topicFor(plan) : main, domains, wanted, signal),
-      );
-    work.push(googleNews(plan, budget(7900)));
+      work.push(serper(env, outcome?.primary || main, domains, wanted, signal));
+    work.push(
+      googleNews(plan, budget(7900)).then((rows) => {
+        hasNewsResponse = true;
+        return rows;
+      }),
+    );
   } else if (indexed)
     work.push(tavily(env, main, domains, wanted, signal, options));
   else if (google) work.push(serper(env, main, domains, wanted, signal));
@@ -215,6 +221,11 @@ export async function research(text, mode, tier, env) {
   async function collect(calls) {
     const lists = (await Promise.allSettled(calls)).map((r) => {
       if (r.status !== "fulfilled" || !Array.isArray(r.value)) return [];
+      if (outcome && r.value.some((x) => x.via === "Google Notícias")) {
+        // All feed rows have already passed the fixed-host XML parser.
+        // Keep the publisher identity until syndicated headlines are grouped.
+        return r.value;
+      }
       const rows = uniqueSources(r.value, wanted);
       // The academic domain hint applies to the search indexes, not DOI records.
       return domains.length &&
@@ -222,6 +233,10 @@ export async function research(text, mode, tier, env) {
         ? restricted(rows, domains)
         : rows;
     });
+    if (outcome) {
+      candidates.push(...lists.flat());
+      return rankOutcomes(relevantDates(candidates, q), plan, limit);
+    }
     for (let i = 0; i < wanted; i++)
       for (const list of lists) if (list[i]) candidates.push(list[i]);
     const rows = uniqueSources(relevantDates(candidates, q), 40);
@@ -251,12 +266,21 @@ export async function research(text, mode, tier, env) {
   }
   let chosen = await collect(work);
   if (!chosen.enough && !deadline.aborted) {
-    const retry = budget(3900);
+    const retry = budget(4600);
     const next = [];
+    if (
+      outcome &&
+      !chosen.direct &&
+      hasNewsResponse &&
+      outcome.retry !== outcome.query
+    )
+      next.push(googleNews(plan, retry, true));
     if (current && indexed) {
       const alternate = plan.fixture
         ? topicFor(plan) + " calendário " + plan.today.slice(0, 4)
-        : main;
+        : outcome && !plan.goty
+          ? outcome.retry
+          : main;
       next.push(
         tavily(env, alternate.slice(0, 320), domains, wanted, retry, options),
       );
