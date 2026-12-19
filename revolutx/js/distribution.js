@@ -1,6 +1,6 @@
 // One public Android release track. The descriptor supplies no arbitrary links.
 const host = "https://pyyrho.github.io/revolutx/";
-export const buildCode = 12003;
+export const buildCode = 12004;
 export function platform(nav) {
   const ua = nav.userAgent || "";
   const os = nav.userAgentData?.platform || nav.platform || "";

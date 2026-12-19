@@ -1,3 +1,5 @@
+import { deskView, resumable } from "./project-progress.js";
+import { mountFiles } from "./file-editor.js";
 import { esc, icon } from "./icons.js";
 import {
   formats,
@@ -39,11 +41,13 @@ export function isVersion(m) {
     m.source.length <= maxSource
   );
 }
-function tile(m, title, detail) {
+function tile(m, title, detail, draft = false) {
   const f = formats[m.projectKind];
   return (
-    '<button type="button" class="rx-tile" data-act="project-open" data-id="' +
-    esc(m.id) +
+    '<button type="button" class="rx-tile" data-act="project-' +
+    (draft ? "chat" : "open") +
+    '" data-id="' +
+    esc(draft ? m.thread : m.id) +
     '"><span>' +
     icon(f.icon, 22) +
     "</span><span><strong>" +
@@ -57,7 +61,10 @@ function tile(m, title, detail) {
 }
 export function projectMessage(m) {
   const f = formats[m.projectKind];
-  return tile(m, f.name + " · Abrir projeto", f.label);
+  return (
+    deskView(m.projectKind, m.source) +
+    tile(m, f.name + " · Abrir projeto", f.label)
+  );
 }
 export function projectMenu() {
   return (
@@ -104,18 +111,28 @@ export function projectBar(m, selected) {
     "</div>"
   );
 }
-export function projectGallery(threads, all, guest) {
-  const latest = new Map();
+export function projectGallery(threads, all, guest, runningId) {
+  const latest = new Map(),
+    recent = new Map();
   for (const m of all) {
+    if (!m.manual && m.id !== runningId) {
+      const pair = recent.get(m.thread) || [];
+      pair.push(m);
+      pair.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+      if (pair.length > 2) pair.shift();
+      recent.set(m.thread, pair);
+    }
     if (!isVersion(m)) continue;
     const old = latest.get(m.thread);
     if (!old || old.time < m.time || (old.time === m.time && old.id < m.id))
       latest.set(m.thread, m);
   }
   const cards = threads
-    .filter((t) => latest.has(t.id))
+    .filter((t) => latest.has(t.id) || resumable(recent.get(t.id) || []))
     .map((t) => {
-      const m = latest.get(t.id);
+      const draft = resumable(recent.get(t.id) || []);
+      const saved = latest.get(t.id);
+      const m = draft || saved;
       return (
         '<div class="rx-project">' +
         tile(
@@ -123,10 +140,21 @@ export function projectGallery(threads, all, guest) {
           t.title,
           formats[m.projectKind].name +
             " · " +
-            new Date(m.time).toLocaleDateString("pt-BR"),
+            (draft
+              ? "Rascunho interrompido"
+              : new Date(m.time).toLocaleDateString("pt-BR")),
+          !!draft,
         ) +
         "<div>" +
-        btn("chat", "Conversa", "chat", t.id, "textlink") +
+        (draft && saved
+          ? btn("open", "Última versão", "folder", saved.id, "textlink")
+          : btn(
+              "chat",
+              draft ? "Ver rascunho" : "Conversa",
+              "chat",
+              t.id,
+              "textlink",
+            )) +
         btn("options", "Opções", "more", t.id, "textlink") +
         "</div></div>"
       );
@@ -296,13 +324,14 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   document.body.append(dialog);
   const $ = (s) => dialog.querySelector(s);
   let current = version,
+    fileEditor,
     pane = "",
     timer,
     stop,
     busy = false;
   const dirty = () =>
     !!$("#rx-source") &&
-    ($("#rx-source").value !== current.source ||
+    (fields().source !== current.source ||
       $("#rx-notes").value !== (current.notes || ""));
   const confirmLeave = () =>
     !dirty() || confirm("Descartar as alterações que ainda não foram salvas?");
@@ -314,6 +343,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   }
   function close() {
     clearTimeout(timer);
+    fileEditor?.stop();
     stop?.();
     window.removeEventListener("beforeunload", before);
     dialog.close();
@@ -340,7 +370,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
     el.classList.toggle("error", error);
   };
   const fields = () => ({
-    source: $("#rx-source").value,
+    source: fileEditor ? fileEditor.source() : $("#rx-source").value,
     notes: $("#rx-notes").value,
   });
   const preview = () => {
@@ -348,6 +378,10 @@ export function openEditor({ scope, version, title, history, save, ask }) {
     if (executable(current.projectKind)) return;
     const out = $(".rx-preview");
     try {
+      if (fileEditor) {
+        fileEditor.view(out);
+        return;
+      }
       draw(out, current.projectKind, fields().source, answerSources(current));
     } catch (e) {
       out.textContent = e.message;
@@ -362,6 +396,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         b.setAttribute("aria-pressed", String(name === b.dataset.work)),
       );
     if (name === "history") {
+      fileEditor?.stop();
       const all = history();
       $(".rx-versions").innerHTML =
         '<h3>Histórico de versões</h3><p class="help">Abra uma versão para conferir. Restaurar cria uma cópia e mantém todo o histórico.</p>' +
@@ -391,10 +426,14 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   function mount() {
     clearTimeout(timer);
     stop?.();
+    fileEditor?.stop();
+    fileEditor = null;
     const k = current.projectKind,
       f = formats[k],
       python = executable(k);
     const help = {
+      workspace:
+        "Prévia de HTML e CSS sem rede ou scripts. Para compilar Java ou React, revise e baixe o ZIP. O Python aceita módulos .py na raiz e roda isolado ao tocar em Executar.",
       mini: "Edite o JSON. O miniapp funciona offline. A prévia reinicia ao editar o arquivo.",
       science:
         "Pyodide · Até 30 s por execução. O primeiro uso baixa as bibliotecas necessárias (até 42 MB).",
@@ -431,7 +470,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       control("edit", "Editar") +
       control("history", "Versões") +
       "</div>" +
-      (["site", "mini"].includes(k)
+      (["site", "mini", "workspace"].includes(k)
         ? control("phone", "Celular", "smartphone")
         : "") +
       (python ? control("run", "Executar", "play", "primary") : "") +
@@ -445,19 +484,21 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         .join("") +
       "</div></details></div>" +
       '<div class="rx-panels"><div class="rx-edit"><label for="rx-source">' +
-      (k === "logic"
-        ? "Fórmula SMT-LIB"
-        : k === "mini"
-          ? "Configuração JSON"
-          : k === "visual"
-            ? "Mermaid ou JSON"
-            : ["python", "science"].includes(k)
-              ? "Código Python"
-              : k === "sheet"
-                ? "Dados CSV"
-                : k === "site"
-                  ? "Código HTML"
-                  : "Texto Markdown") +
+      (k === "workspace"
+        ? "Arquivos do projeto"
+        : k === "logic"
+          ? "Fórmula SMT-LIB"
+          : k === "mini"
+            ? "Configuração JSON"
+            : k === "visual"
+              ? "Mermaid ou JSON"
+              : ["python", "science"].includes(k)
+                ? "Código Python"
+                : k === "sheet"
+                  ? "Dados CSV"
+                  : k === "site"
+                    ? "Código HTML"
+                    : "Texto Markdown") +
       "</label>" +
       (k === "site"
         ? control("repair", "Corrigir estrutura HTML", "code")
@@ -488,7 +529,9 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       ) +
       control("ask", "Pedir à IA", "chat", "primary") +
       "</div></footer>";
-    $("#rx-source").value = current.source;
+    if (k === "workspace")
+      fileEditor = mountFiles(dialog, current.source, report);
+    else $("#rx-source").value = current.source;
     $("#rx-notes").value = current.notes || "";
     switchPane(python ? "edit" : "preview");
   }
@@ -536,6 +579,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         report("Estrutura revisada. Confira e salve a nova versão.");
         return;
       }
+      fileEditor?.validate();
       checkSource(k, source);
       if (a === "run") {
         const out = $(".rx-preview"),

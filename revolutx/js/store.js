@@ -37,7 +37,7 @@ export async function useScope(value) {
   if (cycle === generation)
     for (const row of list) records.set(row.kind + "/" + row.id, row);
 }
-export async function write(kind, id, data) {
+export async function write(kind, id, data, checkpoint = false) {
   const version =
     Date.now().toString(36).padStart(10, "0") + "-" + crypto.randomUUID();
   const row = {
@@ -46,7 +46,7 @@ export async function write(kind, id, data) {
     id,
     data: data === null ? null : { ...data, id },
     version,
-    dirty: scope !== "guest",
+    dirty: !checkpoint && scope !== "guest",
   };
   const g = scope,
     cycle = generation,
@@ -55,7 +55,8 @@ export async function write(kind, id, data) {
   await run(db, "readwrite", (s) => s.put(row));
   if (scope !== g || cycle !== generation) return;
   records.set(kind + "/" + id, row);
-  if (scope !== "guest") queueMicrotask(() => sync().catch(() => {}));
+  if (!checkpoint && scope !== "guest")
+    queueMicrotask(() => sync().catch(() => {}));
 }
 // Mark the thread and its messages deleted in one IndexedDB transaction.
 // An interrupted write must not leave a partially deleted conversation.

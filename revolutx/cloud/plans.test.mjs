@@ -2338,3 +2338,62 @@ test("imagem recusada ou referência inválida preserva a cota e repetição usa
   assert.equal(runs, 2);
   assert.equal(account.ledger.usage("essential").used, 0);
 });
+
+test("Consulta de projeto não reserva mensagens nem prorroga a cópia de 15 minutos", () => {
+  const ledger = new Ledger(storage().sql);
+  const when = Date.UTC(2026, 11, 15, 15);
+  const id = crypto.randomUUID();
+  const sources = [{title:"Exemplo",url:"https://example.org/"}];
+  assert.deepEqual(ledger.projectReply(id, when), { state:"unavailable" });
+  ledger.reserve(id, "essential", when);
+  assert.deepEqual(ledger.projectReply(id, when + 1000), { state:"pending" });
+  assert.deepEqual(ledger.projectReply(id, when + 136000), { state:"unavailable" });
+  ledger.finish(id, when, "projeto", sources);
+  for (let i = 1; i < 30; i++) ledger.reserve(crypto.randomUUID(), "essential", when);
+  assert.equal(ledger.usage("essential",when).remaining, 0);
+  assert.deepEqual(ledger.projectReply(id,when + 5000), { state:"done",answer:"projeto",sources });
+  assert.equal(ledger.usage("essential",when + 5000).used,30);
+  assert.equal(ledger.projectReply(id,when + 899999).state,"done");
+  assert.deepEqual(ledger.projectReply(id,when + 900000),{ state:"unavailable" });
+});
+
+test("Somente a sessão ativa da própria conta pode recuperar uma geração em cache", async (t) => {
+  const accounts = new Map();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.match(String(url), /api\.groq\.com/);
+    calls++;
+    return packet("esta é a minha resposta");
+  });
+  const config = {
+    ...env,
+    LIMITER: {limit:async()=>({success:true})},
+    ACCOUNTS: {idFromName:x=>x,get(name){
+      if(!accounts.has(name)) accounts.set(name,serve());
+      return {fetch:(url,init)=>accounts.get(name).account.fetch(new Request(url,init))};
+    }},
+  };
+  const call = (token, body, path="project-reply") => worker.fetch(
+    new Request("https://app.example/api/"+path, {
+      method:"POST",headers:{
+        "Content-Type":"application/json","CF-Connecting-IP":"192.0.2.2",
+        ...(token?{Authorization:"Bearer "+token}:{}),
+      },body:JSON.stringify(body),
+    }), config);
+  const register = async name => (await (await call(null,{
+    email:name+"@example.invalid",password:"Senha de exemplo."
+  },"auth/register")).json()).token;
+  const one = await register("one"), two = await register("two");
+  const id=crypto.randomUUID();
+  assert.match(await (await call(one,{id,messages:sample},"chat")).text(),/minha resposta/);
+  assert.equal((await call(null,{id})).status,401);
+  assert.equal((await call(one,{id:"outra"})).status,400);
+  assert.equal((await call(one,{id,extra:"z".repeat(500)})).status,413);
+  assert.deepEqual(await (await call(two,{id})).json(),{state:"unavailable"});
+  const result=await call(one,{id});
+  assert.equal(result.headers.get("cache-control"),"no-store");
+  assert.deepEqual(await result.json(),{state:"done",answer:"esta é a minha resposta",sources:[]});
+  assert.equal((await call(one,{},"auth/logout")).status,200);
+  assert.equal((await call(one,{id})).status,401);
+  assert.equal(calls,1);
+});

@@ -23,6 +23,8 @@ public final class StudioActivity extends Activity {
   private static final String ORIGIN = "https://pyyrho.github.io", START = ORIGIN + "/revolutx/";
   private static final int PICK = 14, SAVE = 15, AUDIO = 16;
   private LinearLayout root;
+  private View slowStart;
+  private Runnable startupCheck;
   private WebView web;
   private NativeMode lite;
   private StudioControls controls;
@@ -220,6 +222,7 @@ public final class StudioActivity extends Activity {
   }
 
   private void release() {
+    clearStartupCheck();
     loaded = false;
     if (channel != null) {
       channel.close();
@@ -243,6 +246,51 @@ public final class StudioActivity extends Activity {
 
   private void recovery() {
     lightMode(true);
+  }
+
+  private void clearStartupCheck() {
+    if (startupCheck != null) main.removeCallbacks(startupCheck);
+    startupCheck = null;
+    if (slowStart != null) root.removeView(slowStart);
+    slowStart = null;
+  }
+
+  // A slow WebView can still be loading local modules. Don't throw the
+  // running page or its state away simply because a timer elapsed.
+  private void watchStartup(WebView view) {
+    clearStartupCheck();
+    startupCheck = () -> {
+      if (web != view || loaded || isDestroyed() || isFinishing()) return;
+      int dp = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+      LinearLayout row = new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setBackgroundColor(0xff1a1c1f);
+      row.setPadding(16 * dp, 8 * dp, 12 * dp, 8 * dp);
+      TextView info = new TextView(this);
+      info.setText("Abrindo o estúdio…");
+      info.setTextSize(14);
+      info.setTextColor(Color.WHITE);
+      info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+      row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+      Button light = new Button(this);
+      light.setText("Modo leve");
+      light.setAllCaps(false);
+      light.setTextSize(14);
+      light.setTextColor(0xff17191b);
+      light.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xfff6f6f4));
+      light.setOnClickListener(v -> {
+        if (web == view && !loaded) lightMode(false);
+      });
+      row.addView(light, -2, -2);
+      slowStart = row;
+      root.addView(row, -1, -2);
+      startupCheck = () -> {
+        if (web == view && !loaded && !isDestroyed() && !isFinishing())
+          info.setText("Ainda carregando. Você pode abrir o modo leve.");
+      };
+      main.postDelayed(startupCheck, 33000);
+    };
+    main.postDelayed(startupCheck, 12000);
   }
 
   void lightMode(boolean failed) {
@@ -306,12 +354,8 @@ public final class StudioActivity extends Activity {
     view.setWebViewClient(new LocalClient());
     view.setWebChromeClient(new MediaClient());
     String suffix = restore && lastPage.matches("[a-z]+") ? "#" + lastPage : "";
+    watchStartup(view);
     view.loadUrl(START + suffix);
-    main.postDelayed(
-        () -> {
-          if (view == web && !loaded && !isFinishing()) recovery();
-        },
-        45000);
   }
 
   private static String type(String name) {
@@ -413,6 +457,14 @@ public final class StudioActivity extends Activity {
     }
 
     @Override
+    public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+      if (view == web && request.isForMainFrame() && !loaded)
+        main.post(() -> {
+          if (view == web && !loaded) recovery();
+        });
+    }
+
+    @Override
     public void onPageFinished(WebView view, String url) {
       if (view != web || channel != null || !(url.equals(START) || url.startsWith(START + "#")))
         return;
@@ -467,7 +519,10 @@ public final class StudioActivity extends Activity {
       case "state":
         boolean first = !loaded;
         loaded = true;
-        if (first) alerts.status(false);
+        if (first) {
+          clearStartupCheck();
+          alerts.status(false);
+        }
         deliverReply();
         lastPage = msg.optString("page", "inicio");
         controls.update(msg);
@@ -490,7 +545,7 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.3&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=12.4&app=android#android=" + challenge);
         break;
       case "downloadApk":
         String version = msg.optString("version");

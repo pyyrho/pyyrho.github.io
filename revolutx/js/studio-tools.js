@@ -4,6 +4,7 @@ import { mediaRequest, lookupNews } from "./hosting.js";
 import { esc, icon } from "./icons.js";
 import {
   searchModes,
+  routeSearch,
   publicSearch,
   searchQuery,
   uniqueSources,
@@ -81,12 +82,20 @@ export function searchSettings(current) {
   );
 }
 export function researchPage() {
-  return '<form id="source-form" class="lookup"><label for="lookup-q">Pesquisar nas fontes</label><input id="lookup-q" name="query" maxlength="300" required placeholder="Ex.: lógica de primeira ordem"><label for="lookup-mode">Tipo de consulta</label><select name="mode" id="lookup-mode"><option value="academic">Literatura acadêmica</option><option value="web">Web e notícias</option></select><button class="primary">Pesquisar</button></form><section id="lookup-results" aria-live="polite"></section>';
+  return '<form id="source-form" class="lookup"><label for="lookup-q">Pesquisar nas fontes</label><input id="lookup-q" name="query" maxlength="300" required placeholder="Ex.: lógica de primeira ordem"><label for="lookup-mode">Tipo de consulta</label><select name="mode" id="lookup-mode"><option value="academic">Literatura acadêmica</option><option value="web">Web e notícias</option><option value="github">Repositórios públicos do GitHub</option><option value="stackoverflow">Stack Overflow</option><option value="math">Mathematics Stack Exchange</option></select><button class="primary">Pesquisar</button><small class="help">Use só termos públicos. Para consultar uma comunidade, escreva palavras do título da pergunta, de preferência em inglês.</small></form><section id="lookup-results" aria-live="polite"></section>';
 }
 const directories = [
   ["SEP", "https://plato.stanford.edu/search/searcher.py?query="],
   ["PhilPapers", "https://philpapers.org/s/"],
   ["arXiv", "https://arxiv.org/search/?searchtype=all&query="],
+  ["Crossref", "https://search.crossref.org/?q="],
+  ["OpenAlex", "https://openalex.org/works?search="],
+  ["Semantic Scholar", "https://www.semanticscholar.org/search?q="],
+  ["PubMed", "https://pubmed.ncbi.nlm.nih.gov/?term="],
+  ["Open Library", "https://openlibrary.org/search?q="],
+  ["GitHub", "https://github.com/search?type=repositories&q="],
+  ["Stack Overflow", "https://stackoverflow.com/search?q="],
+  ["Math Stack Exchange", "https://math.stackexchange.com/search?q="],
   ["Reddit", "https://www.reddit.com/search/?q="],
   ["Google", "https://www.google.com/search?q="],
 ];
@@ -120,18 +129,25 @@ export async function lookup(form) {
   region.innerHTML = '<p class="researching">Pesquisando fontes…</p>' + links;
   let sources = [];
   try {
-    if (fields.get("mode") === "web")
-      sources = uniqueSources(
-        await lookupNews(
-          q,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
-        ).catch(() => []),
-        4,
-      );
-    if (!sources.length && !controller.signal.aborted)
+    const mode = fields.get("mode");
+    sources = uniqueSources(
+      await lookupNews(
+        q,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
+        mode,
+      ).catch(() => []),
+      5,
+    );
+    if (
+      !sources.length &&
+      !controller.signal.aborted &&
+      ["web", "academic"].includes(mode) &&
+      !window.RxAndroid &&
+      routeSearch(q, mode) !== "off"
+    )
       sources = await publicSearch(
         q,
-        fields.get("mode"),
+        mode,
         AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
       );
   } catch {}

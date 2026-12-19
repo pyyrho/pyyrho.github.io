@@ -1,3 +1,10 @@
+import {
+  parseFiles,
+  fileText,
+  pathAllowed,
+  workspaceExample,
+  maxWorkspace,
+} from "./workspace.js";
 import { miniSpec, visualSpec } from "./creative.js";
 import { searchTurn } from "./research.js";
 // A project lives inside one conversation. A completed version is immutable.
@@ -9,6 +16,13 @@ export const formats = {
     ext: "html",
     label: "HTML e CSS · ZIP",
     help: "Uma página HTML completa com <!doctype html>, viewport, CSS interno, estrutura semântica e responsiva. Use imagens SVG internas e interações nativas como details, sem scripts, dependências ou formulários externos. Feche body e html.",
+  },
+  workspace: {
+    name: "Estúdio de código",
+    icon: "code",
+    ext: "text",
+    label: "Vários arquivos · Prévia · ZIP",
+    help: "Entregue dentro de um só bloco text, de 1 a 12 arquivos de texto. Comece cada arquivo com uma linha @@file seguida de espaço e caminho, por exemplo @@file index.html. Na linha seguinte escreva o conteúdo, sem cercas internas. Para uma página comum, use index.html e estilo.css ligados com link rel=stylesheet. Caminhos relativos com letras latinas sem acentos, números, hífen, barra ou sublinhado. Extensões html css js jsx ts tsx java py md txt json. Se pedirem Java, Python, React ou backend, use o idioma e a estrutura corretos e inclua instruções no README.md. Não coloque segredos, vendas, pagamentos reais ou credenciais. O app só mostra HTML e CSS estáticos e executa Python simples isolado por ação do usuário. Para Python simples com vários arquivos, use main.py e módulos .py na raiz, sem pacotes externos. JS, React, Java e serviços exigem ambiente externo. Não afirme ter executado, instalado, testado ou publicado.",
   },
   report: {
     name: "Relatório de pesquisa",
@@ -76,7 +90,7 @@ export const formats = {
 };
 export const validKind = (v) =>
   typeof v === "string" && Object.hasOwn(formats, v);
-export const maxSource = 36000;
+export const maxSource = maxWorkspace;
 const clean = (s) =>
   s
     .toLowerCase()
@@ -112,6 +126,20 @@ export function detectProject(text, active = "") {
     )
   )
     return "";
+  // Respect the requested deliverable even if its subject is a language.
+  const deliverable = start.match(
+    /\b(site|pagina web|aplicativo|app|codigo|programa|sistema|projeto|estudio de codigo|backend|jogo|api|java|react|python|apresentacao|slides?|powerpoint|pptx|planilha|tabela em excel|csv|xlsx|spreadsheet|documento?|relatorio|pdf|docx|quiz|imagem|logo|banner|foto|video|prompt|texto|mensagem|resumo|roteiro|ideias?|tutorial|post|lista|icone|perguntas?)\b/,
+  )?.[1];
+  if (
+    (!deliverable ||
+      /^(?:site|pagina web|aplicativo|app|codigo|programa|sistema|projeto|estudio de codigo|backend|jogo|api|java|react|python)$/.test(
+        deliverable,
+      )) &&
+    /\b(?:java|react|jsx|tsx|node\.?js|typescript|vue|backend|back-end|spring boot|flask|django|varios arquivos|multiplos arquivos|arquivos separados|projeto com arquivos|estudio de codigo|html e css separados|html css e javascript|site com varias paginas)\b/.test(
+      start,
+    )
+  )
+    return "workspace";
   const object = start
     .slice(0, 100)
     .match(
@@ -120,7 +148,8 @@ export function detectProject(text, active = "") {
   if (!object) return "";
   const word = object[1];
   if (word.startsWith("relatorio ")) return "report";
-  if (/^(site|website|landing|pagina)/.test(word)) return "site";
+  if (/^(site|website|landing|pagina)/.test(word))
+    return /\b(?:javascript|js|python)\b/.test(start) ? "workspace" : "site";
   if (/^(apresentacao|slide|powerpoint|pptx)/.test(word)) return "slides";
   if (/^(planilha|tabela|csv|xlsx|spreadsheet)/.test(word)) return "sheet";
   if (/^(document|relatorio|pdf|docx)/.test(word)) return "document";
@@ -141,6 +170,7 @@ export function detectProject(text, active = "") {
   return word === "python" ? "python" : "";
 }
 export function sample(kind) {
+  if (kind === "workspace") return workspaceExample;
   return {
     site: `<!doctype html>
 <html lang="pt-BR">
@@ -301,6 +331,7 @@ export function checkSource(kind, s) {
     s.length > maxSource
   )
     throw Error("Use de 1 a 36.000 caracteres.");
+  if (kind === "workspace") parseFiles(s);
   if (kind === "mini") miniSpec(s);
   if (kind === "visual") visualSpec(s);
   if (
@@ -324,6 +355,58 @@ export function extractProject(kind, text) {
   const blocks = Array.from(
     text.matchAll(/^(`{3,}|~{3,})[ \t]*(\S*)[^\n]*\n([\s\S]*?)^\1[ \t]*\r?$/gm),
   );
+  if (kind === "workspace") {
+    try {
+      // A completed first file does not mean the rest of a streamed answer
+      // arrived. Keep the whole partial reply available for continuation.
+      if (
+        blocks.length > 12 ||
+        (text.match(/^(?:`{3,}|~{3,})/gm)?.length || 0) !== 2 * blocks.length
+      )
+        return null;
+      let source;
+      if (!blocks.length) {
+        if (!text.trim().startsWith("@@file ") || /^(?:```|~~~)/m.test(text))
+          return null;
+        source = text.trim();
+      } else if (
+        blocks.length === 1 &&
+        blocks[0][3].trim().startsWith("@@file ")
+      )
+        source = blocks[0][3].trim();
+      else {
+        const files = blocks.map((m) => {
+          const parts = m[0]
+            .split("\n", 1)[0]
+            .replace(/^([`~]{3,})/, "")
+            .trim()
+            .split(/\s+/);
+          const name = parts.at(-1).replace(/^file=/, "");
+          const path = pathAllowed(name)
+            ? name
+            : parts.length === 1
+              ? {
+                  html: "index.html",
+                  css: "estilo.css",
+                  java: "Main.java",
+                  js: "main.js",
+                  javascript: "main.js",
+                  python: "main.py",
+                  jsx: "App.jsx",
+                  tsx: "App.tsx",
+                }[parts[0]]
+              : "";
+          if (!pathAllowed(path)) throw Error("nome");
+          return { path, content: m[3].trim() };
+        });
+        source = fileText(files);
+      }
+      checkSource(kind, source);
+      return source;
+    } catch {
+      return null;
+    }
+  }
   if (blocks.length > 1) return null;
   let source = blocks[0]?.[3]?.trim() || "";
   if (!blocks.length && !/^(?:```|~~~)/m.test(text) && kind === "site")
@@ -397,6 +480,7 @@ export function projectSearch(messages, files, newReport = false) {
 }
 
 const mapping = {
+  workspace: "zip",
   document: "docx",
   report: "docx",
   site: "zip",

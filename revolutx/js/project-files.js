@@ -1,3 +1,4 @@
+import { parseFiles } from "./workspace.js";
 import {
   exportsFor,
   formats,
@@ -288,10 +289,17 @@ export async function download(kind, source, ext, title, sources = []) {
       type = "text/html;charset=utf-8";
       break;
     case "zip":
-      data = pack({
-        "index.html": source,
-        ...(refs ? { "fontes.txt": refs.trim() } : {}),
-      });
+      data =
+        kind === "workspace"
+          ? pack(
+              Object.fromEntries(
+                parseFiles(source).map((f) => [f.path, f.content]),
+              ),
+            )
+          : pack({
+              "index.html": source,
+              ...(refs ? { "fontes.txt": refs.trim() } : {}),
+            });
       type = "application/zip";
       break;
     case "csv":

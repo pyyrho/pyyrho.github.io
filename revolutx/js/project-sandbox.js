@@ -84,6 +84,9 @@ function interpreter() {
         if (out.length + s.length > 15000) throw Error("Saída muito longa.");
         out += s;
       };
+      // Files are strings inside a new worker, never URLs or host paths.
+      // Only root-level .py modules are exposed. Built-ins stay authoritative.
+      const modules = new Map(data.modules);
       Sk.configure({
         output: write,
         execLimit: 4000,
@@ -92,6 +95,29 @@ function interpreter() {
           throw Error("Defina os valores no código antes de executar.");
         },
         read: (name) => {
+          const file = /^(?:\.\/|src\/lib\/)?([a-zA-Z]\w{0,80}\.py)$/.exec(
+            name,
+          )?.[1];
+          if (
+            file &&
+            modules.has(file) &&
+            ![
+              "sys.py",
+              "os.py",
+              "builtins.py",
+              "browser.py",
+              "document.py",
+              "javascript.py",
+            ].includes(file) &&
+            !["src/lib/", "src/builtin/"].some((base) =>
+              [
+                file,
+                file.slice(0, -3) + ".js",
+                file.slice(0, -3) + "/__init__.py",
+              ].some((lib) => Object.hasOwn(Sk.builtinFiles.files, base + lib)),
+            )
+          )
+            return modules.get(file);
           if (
             !/^src\/(?:lib|builtin)\/(?:math|random|time|re|collections|itertools|operator|string|functools|copy|keyword|sys|_collections|_random|__future__)(?:\/__init__)?\.(?:js|py)$/.test(
               name,
@@ -104,7 +130,7 @@ function interpreter() {
       });
       try {
         await Sk.misceval.asyncToPromise(() =>
-          Sk.importMainWithBody("<projeto>", false, data, true),
+          Sk.importMainWithBody("<projeto>", false, data.code, true),
         );
         postMessage(
           out || "Concluído sem saída. Use print() para exibir um resultado.",
@@ -118,7 +144,7 @@ function interpreter() {
   };
 }
 let libraries;
-export function runPython(program, container, done) {
+export function runPython(program, container, done, files = []) {
   const frame = document.createElement("iframe"),
     { port1, port2 } = new MessageChannel(),
     abort = new AbortController();
@@ -167,7 +193,17 @@ export function runPython(program, container, done) {
       frame.contentWindow.postMessage(
         {
           runtime: libraries + "\n;(" + interpreter.toString() + ")();",
-          program,
+          program: {
+            code: program,
+            modules: files
+              .filter(
+                (f) =>
+                  /^[a-zA-Z]\w{0,80}\.py$/.test(f.path) &&
+                  typeof f.content === "string",
+              )
+              .slice(0, 12)
+              .map((f) => [f.path, f.content]),
+          },
         },
         "*",
         [port2],

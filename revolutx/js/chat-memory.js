@@ -59,12 +59,48 @@ export function memoryCommand(input) {
   return { kind: "save", value };
 }
 
+// Topic aliases only affect ranking of explicitly saved notes and passages.
+// They are never added to outbound lookups, nor saved as new memories.
+const families = [
+  "fundamentos zfc mltt hott conjuntista univalencia fundacoes",
+  "logica logicos proposicoes proposicional proposicao predicados deducao inferencia semantica premissas",
+  "calculo derivadas derivada integrais integral taylor diferenciacao limites",
+  "geometria triangulos poligonos euclidiana angulos circunferencia",
+  "programacao codigo programar depurar compilador sintaxe debug",
+  "android apk webview smartphone celular",
+  "frontend site html css react javascript pagina layout responsivo",
+  "backend servidor django flask express endpoints",
+  "livro livros obra autor autora leitura capitulo edicao literatura",
+  "estudo vestibular provas revisar exercicios simulados questoes pratica",
+  "pesquisa bibliografia referencias estudos artigos fontes doi",
+];
+const tags = new Map(
+  families.flatMap((line, group) =>
+    line.split(" ").map((term) => [term, group]),
+  ),
+);
+export function relatedTopics(input) {
+  return new Set(
+    (fold(input).match(/[a-z]{3,}/g) || [])
+      .filter((t) => tags.has(t))
+      .map((t) => tags.get(t)),
+  );
+}
+export function topicScore(topics, text) {
+  if (!topics.size) return 0;
+  let matches = 0;
+  for (const t of relatedTopics(text)) if (topics.has(t)) matches++;
+  return matches;
+}
 export function chooseNotes(memories, query, max = 5500) {
   const words = new Set(fold(query).match(/[\p{L}\d]{4,}/gu) || []);
+  const topics = relatedTopics(query);
   const ranked = memories
-    .filter((m) => m.enabled && typeof m.text === "string")
+    .filter(
+      (m) => m.enabled && typeof m.text === "string" && !sensitive(m.text),
+    )
     .map((m, index) => {
-      let score = 0;
+      let score = topicScore(topics, m.text) * 1.5;
       for (const word of new Set(fold(m.text).match(/[\p{L}\d]{4,}/gu)))
         if (words.has(word)) score++;
       return { index, score, text: m.text };

@@ -9,6 +9,20 @@ let backend = local ? location.origin : workerOrigin,
   billing = false,
   billingApex = false;
 let mail = false;
+let catalogReady = false;
+let projectReplyReady = false;
+export const canRecoverReply = () =>
+  projectReplyReady && !!savedSession()?.token;
+export async function recoverProjectReply(id) {
+  if (!canRecoverReply()) return { state: "unavailable" };
+  return (
+    await api("project-reply", {
+      method: "POST",
+      body: { id },
+      signal: AbortSignal.timeout(10000),
+    })
+  ).json();
+}
 export let batchSync = false;
 export const hasRecoveryMail = () => mail;
 let features = {},
@@ -133,18 +147,19 @@ export const hasHostedEngine = () => ready;
 export const hasPlanBackend = () => Boolean(backend);
 export const hasBilling = (tier = "prisma") =>
   tier === "apex" ? billingApex : billing;
-export async function lookupNews(query, signal) {
-  if (!backend) return [];
+export async function lookupNews(query, signal, mode = "web") {
+  if (!backend || (mode !== "web" && !catalogReady)) return [];
   const response = await fetch(backend + "/api/lookup", {
     method: "POST",
     credentials: "omit",
     redirect: "error",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, mode }),
   });
   if (!response.ok) return [];
-  const { sources } = await response.json();
+  const { sources, mode: returned } = await response.json();
+  if ((returned ?? "web") !== mode) return [];
   return Array.isArray(sources) ? sources : [];
 }
 export async function discoverWorker() {
@@ -174,6 +189,8 @@ export async function discoverWorker() {
     if ([3, 4].includes(status.version) && status.service === "revolutx-ai") {
       googleId = status.googleClientId || "";
       features = status.tools || {};
+      catalogReady = Number(status.researchVersion) >= 6;
+      projectReplyReady = status.projectReply === true;
       backend = url.origin;
       ready = status.ready === true;
       mail = status.recoveryEmail === true;

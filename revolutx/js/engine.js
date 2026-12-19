@@ -1,6 +1,11 @@
 import { attachmentText } from "./attachments.js";
 import { keyTerms } from "./evidence.js";
-import { chooseNotes, sensitive } from "./chat-memory.js";
+import {
+  chooseNotes,
+  sensitive,
+  relatedTopics,
+  topicScore,
+} from "./chat-memory.js";
 import { modes } from "./catalog.js";
 import { hostedReply } from "./hosting.js";
 
@@ -17,7 +22,8 @@ function recall(messages, end, query, budget) {
         w,
       ),
   );
-  if (!terms.length) return "";
+  const topics = relatedTopics(query);
+  if (!terms.length && !topics.size) return "";
   const matches = [];
   for (let i = end; i >= Math.max(0, end - 300); i--) {
     const m = messages[i];
@@ -37,23 +43,25 @@ function recall(messages, end, query, budget) {
     const hits = terms
       .map((t) => text.indexOf(t))
       .filter((index) => index >= 0);
+    const related = topicScore(topics, text);
     if (
-      !hits.length ||
-      (hits.length === 1 &&
-        !terms.some((t) => t.length >= 6 && text.includes(t)))
+      !related &&
+      (!hits.length ||
+        (hits.length === 1 &&
+          !terms.some((t) => t.length >= 6 && text.includes(t))))
     )
       continue;
-    const start = Math.max(0, Math.min(...hits) - 230);
+    const start = hits.length ? Math.max(0, Math.min(...hits) - 230) : 0;
     matches.push({
       i,
-      score: hits.length,
+      score: 2 * hits.length + related,
       text: m.text.slice(start, start + 850),
     });
   }
   const selected = matches
     .sort((a, b) => b.score - a.score || b.i - a.i)
     .slice(0, 3)
-    .reverse();
+    .sort((a, b) => a.i - b.i);
   return selected.length
     ? (
         "\nTrechos antigos da pessoa nesta conversa, possivelmente superados. Priorize o pedido atual.\n" +

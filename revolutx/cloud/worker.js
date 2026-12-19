@@ -1,3 +1,4 @@
+import { publicCatalogs, searchCatalog } from "./catalogs.js";
 import { research } from "./search.js";
 import { routeSearch, searchQuery } from "../js/research.js";
 import { exchangeAndroid } from "./android-login.js";
@@ -180,9 +181,10 @@ export default {
             : {}),
           googleClientId: env.GOOGLE_CLIENT_ID || "",
           ready,
-          researchVersion: 5,
+          researchVersion: 6,
+          projectReply: true,
           calendarVersion: 2,
-          agentVersion: 1,
+          agentVersion: 2,
           androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),
           recoveryEmail: mailReady(env),
@@ -196,6 +198,7 @@ export default {
             "/api/auth/android-start",
             "/api/auth/android-finish",
             "/api/chat",
+            "/api/project-reply",
             "/api/lookup",
             "/api/image",
             "/api/audio",
@@ -263,9 +266,19 @@ export default {
             typeof input?.query === "string" ? searchQuery(input.query) : "";
           if (!q || routeSearch(q, "web") === "off")
             throw new ServiceError(400, "query", "Informe um assunto público.");
-          res = Response.json({
-            sources: await research(q, "web", "essential", {}),
-          });
+          const mode = input?.mode ?? "web";
+          if (!["web", "academic", ...publicCatalogs].includes(mode))
+            throw new ServiceError(
+              400,
+              "mode",
+              "Selecione uma base de pesquisa.",
+            );
+          const sources = publicCatalogs.includes(mode)
+            ? await searchCatalog(q, mode, AbortSignal.timeout(7000)).catch(
+                () => [],
+              )
+            : await research(q, mode, "essential", {});
+          res = Response.json({ mode, sources });
         } else if (
           url.pathname === "/api/auth/android-start" ||
           url.pathname === "/api/auth/android-finish"
@@ -403,6 +416,7 @@ export default {
           } else {
             if (
               path === "/api/security" ||
+              path === "/api/project-reply" ||
               path === "/api/sandbox" ||
               path === "/api/profile" ||
               path === "/api/owner-plan" ||
@@ -481,6 +495,17 @@ export default {
           if (path === "/api/profile" && method === "POST")
             body = await limitedBody(request, 105000);
           if (url.pathname === "/api/chat") body = await chatBody(request);
+          if (path === "/api/project-reply") {
+            const input = await (
+              await limitedBody(request, 192)
+            )
+              .text()
+              .then(JSON.parse)
+              .catch(() => null);
+            if (typeof input?.id !== "string" || !uuidPattern.test(input.id))
+              throw new ServiceError(400, "invalid", "Identificador inválido.");
+            body = JSON.stringify({ id: input.id });
+          }
           if (["/api/image", "/api/audio"].includes(url.pathname)) {
             const mediaId = request.headers.get("X-Request-Id") || "";
             if (!uuidPattern.test(mediaId))

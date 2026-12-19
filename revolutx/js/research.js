@@ -90,6 +90,7 @@ export function factPlan(text, now = Date.now()) {
 // These are about the current session or private input, not public events.
 // An urgent request for help must never fail with "no sources".
 function localTurn(q) {
+  if (/^(?:agora |e |mais uma vez )?(?:sem (?:usar )?(?:simbolos|latex|notacao|formulas|siglas)|(?:com |em )(?:texto puro|ascii|latex|simbolos|notacao formal|outras palavras)|so (?:com (?:o )?teclado|o resultado|a resposta)|(?:mais |bem )?(?:curto|simples|direto|resumido))[\s.!?]*$/.test(q)) return true;
   if (
     /\b(?:quero me matar|quero morrer|vou me machucar|estou em perigo|nao consigo respirar|nao esta respirando|estou (?:com )?(?:muita )?dor no peito|me ajude agora estou em risco)\b/.test(
       q,
@@ -192,7 +193,7 @@ export function routeSearch(text, mode = "auto") {
       q,
     );
   if (
-    /\b(?:sep|philpapers|arxiv|crossref|doi|pubmed|europe pmc|papers?|preprints?|bibliograf\w*|meta.analise\w*)\b/.test(
+    /\b(?:sep|philpapers|arxiv|openalex|semantic scholar|crossref|doi|pubmed|europe pmc|papers?|preprints?|bibliograf\w*|meta.analise\w*)\b/.test(
       q,
     ) ||
     (scholarly &&
@@ -204,7 +205,7 @@ export function routeSearch(text, mode = "auto") {
     return "academic";
   if (
     explicit ||
-    /\b(?:noticias?|atualmente|atual|atuais|atualizad\w*|recent\w*|mais nov\w*|cotacao|preco|previsao|clima|placar|eleic\w*|presidente|governador|prefeito|ceo|fontes? confiaveis|referencias|links?|lei|legislacao|dosagem|contraindicacao|sintomas|bula|vigente\w*|lancamento\w*|current|latest|today|ainda (?:existe|funciona|esta em atividade))\b/.test(
+    /\b(?:novidades? (?:sobre|de|do|da|no|na)|noticias?|atualmente|atual|atuais|atualizad\w*|recent\w*|mais nov\w*|cotacao|preco|previsao|clima|placar|eleic\w*|presidente|governador|prefeito|ceo|fontes? confiaveis|referencias|links?|lei|legislacao|dosagem|contraindicacao|sintomas|bula|vigente\w*|lancamento\w*|current|latest|today|ainda (?:existe|funciona|esta em atividade))\b/.test(
       q,
     )
   )
@@ -433,6 +434,10 @@ export function classify(url) {
   if (host === "europepmc.org") return "Índice científico";
   if (host === "plato.stanford.edu") return "Enciclopédia acadêmica";
   if (host === "philpapers.org") return "Índice de filosofia";
+  if (host === "openlibrary.org") return "Catálogo de livros";
+  if (host === "github.com") return "Repositório de código";
+  if (host === "stackoverflow.com" || host.endsWith(".stackexchange.com")) return "Discussão técnica";
+  if (["semanticscholar.org","openalex.org","pubmed.ncbi.nlm.nih.gov"].includes(host)) return "Índice científico";
   if (host === "arxiv.org") return "Repositório de preprints";
   if (host === "reddit.com" || host.endsWith(".reddit.com"))
     return "Relato da comunidade";
@@ -523,7 +528,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "Revolutx/12.3 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "Revolutx/12.4 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

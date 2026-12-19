@@ -283,6 +283,7 @@ final class StudioControls {
     String[] kinds = {
       "chat",
       "site",
+      "workspace",
       "document",
       "sheet",
       "slides",
@@ -297,6 +298,7 @@ final class StudioControls {
     String[] captions = {
       "Nova conversa",
       "Site",
+      "Estúdio de código",
       "Documento",
       "Planilha",
       "Apresentação",
@@ -311,6 +313,7 @@ final class StudioControls {
     String[] hints = {
       "Comece com uma pergunta",
       "HTML e CSS com prévia",
+      "Vários arquivos, prévia e ZIP",
       "Texto, fórmulas e PDF",
       "Dados, gráficos e Excel",
       "Slides e PowerPoint",
@@ -325,6 +328,7 @@ final class StudioControls {
     int[] images = {
       R.drawable.chat,
       R.drawable.web,
+      R.drawable.code,
       R.drawable.document,
       R.drawable.grid,
       R.drawable.screen,

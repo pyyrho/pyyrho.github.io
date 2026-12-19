@@ -9,6 +9,7 @@ import {
   relevantDates,
   uniqueSources,
   searchQuery,
+  routeSearch,
 } from "../js/research.js";
 import {
   googleNews,
@@ -18,7 +19,14 @@ import {
 } from "./current.js";
 import { resultPlan, rankOutcomes } from "./outcomes.js";
 import { assess } from "../js/evidence.js";
+import { catalogRequest, searchCatalog } from "./catalogs.js";
 const named = [
+  [/\bopenalex\b/i, "openalex.org"],
+  [/\bsemantic scholar\b/i, "semanticscholar.org"],
+  [/\bopen library\b/i, "openlibrary.org"],
+  [/\bstack overflow\b/i, "stackoverflow.com"],
+  [/\bmath(?:ematics)? stack exchange\b/i, "math.stackexchange.com"],
+  [/\b(?:no|do|pelo|via|em|site:)\s*github\b/i, "github.com"],
   [/philpapers/i, "philpapers.org"],
   [/\bSEP\b|stanford encyclopedia/i, "plato.stanford.edu"],
   [/arxiv/i, "arxiv.org"],
@@ -173,16 +181,34 @@ function restricted(rows, domains) {
 export async function research(text, mode, tier, env) {
   if (mode === "off") return [];
   const q = searchQuery(text);
-  if (!q) return [];
+  if (!q || routeSearch(q, "web") === "off") return [];
+  // Public discovery never grants access to personal repositories or files.
+  if (
+    /\bgithub\b/i.test(q) &&
+    /\b(?:meus? (?:arquivos?|projetos?|reposit[óo]rios?)|(?:reposit[óo]rios?|projetos?) privados?)\b/i.test(
+      q,
+    )
+  )
+    return [];
   const limit = plans[tier].sources,
     domains = domainsFor(q, mode);
+  const deadline = AbortSignal.timeout(13500);
+  const budget = (ms) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
+  const direct = mode === "community" ? null : catalogRequest(q);
+  if (direct && domains.length <= 1 && !factPlan(q).fresh) {
+    const rows = await searchCatalog(
+      direct.topic,
+      direct.kind,
+      budget(4600),
+    ).catch(() => []);
+    if (rows.length) return rows.slice(0, limit);
+    if (!domains.length && direct.kind === "github") domains.push("github.com");
+  }
   const openWeb = mode === "web" && !domains.length;
   const plan = openWeb ? resultPlan(factPlan(q)) : factPlan(q);
   const outcome = plan.outcome;
   const candidates = [],
     wanted = plan.fresh ? Math.min(limit * 2 + 2, 14) : limit;
-  const deadline = AbortSignal.timeout(13500);
-  const budget = (ms) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
   const signal = budget(4600);
   const indexed = credential(env, "tavily");
   const google = credential(env, "serper");

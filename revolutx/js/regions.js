@@ -25,9 +25,25 @@ function merge(node, next) {
     node.placeholder = next.placeholder;
     return;
   }
+  if (
+    node.classList.contains("rx-screen") &&
+    next.classList.contains("rx-screen")
+  )
+    return;
+  if (node.dataset.rxView && node.dataset.rxView === next.dataset.rxView)
+    return;
   // Preserve the live WebGL canvas, its drawing buffer and animation clock.
-  if (node.classList.contains("sculpt") && next.classList.contains("sculpt")) return;
-  if (node.dataset.planSymbol || node.dataset.art || (node.dataset.photo && node.dataset.photo === next.dataset.photo && node.querySelector("img")) || node.isEqualNode(next)) return;
+  if (node.classList.contains("sculpt") && next.classList.contains("sculpt"))
+    return;
+  if (
+    node.dataset.planSymbol ||
+    node.dataset.art ||
+    (node.dataset.photo &&
+      node.dataset.photo === next.dataset.photo &&
+      node.querySelector("img")) ||
+    node.isEqualNode(next)
+  )
+    return;
   for (const name of node.getAttributeNames()) {
     if (
       !next.hasAttribute(name) &&

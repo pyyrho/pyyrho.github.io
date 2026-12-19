@@ -1,6 +1,8 @@
+import { specFrom, widget, plainWidgets } from "./adaptive.js";
 import { installMath } from "./math.js";
 import { esc } from "./icons.js";
 import { trustedUrl } from "./research.js";
+const visualBlock = /^[ \t]*(?:`{3,}|~{3,})[ \t]*rx-ui[ \t]*\r?$/im;
 const md = globalThis.markdownit?.({
   html: false,
   breaks: true,
@@ -171,10 +173,80 @@ if (md) {
   };
   md.core.ruler.after("inline", "research_citations", researchTokens);
   const fence = md.renderer.rules.fence;
-  md.renderer.rules.fence = (tokens, index, ...args) =>
-    '<div class="code-block"><button type="button" class="copy-code">Copiar código</button>' +
-    fence(tokens, index, ...args) +
-    "</div>";
+  md.renderer.rules.fence = (tokens, index, options, env, self) => {
+    const t = tokens[index];
+    if (t.info.trim().toLowerCase() === "rx-ui") {
+      if (env.drawn++) return "";
+      const spec = specFrom(t.content);
+      if (spec) return widget(spec, env.links);
+      // Never flash protocol fragments while the card is streaming.
+      return env.streaming
+        ? '<small class="rx-loading" role="status">Preparando visualização…</small>'
+        : '<small class="rx-loading">Não foi possível montar a visualização.</small>';
+    }
+    return (
+      '<div class="code-block"><button type="button" class="copy-code">Copiar código</button>' +
+      fence(tokens, index, options, env, self) +
+      "</div>"
+    );
+  };
+  // Keep a normal two-column table readable even if the model has no UI
+  // support. Offer a chart only for simple quantities with matching units.
+  md.renderer.rules.table_close = (tokens, index, options, env, self) => {
+    const end = self.renderToken(tokens, index, options);
+    if (env.streaming || env.drawn || env.explicit) return end;
+    let begin = index;
+    while (
+      begin > 0 &&
+      index - begin < 210 &&
+      tokens[begin].type !== "table_open"
+    )
+      begin--;
+    const cells = tokens.slice(begin, index).filter((t) => t.type === "inline");
+    if (
+      tokens[begin].type !== "table_open" ||
+      cells.length < 6 ||
+      cells.length > 38 ||
+      cells.length % 2 ||
+      tokens.slice(begin, index).filter((t) => t.type === "th_open").length !==
+        2 ||
+      cells.some(
+        (c) => c.children.length !== 1 || c.children[0].type !== "text",
+      )
+    )
+      return end;
+    let unit = null;
+    const labels = [],
+      values = [];
+    for (let i = 2; i < cells.length; i += 2) {
+      const m = cells[i + 1].content
+        .trim()
+        .match(/^(R\$ ?)?([+-]?\d+(?:,\d{1,4})?)\s*(%|km|s|h|kg|g|m|cm|L)?$/);
+      if (!m || (m[1] && m[3])) return end;
+      const u = (m[1] || m[3] || "").trim();
+      if (unit !== null && unit !== u) return end;
+      unit = u;
+      labels.push(cells[i].content);
+      values.push(Number(m[2].replace(",", ".")));
+    }
+    const o = specFrom(
+      JSON.stringify({
+        type: "chart",
+        title: cells[1].content,
+        labels,
+        values,
+        unit,
+      }),
+    );
+    if (!o) return end;
+    env.drawn++;
+    return (
+      end +
+      '<details class="rx-table-toggle"><summary>Explorar gráfico</summary>' +
+      widget(o) +
+      "</details>"
+    );
+  };
 }
 export function renderReply(text, sources, streaming = false) {
   const allowed = new Set(
@@ -183,15 +255,30 @@ export function renderReply(text, sources, streaming = false) {
       : [],
   );
   if (!md) return esc(allowed.size ? cleanProse(text) : text);
-  return md.render(text, { allowed, streaming });
+  return md.render(text, {
+    allowed,
+    streaming,
+    drawn: 0,
+    explicit: visualBlock.test(text),
+    links: Array.isArray(sources)
+      ? sources.slice(0, 10).map((r) => trustedUrl(r?.url))
+      : [],
+  });
 }
 export function messageText(message) {
   if (!message?.text) return "";
-  if (message.role !== "assistant" || !message.sources?.length)
+  if (
+    message.role !== "assistant" ||
+    (!message.sources?.length && !visualBlock.test(message.text))
+  )
     return message.text;
   const template = document.createElement("template");
   template.innerHTML = renderReply(message.text, message.sources);
   const root = template.content;
+  root
+    .querySelectorAll(".rx-table-toggle,.rx-loading")
+    .forEach((el) => el.remove());
+  plainWidgets(root);
   // Keep one original source instead of both MathML and visual glyphs.
   root
     .querySelectorAll(".rx-math[data-tex]")

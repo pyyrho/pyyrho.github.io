@@ -2,13 +2,34 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Projetos e Android na versão 12.3
+## Projetos e Android na versão 12.4
+
+No site, abra **Projetos → Criar projeto → Estúdio de código**. No APK, toque em **Criar → Estúdio de código**. Para testar sem gastar uma mensagem, use o modelo **Orla** em Projetos. O editor aceita até 12 arquivos de texto e 36.000 caracteres no total. Selecione o arquivo para editar, adicione arquivos com **+** e baixe o conjunto em ZIP. Na prévia de um site com várias páginas, o seletor alterna entre os arquivos HTML.
+
+Abra **Console do projeto** na prévia do editor de vários arquivos. Use `ls` para listar arquivos, `cat index.html` para ler um deles, `check` para verificar a estrutura, `python main.py` para rodar Python básico com módulos locais e `clear` para limpar a saída. Esses comandos trabalham apenas com os arquivos do projeto atual e não gastam mensagens.
+
+Durante a criação, o chat mostra o arquivo em andamento, o número de linhas e a última gravação confirmada no aparelho. Ao fechar a aba ou o aplicativo durante a geração, abra **Projetos** no mesmo perfil e aparelho. Se houver um rascunho interrompido, abra-o. Com a conta Revolutx, tente primeiro **Recuperar resposta** quando o botão estiver disponível. Se o servidor já tiver concluído o pedido e ainda guardar a resposta, ela volta sem nova geração, inclusive com a cota esgotada. A cópia temporária expira em até 15 minutos. Se o pedido ainda estiver em andamento, tente recuperar mais tarde.
+
+Para gerar o restante de um projeto, toque em **Continuar projeto** ou envie “Continue de onde parou”. Cada retomada usa uma mensagem disponível e mantém a pesquisa externa desligada para o rascunho. Se preferir, abra **Continuar em etapas** e escolha **Usar até 3 mensagens**. A opção vale só para essa retomada. Uma nova etapa só começa se o arquivo ainda estiver incompleto, houver progresso e a conversa continuar visível. A cota, uma falha ou o comando de parar interrompem a sequência. Se a cota terminar, aguarde a renovação indicada na conta. A tarefa não continua sozinha com o aplicativo fechado.
+
+As gravações intermediárias são locais. Versões concluídas e interrupções registradas pelo chat seguem a sincronização do histórico da conta. A última parte ainda em trânsito pode se perder se o sistema encerrar o aplicativo. Apagar os dados locais pode remover rascunhos ainda sem sincronização.
+
+### Respostas interativas
+
+Quando os dados permitem, o chat pode mostrar um gráfico, uma função afim ou quadrática com controles de x e dos coeficientes, um simulador de custo linear, uma sequência de etapas, cartões de comparação ou perguntas de estudo. Tabelas simples de duas colunas com unidades compatíveis oferecem **Explorar gráfico**. Os controles funcionam no aparelho sem pedidos extras à IA. A interface usa componentes predefinidos e as fontes recebidas na resposta. Copiar e ouvir uma resposta inclui uma descrição em texto.
+
+Para estudar, experimente “Me teste com três questões de cálculo”. Quando a resposta incluir o exercício interativo, escolha uma alternativa por questão e confira a explicação. No final, é possível rever só os erros. O gabarito vem do modelo e pode conter enganos. Reabrir o histórico restaura o exercício original. As tentativas e os ajustes de gráficos ficam na tela atual.
+
+Em **Estúdio de código**, a prévia de páginas estáticas compatíveis oferece **Editar textos da página**. Altere o título ou o parágrafo, aplique na prévia e salve uma versão. Para arquivos com scripts e marcação complexa, use o editor de código.
+
+### Tipos de projeto
 
 Abra **Projetos** na navegação ou use **+ → Criar projeto** na conversa. **Modelo** abre um exemplo editável sem usar mensagens. **Salvar** cria uma versão e **Versões** permite recuperar uma anterior. As instruções pertencem à conversa do projeto. Uma edição pedida à IA usa a cota normal da conta e envia o arquivo atual e suas instruções ao modelo. O projeto não é publicado automaticamente.
 
 | Projeto | Como usar |
 | --- | --- |
 | Site | Edite HTML e CSS, alterne para a largura de celular, revise a estrutura e baixe HTML ou ZIP. |
+| Estúdio de código | Edite vários arquivos e baixe o ZIP. Confira HTML e CSS na prévia e execute um arquivo Python básico por vez com importação de módulos .py na raiz do projeto. Para compilar Java, React ou iniciar um servidor, use um ambiente externo. |
 | Documento e apresentação | Escreva em Markdown e baixe DOCX ou PPTX. A impressão em PDF preserva a aparência das fórmulas. |
 | Planilha | Cole dados com cabeçalho, compare colunas no gráfico e exporte CSV ou XLSX. |
 | Miniapp | Escolha quiz, jogo da memória ou tarefas. Edite os dados em JSON e baixe um HTML independente. Recarregar a página reinicia a partida ou as marcações. |
@@ -30,7 +51,9 @@ Os avisos locais de resposta são opcionais por perfil e funcionam com o process
 
 O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e cena 3D do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
-Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+
+Para conferir uma versão pronta sem modificar arquivos, execute `python3 android/stage.py --check` em `revolutx/`. O comando compara o conteúdo dos recursos do site com os incluídos no APK, verifica a ponte nativa e confere as versões, o tamanho e o SHA-256 do download. O preparo com `RX_STAGE_RELEASE=1` também recusa recursos divergentes antes de substituir o pacote. A assinatura é verificada pelo `apksigner` durante a compilação.
 
 ### Acesso e privacidade
 
@@ -87,17 +110,20 @@ Todos os planos usam o mesmo conjunto de verificações. O modelo de conversa, o
 
 O classificador em cloud/train.mjs aprende com 181 frases sintéticas em 12 categorias. Pesos de palavras e prefixos são ajustados pela frequência nos exemplos. Até duas categorias compatíveis recebem orientações adicionais. Há uma base geral para assuntos novos, ambiguidades, correções, instruções em material externo, risco e limites de capacidade. Esse treinamento só altera o classificador. Nenhum histórico pessoal alimenta o treino. As instruções reduzem erros, mas ainda dependem do modelo de conversa.
 
-O espaço de trabalho é temporário e restrito a cálculos. Aceita aritmética racional, diferenças de datas e estatísticas. Tabelas simples têm cabeçalho e até 500 linhas. Colunas ausentes, com texto ou separador de milhar ambíguo ficam de fora. Em uma pergunta numérica o modelo pode solicitar até cinco operações em uma rodada adicional. A resposta final usa a mesma reserva de mensagem, mesmo com duas chamadas ao motor. Falhas devolvem a reserva e a repetição com o mesmo identificador recupera o resultado disponível. O agente não tem terminal, acesso livre a arquivos, monitoramento contínuo ou controle do aparelho.
+A ferramenta de cálculo do servidor é temporária e separada do editor de projetos. Aceita aritmética racional, diferenças de datas e estatísticas. Tabelas simples têm cabeçalho e até 500 linhas. Colunas ausentes, com texto ou separador de milhar ambíguo ficam de fora. Em uma pergunta numérica o modelo pode solicitar até cinco operações em uma rodada adicional. A resposta final usa a mesma reserva de mensagem, mesmo com duas chamadas ao motor. Falhas devolvem a reserva e a repetição com o mesmo identificador recupera o resultado disponível. O agente não tem terminal, acesso livre a arquivos, monitoramento contínuo ou controle do aparelho.
+
+A seleção de contexto usa termos relacionados e trechos da própria conversa, além das lembranças habilitadas. A bateria local de 1.000 cenários combina exemplos sintéticos e verifica regras de contexto, saudações, escolha de pesquisa, cálculo, projetos, ferramentas, privacidade e componentes visuais. Ela roda sem chaves de API. A qualidade das respostas reais de cada modelo exige uma avaliação separada.
 
 Para reproduzir, execute a partir da pasta revolutx com Node 24.
 
 ```sh
 node cloud/train.mjs
 node cloud/train.mjs --check
+node cloud/benchmark.mjs
 node --test cloud/*.test.mjs
 ```
 
-A avaliação em cloud/assessment.test.mjs usa 48 enunciados separados para verificar a classificação. Ela não mede a taxa de acerto factual dos modelos. Os testes de integração simulam provedores externos. Em /api/status, agentVersion 1 identifica esta versão e tools.imageEdit indica suporte configurado a referências.
+A avaliação em cloud/assessment.test.mjs usa 48 enunciados separados para verificar a classificação. Ela não mede a taxa de acerto factual dos modelos. Os testes de integração simulam provedores externos. Em /api/status, agentVersion 2 identifica esta versão e tools.imageEdit indica suporte configurado a referências.
 
 Referências de arquitetura e avaliação
 * [OpenAI, agentes](https://developers.openai.com/api/docs/guides/agents-api/overview) e [avaliações](https://developers.openai.com/api/docs/guides/model-optimization)
@@ -107,13 +133,17 @@ Referências de arquitetura e avaliação
 
 ## Como funcionam as respostas
 
-**Ferramentas → Pesquisa** permite escolher Automática, Acadêmica, Web, Comunidade ou Desligada. O modo automático identifica indícios no texto da pergunta. Use um modo explícito para termos ambíguos. O Worker aplica as regras de pesquisa e o limite do plano. A aba **Pesquisa** também funciona sem login com Crossref, Wikipédia ou notícias do GDELT e oferece atalhos às bases originais.
+**Ferramentas → Pesquisa** permite escolher Automática, Acadêmica, Web, Comunidade ou Desligada. O modo automático identifica indícios no texto da pergunta. Use um modo explícito para termos ambíguos. O Worker aplica as regras de pesquisa e o limite do plano. A aba **Pesquisa** também funciona sem login. A partir da revisão 6 de pesquisa do servidor, a busca acadêmica usa Crossref e, em assuntos biomédicos, Europe PMC. Há consultas separadas a repositórios públicos no GitHub e a títulos de perguntas no Stack Overflow e no Mathematics Stack Exchange. Essas consultas usam só termos públicos, sem vincular contas. O site também pode usar Wikipédia e notícias do GDELT. Alguns serviços limitam ou suspendem temporariamente o acesso.
+
+O chat também pode consultar os catálogos diretamente. Experimente “Pesquise no GitHub repositórios de geometria computacional” ou “Procure no Stack Overflow perguntas sobre pandas merge”. Quando a lista pública já atende ao pedido, o servidor evita outra consulta a um buscador. Os resultados mostram fichas de repositórios ou títulos e etiquetas de perguntas. Para conferir o código ou o conteúdo de uma resposta, abra o link. O chat segue a cota normal de mensagens.
+
+Os links de OpenAlex, Semantic Scholar, Open Library, PhilPapers e arXiv abrem a busca na base escolhida. No chat, pedidos que citam essas bases podem restringir a pesquisa indexada ao domínio solicitado. Acesso a uma ficha bibliográfica não garante leitura do artigo completo.
 
 Uma consulta pode retomar termos de perguntas recentes na mesma conversa. O chat leva em conta o calendário de Brasília. Em “quem ganhou o GOTY esse ano?” e “e no ano passado?”, cada pergunta consulta a edição correspondente. O código não guarda o nome do vencedor. Uma consulta pontual depende da cobertura e do atraso dos índices. Pesquisar “agora” não cria monitoramento contínuo.
 
 Em perguntas recentes, os três planos consultam o Google Notícias e, se a chave já estiver configurada, a Pesquisa Google via Serper. Para a próxima partida de futebol, as agendas da ESPN e do Fixtur.es complementam a consulta quando é possível identificar a equipe. A rotina ignora confrontos já iniciados e datas provisórias não autorizam afirmar um horário. Em caso de evidência insuficiente, há no máximo uma busca básica na Tavily e consultas auxiliares a fontes públicas. A aba Pesquisa usa /api/lookup para fontes públicas, sem acesso às chaves. Os horários seguem Brasília. Serviços externos podem atrasar, limitar ou interromper resultados. O feed RSS do Google Notícias e as agendas esportivas não têm disponibilidade garantida. A interface mostra o link da notícia e o nome da publicação. Na pesquisa científica, Europe PMC complementa Crossref para temas biomédicos. A seleção considera a data, a edição, a fonte e outras publicações. Uma notícia sem data pode servir de contexto, mas não comprova uma atualização recente. As cotas de cada fornecedor são compartilhadas. [Créditos da Tavily](https://docs.tavily.com/documentation/api-credits) · [Custos da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
-A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 5` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O diagnóstico de leitura `/api/status?verify=search` informa separadamente se o Google Notícias está habilitado e se existe uma chave da Pesquisa Google via Serper. Ele não usa créditos nem revela chaves. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
+A interface e o Worker têm publicações separadas. Em `/api/status`, `researchVersion: 6` identifica o novo mecanismo. `tools.web` indica a presença de pelo menos uma chave de busca geral. Quando essa opção está desativada ainda existem bases públicas de cobertura limitada. O diagnóstico de leitura `/api/status?verify=search` informa separadamente se o Google Notícias está habilitado e se existe uma chave da Pesquisa Google via Serper. Ele não usa créditos nem revela chaves. O status descreve a configuração e não garante que o fornecedor aceitará a próxima chamada.
 
 Para perguntas sobre vencedores, eleições e placares, o servidor procura primeiro pelo evento e pela edição. Ele seleciona manchetes e trechos que informam o desfecho antes de limitar a quantidade de fontes do plano. Publicações do mesmo agregador são diferenciadas pelo veículo, e manchetes repetidas contam uma vez. Se a primeira busca de notícias responder sem indicar o resultado, o servidor tenta outra formulação. Uma data de publicação não basta para comprovar o resultado. O modelo recebe orientação para distinguir prévias e categorias e explicitar divergências.
 

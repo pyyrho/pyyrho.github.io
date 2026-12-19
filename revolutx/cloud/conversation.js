@@ -126,6 +126,52 @@ export function interpret(
       "Em lógica formal, especifique o sistema quando fizer diferença. Distinga o que é demonstrável pelas regras do que decorre semanticamente. A verdade de uma sentença é avaliada numa interpretação ou valoração e não exige observação empírica. Um argumento é válido quando não há interpretação que torne todas as premissas verdadeiras e a conclusão falsa. Uma única interpretação contrária basta para refutar a validade. Preserve o escopo da negação e a ordem dos quantificadores. Aplique só as distinções relevantes ao pedido, em linguagem adequada ao nível da pessoa.",
     );
   }
+  // Context cues may change how the answer is worded, never which private
+  // details leave the conversation or whether a tool can be invoked.
+  if (
+    /\b(?:hott|mltt|zfc|teoria dos tipos|teoria de tipos|fundamentos da matematica)\b/.test(
+      q,
+    )
+  ) {
+    hints.push(
+      "Quando a pergunta é sobre trocar fundamentos, explique o que muda na formalização de um objeto ou prova no contexto citado. Exemplo de contraste útil entre ZFC e teoria de tipos: pertinência a um conjunto e habitação de um tipo. Não reduza a resposta a expandir siglas, nem confunda a escolha da base com a obrigatoriedade de uma lógica única.",
+    );
+  }
+  if (
+    previous.length &&
+    q.length <= 320 &&
+    /^(?:e se |e no caso|nesse caso|e (?:entre |[no]s? )?(?:ele|ela|eles|elas|isso|essa|esse|aquele|aquela)\b|mas eu (?:quis dizer|disse)|nao[, ]+(?:eu |to |estou |quis )|a (?:primeira|segunda|terceira)\b|o (?:primeiro|segundo|terceiro)\b|qual (?:a diferenca|del[ae]s)|agora (?:com|sem|em)\b)/.test(
+      q,
+    )
+  ) {
+    hints.push(
+      "Resolva a referência pela última comparação, lista ou hipótese pertinente desta conversa. Se a pessoa trocou uma premissa, mantenha as outras condições e explique o efeito da troca. Uma correção de escopo substitui a interpretação anterior. Se houver duas leituras plausíveis que mudam o resultado, peça só a distinção necessária.",
+    );
+  }
+  if (
+    /\b(?:sem (?:usar )?(?:simbolos|notacao|latex)|so com (?:o )?teclado|texto puro|em ascii)\b/.test(
+      q,
+    )
+  )
+    hints.push(
+      "Respeite a notação pedida agora. Se for ASCII, escreva operadores com o teclado comum. Se pedir sem símbolos, explique só com palavras. Não use renderização LaTeX.",
+    );
+  if (
+    /\b(?:modo (?:de )?estudo|me teste|teste meus conhecimentos|questoes de multipla escolha|me faca perguntas|me pergunte)\b/.test(
+      q,
+    )
+  )
+    hints.push(
+      "Trate como sessão de estudo. Use a dificuldade indicada e os erros anteriores pertinentes. Verifique se há uma única alternativa válida e explique o motivo em linguagem acessível. Se o usuário pedir uma pergunta por vez, espere a resposta antes de prosseguir. Se ele não quiser gabarito, não o entregue.",
+    );
+  if (
+    /\b(?:apenas (?:uma )?dica|so (?:uma )?dica|nao (?:me )?de (?:a )?resposta|sem resolver)\b/.test(
+      q,
+    )
+  )
+    hints.push(
+      "Dê só a próxima pista útil. Não antecipe o resultado final nem a demonstração completa.",
+    );
   const asks =
     /[?？]/.test(q) ||
     /\b(?:por que|pq|oq|o que|qual|quais|quando|onde|quem|como|explique|explica|calcule|compare|resolva|analise|prove|demonstre|quanto|defina|me diga|liste|mostre|ajude|ajuda|me ensine|preciso)\b/.test(

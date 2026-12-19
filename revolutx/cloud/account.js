@@ -185,6 +185,25 @@ export class Ledger {
       resetsAt: (day + 1) * dayMs + offset,
     };
   }
+  // Consult only the authenticated account's existing, short-lived result.
+  // This path never reserves a message, extends retention or runs a provider.
+  projectReply(id, now = Date.now()) {
+    const row = this.sql
+      .exec(
+        "SELECT state,started,answer,sources FROM turns WHERE id=? AND started>?",
+        id,
+        now - 15 * 60000,
+      )
+      .toArray()[0];
+    if (row?.state === "pending" && row.started > now - leaseMs)
+      return { state: "pending" };
+    if (row?.state !== "done" || !row.answer) return { state: "unavailable" };
+    return {
+      state: "done",
+      answer: row.answer,
+      sources: row.sources ? JSON.parse(row.sources) : [],
+    };
+  }
   reserve(id, tier, now = Date.now()) {
     const usage = this.usage(tier, now);
     const prior = this.sql
@@ -376,6 +395,12 @@ export class RevolutxAccount {
           path === "/api/auth/logout",
         );
       if (path === "/api/auth/logout") return Response.json({ ok: true });
+      if (path === "/api/project-reply") {
+        if (!request.headers.has("X-Session"))
+          throw new ServiceError(401, "login", "Entre na sua conta Revolutx.");
+        const { id } = await request.json();
+        return Response.json(this.ledger.projectReply(id));
+      }
       if (path === "/api/sync") return await syncRecords(sql, request);
       if (path === "/api/security") return await securityAction(this, request);
       const owner = await verifiedOwner(sql, this.env, request);
