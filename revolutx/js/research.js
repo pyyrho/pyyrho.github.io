@@ -549,7 +549,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "Revolutx/12.5 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "Revolutx/12.6 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

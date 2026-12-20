@@ -14,7 +14,8 @@ import org.json.JSONObject;
 public final class UpdateJob extends JobService {
   private static final int ID = 1251;
   private static final String CHANNEL = "updates";
-  private static final String URL_JSON = "https://pyyrho.github.io/revolutx/android-release.json";
+  static final String PRIMARY = "https://pyyrho.github.io/revolutx/";
+  static final String BACKUP = "https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/";
   private static SharedPreferences prefs(Context context) {
     return context.getSharedPreferences("version_alerts", MODE_PRIVATE);
   }
@@ -66,9 +67,19 @@ public final class UpdateJob extends JobService {
   }
   // The lightweight editor and the scheduled job use the same fixed source.
   static JSONObject available(Context context) {
+    JSONObject meta = available(context, PRIMARY);
+    if (meta == null && !Thread.currentThread().isInterrupted()) meta = available(context, BACKUP);
+    try {
+      if (meta != null && meta.getInt("versionCode") >
+          context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionCode)
+        return meta;
+    } catch (Exception ignored) {}
+    return null;
+  }
+  private static JSONObject available(Context context, String base) {
     HttpsURLConnection conn=null;
     try {
-      conn=(HttpsURLConnection)new URL(URL_JSON).openConnection();
+      conn=(HttpsURLConnection)new URL(base + "android-release.json?check=" + System.currentTimeMillis()).openConnection();
       conn.setConnectTimeout(6000);
       conn.setReadTimeout(6500);
       conn.setInstanceFollowRedirects(false);
@@ -90,7 +101,7 @@ public final class UpdateJob extends JobService {
       int minimum = meta.getInt("minSdk"), code = meta.getInt("versionCode");
       String version = meta.getString("versionName");
       if (minimum < 26 || minimum > Build.VERSION.SDK_INT ||
-          code <= context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionCode ||
+          code < 1 ||
           code > 2100000000 || !version.matches("[1-9][0-9]{0,3}[.][0-9]{1,3}([.][0-9]{1,3})?"))
         return null;
       return meta;

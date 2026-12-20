@@ -187,10 +187,9 @@ final class NativeMode {
     body.addView(bar);
     update = button("", true, () -> new android.app.AlertDialog.Builder(a)
         .setTitle("Revolutx " + release)
-        .setMessage("Salve os rascunhos antes de instalar. O navegador abrirá o APK oficial. O Android vai pedir a confirmação da instalação.")
+        .setMessage("Salve os rascunhos antes de instalar. O aplicativo vai verificar o APK antes de salvar. Confirme a atualização ao abrir o arquivo.")
         .setNegativeButton("Agora não", null)
-        .setPositiveButton("Baixar APK", (d, w) -> a.browse(
-            "https://pyyrho.github.io/revolutx/downloads/Revolutx-" + release + ".apk"))
+        .setPositiveButton("Baixar APK", (d, w) -> a.downloadRelease(release))
         .show());
     update.setVisibility(View.GONE);
     body.addView(update);

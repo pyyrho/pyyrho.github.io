@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Atualizar no Android · Revolutx</title>
+  <link rel="icon" href="./icon.svg">
+  <style>
+    @font-face{font-family:Manrope;src:url(./fonts/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+    :root{--page:#f5f4f1;--ink:#161719;--muted:#57595b;--line:#d4d4cf;--cta:#17191c;--btn:#fff}
+    @media(prefers-color-scheme:dark){:root{--page:#101113;--ink:#f7f7f6;--muted:#b9babf;--line:#303136;--cta:#fafafa;--btn:#18191b}}
+    *{box-sizing:border-box}
+    body{background:var(--page);color:var(--ink);font:500 16px/1.52 Manrope,system-ui,sans-serif;margin:0}
+    main{width:min(100%,510px);margin:0 auto;padding:clamp(28px,7vh,72px) clamp(20px,6vw,36px) 40px}
+    header,a,.primary{display:flex;align-items:center;gap:10px}
+    header{font-size:21px;font-weight:800;letter-spacing:-.8px}
+    header img{border-radius:12px}
+    h1{font-size:clamp(27px,6vw,36px);line-height:1.15;letter-spacing:-1.3px;margin:clamp(30px,6vh,56px) 0 9px}
+    p{margin:0 0 16px;color:var(--muted)}
+    .rx-download{margin:24px 0 0;display:grid;gap:12px}
+    [hidden],p:empty{display:none!important}
+    .primary{width:100%;min-height:56px;line-height:1.3;border:0;border-radius:16px;padding:13px 12px;background:var(--cta);color:var(--btn);font:700 16px Manrope,system-ui,sans-serif;justify-content:center;text-decoration:none;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+    @media(prefers-reduced-motion:no-preference){.primary{transition:transform .24s cubic-bezier(.3,1.6,.4,1)}.primary:active{transform:scale(.975)}}
+    progress{width:100%;height:9px;accent-color:var(--ink)}
+    #version,.help,details,aside,footer{font-size:14px}
+    .help{margin:0}
+    ol{margin:26px 0 18px;padding:0;list-style:none;counter-reset:steps}
+    li{counter-increment:steps;position:relative;margin-bottom:16px;padding-left:38px;font-size:15px}
+    li::before{content:counter(steps);position:absolute;left:0;top:-1px;border:1px solid var(--line);font-size:13px;line-height:24px;width:24px;text-align:center;border-radius:50%}
+    aside{color:var(--muted);margin-bottom:24px}
+    details{border-top:1px solid var(--line);padding:16px 0;color:var(--muted)}
+    summary{cursor:pointer;color:var(--ink);font-weight:700}
+    details p{margin:12px 0 6px}code{overflow-wrap:anywhere;user-select:all}
+    a{color:inherit;text-underline-offset:3px;min-height:42px;font-weight:700}
+    footer{border-top:1px solid var(--line);padding-top:9px}
+  </style>
+</head>
+<body>
+<main>
+  <header><img src="./icon-192.png" width="40" height="40" alt="">Revolutx</header>
+  <h1>Atualizar no Android</h1>
+  <p id="version" role="status">Conferindo a versão mais recente…</p>
+  <div id="transfer"></div>
+  <section id="instructions">
+    <ol>
+      <li>Toque em <b>Baixar e verificar APK</b>. Aguarde a conferência e toque em <b>Salvar</b>.</li>
+      <li>Abra <b>Meus Arquivos → Downloads</b> e toque no arquivo <strong id="file">Revolutx</strong>.</li>
+      <li>Confirme em <b>Atualizar</b>. No primeiro uso, escolha <b>Instalar</b>.</li>
+    </ol>
+    <aside>Mantenha o aplicativo instalado para preservar os dados locais. Se a assinatura não corresponder, interrompa a instalação.</aside>
+    <details id="verify" hidden><summary>Conferir o arquivo</summary><p>SHA-256 da versão publicada</p><code id="hash"></code></details>
+    <details><summary>O download não apareceu?</summary>
+      <p>Confira o menu de três pontos do Chrome e abra Downloads. Se o arquivo não estiver lá, tente outro navegador ou o endereço alternativo.</p>
+      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-12.6.apk">Baixar direto do repositório</a>
+    </details>
+  </section>
+  <footer><a href="https://pyyrho.github.io/revolutx/">Abrir o Revolutx na web ↗</a></footer>
+</main>
+<script type="module">
+  const byId = id => document.getElementById(id);
+  const status = byId("version");
+  try {
+    const api = await import("./js/distribution.js?rx=12.6");
+    if (api.platform(navigator) === "ios") {
+      document.querySelector("h1").textContent = "Instalar no iPhone ou iPad";
+      byId("instructions").hidden = true;
+      status.textContent = "Abra o Revolutx na web pelo Safari. Em Compartilhar, escolha Adicionar à Tela de Início e confirme em Adicionar.";
+    } else {
+      const info = await api.androidRelease();
+      const size = (info.bytes / 1e6).toLocaleString("pt-BR",{maximumFractionDigits:2});
+      status.textContent = "Versão "+info.version+" · "+size+" MB · "+(info.minSdk===26?"Android 8 ou superior":"Android API "+info.minSdk+" ou superior");
+      byId("file").textContent = api.androidName(info.version);
+      byId("verify").hidden = false;
+      byId("hash").textContent = info.digest;
+      byId("backup").href = api.backupUrl(info.version);
+      byId("transfer").innerHTML = api.packageControls();
+      api.mountPackage(byId("transfer"),info);
+    }
+  } catch {
+    status.textContent = "Não foi possível consultar a versão. Tente novamente ou use o endereço alternativo abaixo.";
+    byId("transfer").innerHTML = '<button class="primary">Tentar novamente</button>';
+    byId("transfer").firstElementChild.onclick = () => location.reload();
+    byId("backup").parentElement.open = true;
+  }
+</script>
+</body></html>

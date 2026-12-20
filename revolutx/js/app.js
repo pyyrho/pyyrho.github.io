@@ -11,7 +11,7 @@ import {
 } from "./account-security.js";
 import { eraseAccountImages, copyAccountImages } from "./studio-tools.js";
 import { updateSculpture } from "./sculpture.js";
-import { platform, androidRelease, androidName, androidUrl, buildCode, watchAndroidRelease } from "./distribution.js";
+import { platform, androidRelease, androidName, packageControls, mountPackage, buildCode, watchAndroidRelease } from "./distribution.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { homeGreeting, instantGreeting } from "./greeting.js";
 import { plans, isPaid } from "./plan-catalog.js";
@@ -295,7 +295,10 @@ function notice(text) {
 function dismiss() {
   if (modal.open) modal.close();
 }
+let disposePackage;
 function show(title, body, focus = "") {
+  disposePackage?.();
+  disposePackage = null;
   endQuick();
   const already = modal.open;
   $("#dialog-body").innerHTML =
@@ -2691,15 +2694,14 @@ window.addEventListener("pageshow", detectInstallation);
 function apkDialog(info) {
   const updating = !!window.RxAndroid;
   const version = info.version;
-  const size = (info.bytes / 1048576).toLocaleString("pt-BR",{maximumFractionDigits:1,minimumFractionDigits:1});
-  const label = "Baixar APK · " + size + " MB";
+  const size = (info.bytes / 1e6).toLocaleString("pt-BR",{maximumFractionDigits:2});
   const file = androidName(version);
   const download = updating
-    ? button("download-apk", label, "install", "primary", version)
-    : '<a class="primary" href="'+ androidUrl(version)+'" download="'+file+'" rel="noreferrer">'+icon("install",17)+label+'</a>';
-  return '<div class="install-panel"><p class="help">Revolutx '+esc(version)+' · Android '+(info.minSdk === 26 ? '8 ou mais recente' : 'API '+info.minSdk+' ou superior')+'</p>' +
-    (updating ? '<p>Abra o arquivo baixado e toque em <strong>Atualizar</strong>. Mantenha a versão atual instalada para preservar seus dados.</p>' :
-    '<p>Abra o arquivo nos downloads e toque em <strong>Instalar</strong> ou <strong>Atualizar</strong>. Se o Android pedir, autorize a instalação pelo navegador só para esta operação.</p>') +
+    ? button("download-apk", "Baixar atualização", "install", "primary", version)
+    : packageControls(info);
+  return '<div class="install-panel"><p class="help">Revolutx '+esc(version)+' · '+size+' MB · Android '+(info.minSdk === 26 ? '8 ou superior' : 'API '+info.minSdk+' ou superior')+'</p>' +
+    (updating ? '<p>O aplicativo vai baixar e verificar o APK. Em Downloads, abra o arquivo e toque em <strong>Atualizar</strong>. Mantenha a versão atual instalada.</p>' :
+    '<p>Baixe o arquivo, aguarde a verificação e toque em <strong>Salvar</strong>. Depois, abra o APK em Downloads.</p>') +
     download +
     (updating ? "" : '<p class="help">Entre com a mesma conta para sincronizar o histórico. Rascunhos e conversas de visitante ficam no navegador.</p>') +
     '<details><summary>Conferir integridade do arquivo</summary><code>'+file+'</code><p>SHA-256 do arquivo</p><code>'+info.digest+'</code></details></div>';
@@ -2726,6 +2728,7 @@ async function showAndroidRelease() {
       return;
     }
     show(window.RxAndroid ? "Atualização disponível" : "Instalar no Android", apkDialog(info));
+    if (!window.RxAndroid) disposePackage = mountPackage($("#dialog-body .rx-download"), info);
   } catch {
     if (active()) show("Versão indisponível",
       '<div class="install-panel"><p>Não foi possível verificar o APK. Confira a conexão e tente novamente.</p>'+

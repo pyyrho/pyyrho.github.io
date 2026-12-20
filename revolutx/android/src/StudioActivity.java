@@ -24,6 +24,16 @@ public final class StudioActivity extends Activity {
   private static final int PICK = 14, SAVE = 15, AUDIO = 16;
   private LinearLayout root;
   private View slowStart, startupCover;
+  private ReleaseDownload download;
+  void downloadRelease(String version) {
+    if (!visible || !version.matches("[1-9][0-9]{0,3}[.][0-9]{1,3}([.][0-9]{1,3})?")) return;
+    if (download != null) {
+      toast("Uma atualização já está em andamento.");
+      return;
+    }
+    download = new ReleaseDownload(this, version, () -> download = null);
+    download.begin();
+  }
   private Runnable startupCheck;
   private WebView web;
   private NativeMode lite;
@@ -426,6 +436,10 @@ public final class StudioActivity extends Activity {
             || (uri.getPort() != -1 && uri.getPort() != 443)) return missing();
         String host = uri.getHost(), requested = uri.getPath();
         if (host == null || requested == null) return missing();
+        if ("GET".equals(request.getMethod()) &&
+            "raw.githubusercontent.com".equals(host) &&
+            "/pyyrho/pyyrho.github.io/main/revolutx/android-release.json".equals(requested) &&
+            uri.getQuery() != null && uri.getQuery().matches("check=[0-9]{1,16}")) return null;
         if ("revolutx-studio.isabellesophi77.workers.dev".equals(host)
             && requested.startsWith("/api/")) return null;
         if ("GET".equals(request.getMethod())
@@ -464,6 +478,7 @@ public final class StudioActivity extends Activity {
               "base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self';"
                   + " frame-src 'self' blob:; connect-src 'self'"
                   + " https://revolutx-studio.isabellesophi77.workers.dev https://cdn.jsdelivr.net"
+                  + " https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/android-release.json"
                   + " https://api.puter.com blob: data:");
         return new WebResourceResponse(
             mime,
@@ -577,12 +592,10 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.5&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=12.6&app=android#android=" + challenge);
         break;
       case "downloadApk":
-        String version = msg.optString("version");
-        if (visible && version.matches("[1-9][0-9]{0,3}[.][0-9]{1,3}([.][0-9]{1,3})?"))
-          browse(START + "downloads/Revolutx-" + version + ".apk");
+        downloadRelease(msg.optString("version"));
         break;
       case "permissionSettings":
         if (visible) alerts.settings(msg.optBoolean("notifications"));
@@ -749,6 +762,11 @@ public final class StudioActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == ReleaseDownload.SAVE_APK) {
+      if (download != null) download.target(result == RESULT_OK && data != null ? data.getData() : null);
+      else if (result == RESULT_OK) toast("Reabra a atualização para verificar o arquivo.");
+      return;
+    }
     if (request == PICK && picker != null) {
       ArrayList<Uri> safe = new ArrayList<>();
       if (result == RESULT_OK && data != null) {
@@ -803,6 +821,7 @@ public final class StudioActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (download != null) download.close();
     vault.shutdownNow();
     main.removeCallbacksAndMessages(null);
     exportData = null;

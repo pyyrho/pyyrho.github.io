@@ -2,7 +2,15 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Versão 12.5
+## Atualizar para a versão 12.6
+
+No Android, abra a [página de atualização](https://pyyrho.github.io/revolutx/baixar.html). Se o aplicativo anterior abrir uma aba vazia, use esta página diretamente. Toque em **Baixar e verificar APK**, depois em **Salvar**. Abra o arquivo em **Meus Arquivos → Downloads** e toque em **Atualizar**. A instalação pode ir direto de uma versão anterior para a atual se o Android reconhecer o mesmo pacote e a mesma assinatura. Se houver uma incompatibilidade, preserve a instalação anterior e procure o suporte.
+
+A versão 12.6 passa a baixar as próximas atualizações no próprio aplicativo. A transferência tem progresso, cancelamento e uma segunda origem fixa no repositório oficial. O app confere o tamanho, o SHA-256, o pacote, a versão e o certificado antes de liberar o arquivo. No Android 10 e superiores, o download verificado é salvo em Downloads. No Android 8 e 9, escolha o local ao salvar. A confirmação da instalação continua com o usuário.
+
+Para cada lançamento, atualize a versão em `baixar.html`, inclusive no link alternativo. Confira o arquivo nos dois endereços após a publicação, valide o certificado anterior e teste o download com conexão interrompida. No primeiro teste em aparelho real, confira também abertura, destino do arquivo e confirmação no instalador.
+
+## Novidades da versão 12.5
 
 O site e o APK completo compartilham os mesmos módulos. Abra **Personalização → Mascotes** para escolher um dos seis animais originais ou um dos três robôs. Personalize o nome, a cor e o movimento. O modo de movimento reduzido do aparelho prevalece.
 
@@ -57,7 +65,7 @@ As bibliotecas avançadas são baixadas do jsDelivr ao executar. O código verif
 
 ### Pacote Android
 
-Na web, **Baixar APK** no Android abre os detalhes da versão assinada. Em iPhones, iPads e computadores, **Instalar aplicativo** usa a instalação web oferecida pelo sistema ou mostra as instruções. No APK, a verificação é automática ao abrir e ao voltar após seis horas, com uma opção manual nas Configurações. A instalação exige confirmação do usuário. Para publicar uma versão assinada, execute o build com `RX_STAGE_RELEASE=1` e envie o APK versionado de `downloads/` junto com `android-release.json`. Guarde a chave original fora do repositório.
+Na web, **Baixar APK** no Android abre os detalhes da versão assinada. Em iPhones, iPads e computadores, **Instalar aplicativo** usa a instalação web oferecida pelo sistema ou mostra as instruções. No APK, a verificação é automática ao abrir e ao voltar após pelo menos dois minutos da última consulta, com uma opção manual nas Configurações. A instalação exige confirmação do usuário. Para publicar uma versão assinada, execute o build com `RX_STAGE_RELEASE=1` e envie o APK versionado de `downloads/` junto com `android-release.json`. Guarde a chave original fora do repositório.
 
 Os avisos locais de resposta são opcionais por perfil e funcionam com o processo aberto. O Android solicita a permissão de notificações no momento da ativação e a do microfone ao gravar. Os anexos usam o seletor do sistema.
 
