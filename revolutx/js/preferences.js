@@ -68,13 +68,15 @@ export function applyPreferences() {
     const next = settingValue(key);
     if (root.dataset[key] !== next) root.dataset[key] = next;
   }
+  const opening = settingValue("opening");
+  if (root.dataset.opening !== opening) root.dataset.opening = opening;
   const color = value === "light" ? "#f5f4f1" : "#000000";
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta.content !== color) meta.content = color;
   try {
     const appearance = JSON.stringify({
         theme,
-        opening: settingValue("opening"),
+        opening,
         motion: pref("motion", true),
         accent: root.dataset.accent,
         font: root.dataset.font,
@@ -248,7 +250,7 @@ export function preferencesPage(section, motion, mascots) {
           row(
             "opening",
             "Abertura da marca",
-            "Controle quando o emblema aparece em 3D.",
+            "Escolha quando exibir a animação do Revolutx.",
           ) +
           '<div class="pref-row"><div><h3>Animações</h3><p>O ajuste de movimento reduzido do aparelho tem prioridade.</p></div><div class="pref-options"><button class="subbutton" data-act="motion" role="switch" aria-checked="' +
           motion +

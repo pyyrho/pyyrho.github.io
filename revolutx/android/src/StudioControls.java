@@ -177,9 +177,13 @@ final class StudioControls {
         }
       }
     }
-    if (a.ready()
-        && (!prefs.contains("light") || oldLight != light || prefs.getBoolean("moves", true) != msg.optBoolean("motion")))
-      prefs.edit().putBoolean("light", light).putBoolean("moves", msg.optBoolean("motion")).apply();
+    String opening = msg.optString("opening", "always");
+    if (!opening.equals("session") && !opening.equals("never")) opening = "always";
+    if (a.ready() && (!prefs.contains("light") || oldLight != light
+        || prefs.getBoolean("moves", true) != msg.optBoolean("motion")
+        || !opening.equals(prefs.getString("opening", "always"))))
+      prefs.edit().putBoolean("light", light).putBoolean("moves", msg.optBoolean("motion"))
+          .putString("opening", opening).apply();
     visibility();
   }
 

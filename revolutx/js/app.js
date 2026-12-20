@@ -814,7 +814,7 @@ function home() {
   return (
     '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>' +
     homeGreeting() +
-    '</h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div><canvas id="hero-emblem"></canvas></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
+    '</h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
     (active ? "Pausar animação" : "Ativar animação") +
     '" title="' +
     (active ? "Pausar animação" : "Ativar animação") +
@@ -4532,4 +4532,5 @@ async function init() {
 init().catch(() => {
   main.innerHTML =
     '<div class="page-head"><h1>Armazenamento indisponível</h1><p>Para guardar suas conversas, abra o Revolutx em uma aba que permita o armazenamento do site.</p></div>';
+  window.dispatchEvent(new Event("rx-first-view"));
 });

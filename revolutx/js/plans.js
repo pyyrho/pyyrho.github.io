@@ -40,7 +40,7 @@ function card(tier, description, features, action, active) {
     tier +
     '">' +
     (tier === "essential"
-      ? '<span class="sculpt" aria-hidden="true"><span class="orbit"></span><span class="metal-preview"></span><canvas id="hero-emblem"></canvas></span>'
+      ? '<span class="sculpt" aria-hidden="true"><span class="orbit"></span><span class="metal-preview"></span></span>'
       : '<canvas width="288" height="288" data-plan="' +
         tier +
         '"></canvas>' +

@@ -37,26 +37,49 @@
 .pet-custom :is(input,select){width:100%;min-width:0;color:var(--text);background:var(--side);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:1rem;height:44px}
 .pet-custom small{color:var(--soft);line-height:1.55}
 .pet-custom small:empty {display:none}
-.pet-custom #pet-preview{height:155px;display:grid;justify-items:center;align-content:center;gap:6px;overflow:hidden;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--amber) 11%,var(--side)),var(--side));border-radius:13px}
+.pet-custom #pet-preview{min-height:190px;padding:8px;display:grid;justify-items:center;align-content:center;gap:3px;overflow:hidden;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--amber) 11%,var(--side)),var(--side));border-radius:13px}
 .pet-custom #pet-preview b,.live-companion>span:last-child{overflow-wrap:anywhere}
 .pet-custom #pet-preview .pet-stage{width:96px;height:96px}
-.pet-stage {--px-k:#252330;--px-w:#fff4dd;--px-b:#4191cf;--px-o:#ffaf4a;--px-p:#fa818d;--px-m:var(--metal);--px-h:var(--light);--px-s:var(--edge)}
 .pet-stage.alloy-caramel{--light:#ffd48b;--metal:#e19749;--edge:#975134}
 .pet-stage.alloy-mint{--light:#93eed2;--metal:#52c49f;--edge:#317882}
 .pet-stage.alloy-sky{--light:#8dd8ff;--metal:#599bea;--edge:#485790}
 .pet-stage.alloy-violet{--light:#dfc2ff;--metal:#aa8de8;--edge:#735298}
 .pet-stage.alloy-rose{--light:#ffbbaa;--metal:#ff8375;--edge:#b64f58}
-.pixel-pet{display:block;width:100%;height:100%;position:relative;z-index:2;transform-origin:50% 85%}
+/* Three columns, two rows. Each cell is framed by the Blender camera. */
+.pet-picks .pet-choice { gap:3px; min-width:0; padding:8px 2px 11px; }
+.pet-picks .pet-choice .pet-stage {width:clamp(56px,18vw,72px);height:auto;aspect-ratio:1}
+.pet-picks .pet-stage:not(.animal) {width:56px;height:58px}
+.pet-picks .pet-choice:has(.pet-stage:not(.animal)){grid-template-rows:clamp(56px,18vw,72px) auto}
+.pet-choice .pet-stage.animal { max-width:100% }
+.pet-stage.animal{width:52px;height:52px;perspective:none}
+.pet-custom #pet-preview .pet-stage.animal {width:clamp(118px,32vw,150px);height:auto;aspect-ratio:1}
+.pet-custom #pet-preview b {max-width:100%;text-align:center}
+.pet-stage.animal .pet-shadow{bottom:4%;left:18%;width:64%;height:10%;filter:none;background:radial-gradient(ellipse,#0005,transparent 72%)}
+.pet-figure {display:block;width:100%;height:100%;position:relative;z-index:2;transform-origin:50% 90%;background-size:300% 200%;background-repeat:no-repeat}
+.pet-dog .pet-figure{background-position:0% 0%}
+.pet-cat .pet-figure{background-position:50% 0%}
+.pet-parrot .pet-figure{background-position:100% 0%}
+.pet-fox .pet-figure{background-position:0% 100%}
+.pet-bunny .pet-figure{background-position:50% 100%}
+.pet-penguin .pet-figure{background-position:100% 100%}
+.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=12.7")}
+.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=12.7")}
+.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=12.7")}
+.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=12.7")}
+.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=12.7")}
+.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=12.7")}
+.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=12.7")}
+.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=12.7")}
 .move-still *,.pet-choice *{animation:none!important}
 @media (prefers-reduced-motion:no-preference){
- body:not(.still) .move-float .pixel-pet{animation:pet-hover 3.2s ease-in-out infinite}
- body:not(.still) .move-bounce :is(.pixel-pet,.pet-body){animation:pet-hop 2.3s ease-in-out infinite}
- body:not(.still) .move-sway :is(.pixel-pet,.pet-body){animation:pet-tilt 3s ease-in-out infinite}
- @keyframes pet-hover{50%{transform:translateY(-7%)}}
- @keyframes pet-hop{0%,25%,100%{transform:none}8%{transform:scaleY(.94)}16%{transform:translateY(-13%)}}
- @keyframes pet-tilt{25%{transform:rotate(6deg)}75%{transform:rotate(-6deg)}}
+ body:not(.still) .move-float .pet-figure{animation:pet-hover 3.2s ease-in-out infinite}
+ body:not(.still) .move-bounce :is(.pet-figure,.pet-body){animation:pet-hop 2.3s ease-in-out infinite}
+ body:not(.still) .move-sway :is(.pet-figure,.pet-body){animation:pet-tilt 3s ease-in-out infinite}
+ @keyframes pet-hover{50%{transform:translateY(-4%)}}
+ @keyframes pet-hop{0%,9%,43%,100%{transform:none}26%{transform:translateY(-9%)}}
+ @keyframes pet-tilt{25%{transform:rotate(4deg)}75%{transform:rotate(-4deg)}}
 }
-@media(max-width:740px){.pet-studio{grid-template-columns:1fr;gap:16px}.prefs-nav:has(a[href$="/mascotes"]){width:100%;display:grid;grid-template-columns:1fr 1fr}.pet-picks .pet-choice{min-height:85px}.pet-custom #pet-preview{height:118px}.pet-custom #pet-preview .pet-stage{width:76px;height:76px}}
+@media(max-width:740px){.pet-studio{grid-template-columns:1fr;gap:16px}.prefs-nav:has(a[href$="/mascotes"]){width:100%;display:grid;grid-template-columns:1fr 1fr}.pet-picks .pet-choice{min-height:85px}.pet-custom #pet-preview{min-height:167px}.pet-custom #pet-preview .pet-stage{width:91px;height:91px}}
 .release-banner{z-index:45;position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));max-width:calc(100vw - 28px);display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:18px;padding:12px 10px 12px 16px;background:var(--surface);background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:0 12px 45px #0003}
 .release-banner strong,.release-banner small{display:block}
 .release-banner strong{font-size:.9rem;line-height:1.4}

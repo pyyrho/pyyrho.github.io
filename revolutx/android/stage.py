@@ -18,7 +18,9 @@ def shared_files(base):
     paths.update(base.glob("*.css"))
     for folder in ("art", "fonts", "vendor", "js"):
         paths.update(path for path in (base / folder).rglob("*") if path.is_file())
-    return {path.relative_to(base).as_posix(): path for path in paths}
+    legacy = {"art/mark.bin", "art/nucleus.webp", "art/nucleus-motion.webp"}
+    return {name: path for path in paths
+            if (name := path.relative_to(base).as_posix()) not in legacy}
 
 
 def verify_assets(base, data):
@@ -38,10 +40,14 @@ def verify_assets(base, data):
             expected = path.read_bytes()
             actual = bundle.read(prefix + name)
             if name == "index.html":
-                # The Android bootstrap is the only difference from the web page.
-                marker = b'    <script type="module" src="./js/app'
+                # Only the native launch flag and the bridge differ from the site.
+                marker = b'    <script type="module" id="rx-entry"'
                 if expected.count(marker) != 1 or bridge in expected:
                     raise ValueError("Não foi possível localizar o início do aplicativo.")
+                opening = b'<html lang="pt-BR">'
+                if expected.count(opening) != 1:
+                    raise ValueError("O marcador da abertura mudou.")
+                expected = expected.replace(opening, b'<html lang="pt-BR" data-native-intro>')
                 expected = expected.replace(marker, bridge + marker)
             if actual != expected:
                 raise ValueError(f"O APK e o site divergem em {name}. Recompile o APK.")

@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.6";
+const release = "12.7";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -19,7 +19,6 @@ const optional = [
   "art/analysis.webp",
   "fonts/manrope.woff2",
   "fonts/inter.woff2",
-  "art/mark.bin",
   "google-access.html",
   "privacidade.html",
   "termos.html",
@@ -50,6 +49,10 @@ const core = [
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];
+// Mascot finishes are cached only when first displayed. Other accounts
+// and the launch screen never have to fetch all eight sheets.
+const companionSheets = new Set(["silver","caramel","mint","sky","violet","rose","bronze","graphite"]
+  .map(name => "art/companions/"+name+".webp"));
 const known = new Set([...core, ...optional]);
 async function precache() {
   const cache = await caches.open(key);
@@ -125,6 +128,19 @@ self.addEventListener("fetch", (event) => {
     return;
   let path = url.pathname.slice(base.pathname.length) || "index.html";
   if (known.has(path + ".html")) path += ".html";
+  if (companionSheets.has(path) && url.searchParams.get("rx") === release) {
+    event.respondWith((async () => {
+      const cached = await caches.match(page(path), {cacheName:key}).catch(()=>null);
+      if(cached)return cached;
+      const response = await fetch(request);
+      if(response.ok && response.headers.get("content-type")?.startsWith("image/webp")){
+        const copy=response.clone();
+        try { await (await caches.open(key)).put(page(path),copy); } catch {}
+      }
+      return response;
+    })());
+    return;
+  }
   if (!known.has(path)) return;
   // An earlier tab can finish loading its own revision without mixing modules.
   if (url.searchParams.has("rx") && url.searchParams.get("rx") !== release)

@@ -2,11 +2,19 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Atualizar para a versão 12.6
+## Novidades da versão 12.7
+
+Os seis animais de **Personalização → Mascotes** foram modelados em 3D. A opção **Natural** mostra as cores originais de cada animal e preserva a escolha anterior de acabamento padrão. Os três robôs continuam disponíveis, com a opção **Prata**. O nome, a cor e o movimento selecionados também valem para o mascote na conversa.
+
+Os modelos são renderizados no Blender antes da distribuição. Cada arquivo WebP reúne os seis animais de uma cor. O site carrega a cor em uso quando o mascote aparece e pode reutilizá-la offline. O APK já inclui as oito cores. Para gerar os arquivos a partir da raiz do estúdio, use `blender -b -t 6 -P tools/companions.py -- art/companions all 312` com o Blender 4.3.
+
+A abertura usa uma subida curta do emblema e uma linha que pulsa enquanto o estúdio carrega. O Android apresenta a animação nativa antes de criar a WebView. O site permite que o navegador desenhe o primeiro quadro antes de buscar as dependências. A tela inicial usa o emblema metálico pré-renderizado. O controle de pausa continua disponível.
+
+## Atualizar para a versão 12.7
 
 No Android, abra a [página de atualização](https://pyyrho.github.io/revolutx/baixar.html). Se o aplicativo anterior abrir uma aba vazia, use esta página diretamente. Toque em **Baixar e verificar APK**, depois em **Salvar**. Abra o arquivo em **Meus Arquivos → Downloads** e toque em **Atualizar**. A instalação pode ir direto de uma versão anterior para a atual se o Android reconhecer o mesmo pacote e a mesma assinatura. Se houver uma incompatibilidade, preserve a instalação anterior e procure o suporte.
 
-A versão 12.6 passa a baixar as próximas atualizações no próprio aplicativo. A transferência tem progresso, cancelamento e uma segunda origem fixa no repositório oficial. O app confere o tamanho, o SHA-256, o pacote, a versão e o certificado antes de liberar o arquivo. No Android 10 e superiores, o download verificado é salvo em Downloads. No Android 8 e 9, escolha o local ao salvar. A confirmação da instalação continua com o usuário.
+A partir da versão 12.6, você também pode baixar atualizações em **Configurações → Verificar atualizações** no Android. A transferência tem progresso, cancelamento e uma segunda origem fixa no repositório oficial. O app confere o tamanho, o SHA-256, o pacote, a versão e o certificado antes de liberar o arquivo. No Android 10 e superiores, o download verificado é salvo em Downloads. No Android 8 e 9, escolha o local ao salvar. A confirmação da instalação continua com o usuário.
 
 Para cada lançamento, atualize a versão em `baixar.html`, inclusive no link alternativo. Confira o arquivo nos dois endereços após a publicação, valide o certificado anterior e teste o download com conexão interrompida. No primeiro teste em aparelho real, confira também abertura, destino do arquivo e confirmação no instalador.
 
@@ -69,7 +77,7 @@ Na web, **Baixar APK** no Android abre os detalhes da versão assinada. Em iPhon
 
 Os avisos locais de resposta são opcionais por perfil e funcionam com o processo aberto. O Android solicita a permissão de notificações no momento da ativação e a do microfone ao gravar. Os anexos usam o seletor do sistema.
 
-O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e cena 3D do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
+O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e artes do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
 Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve**, o rascunho de texto fica disponível sem WebView. Entre com e-mail e senha para conversar. Os modelos de site, planilha e Python exigem confirmação do plano pago. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
 

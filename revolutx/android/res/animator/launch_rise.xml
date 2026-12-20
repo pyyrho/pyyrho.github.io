@@ -1,0 +1,4 @@
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="620" android:valueFrom="157.5" android:valueTo="130.5"
+    android:valueType="floatType" android:propertyName="translateY"
+    android:interpolator="@android:interpolator/linear_out_slow_in"/>

@@ -23,7 +23,8 @@ public final class StudioActivity extends Activity {
   private static final String ORIGIN = "https://pyyrho.github.io", START = ORIGIN + "/revolutx/";
   private static final int PICK = 14, SAVE = 15, AUDIO = 16;
   private LinearLayout root;
-  private View slowStart, startupCover;
+  private View slowStart;
+  private LaunchCover startupCover;
   private ReleaseDownload download;
   void downloadRelease(String version) {
     if (!visible || !version.matches("[1-9][0-9]{0,3}[.][0-9]{1,3}([.][0-9]{1,3})?")) return;
@@ -263,7 +264,8 @@ public final class StudioActivity extends Activity {
   private void clearStartupCheck() {
     if (startupCheck != null) main.removeCallbacks(startupCheck);
     startupCheck = null;
-    if (slowStart != null) root.removeView(slowStart);
+    if (slowStart != null && slowStart.getParent() instanceof ViewGroup)
+      ((ViewGroup) slowStart.getParent()).removeView(slowStart);
     slowStart = null;
   }
 
@@ -294,8 +296,9 @@ public final class StudioActivity extends Activity {
         if (web == view && !loaded) lightMode(false);
       });
       row.addView(light, -2, -2);
+      if (startupCover == null) return;
       slowStart = row;
-      root.addView(row, -1, -2);
+      startupCover.addView(row, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
       startupCheck = () -> {
         if (web == view && !loaded && !isDestroyed() && !isFinishing())
           info.setText("Ainda carregando. Você pode abrir o modo leve.");
@@ -335,6 +338,19 @@ public final class StudioActivity extends Activity {
   }
 
   private void startStudio(boolean restore) {
+    FrameLayout surface = new FrameLayout(this);
+    LaunchCover cover = new LaunchCover(this, restore || pendingGoogle != null || pendingReply != null);
+    startupCover = cover;
+    surface.addView(cover, -1, -1);
+    root.addView(surface, new LinearLayout.LayoutParams(-1, 0, 1));
+    // Submit the first frame before incurring WebView construction costs.
+    surface.postOnAnimation(() -> surface.post(() -> {
+      if (startupCover == cover && surface.getParent() == root && !isDestroyed() && !isFinishing())
+        attachStudio(surface, restore);
+    }));
+  }
+
+  private void attachStudio(FrameLayout surface, boolean restore) {
     try {
       web = new WebView(this);
     } catch (RuntimeException e) {
@@ -345,19 +361,13 @@ public final class StudioActivity extends Activity {
     view.setBackgroundColor(
         getSharedPreferences("appearance", 0).getBoolean("light", false) ? 0xfff5f4f1 : 0xff000000);
     view.setSaveEnabled(false);
-    // There is a single home screen. The WebView draws the bundled studio,
-    // including its original canvas, account dialog, composer and cards.
-    // Keep the window artwork visible while the WebView process starts.
-    // The page owns the animation so it never plays twice.
-    FrameLayout surface = new FrameLayout(this);
-    surface.addView(view, -1, -1);
-    startupCover = new View(this);
-    startupCover.setBackgroundResource(R.drawable.launch);
-    startupCover.setContentDescription("Abrindo o Revolutx");
-    startupCover.setClickable(true);
-    surface.addView(startupCover, -1, -1);
-    root.addView(surface, new LinearLayout.LayoutParams(-1, 0, 1));
-    controls = new StudioControls(this, root);
+    // The dock can change height as the first route is resolved. Place it
+    // behind the cover so this never moves the center of the launch symbol.
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+    surface.addView(content, 0, new FrameLayout.LayoutParams(-1, -1));
+    controls = new StudioControls(this, content);
     WebSettings settings = view.getSettings();
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);
@@ -402,26 +412,23 @@ public final class StudioActivity extends Activity {
   }
 
   private void revealPage(WebView view) {
-    if (view != web || startupCover == null) return;
-    View cover = startupCover;
-    startupCover = null;
-    cover.setClickable(false);
-    cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    cover.animate().alpha(0f).setDuration(140).withEndAction(() -> {
-      if (cover.getParent() instanceof ViewGroup)
-        ((ViewGroup) cover.getParent()).removeView(cover);
-    }).start();
+    LaunchCover cover = startupCover;
+    if (view == null || view != web || cover == null) return;
+    // A document commit may be just the initial empty HTML. Wait for the
+    // actual screen chosen by the user to be available for the next draw.
+    Runnable reveal = () -> {
+      if (view != web || cover != startupCover || !loaded) return;
+      startupCover = null;
+      cover.reveal();
+    };
+    view.postVisualStateCallback(2L, new WebView.VisualStateCallback() {
+      @Override public void onComplete(long id) { reveal.run(); }
+    });
+    // Accommodate old WebViews that drop visual callbacks in the background.
+    view.postDelayed(reveal, 2400);
   }
 
   private final class LocalClient extends WebViewClient {
-    @Override
-    public void onPageCommitVisible(WebView view, String url) {
-      if (view != web || !(url.equals(START) || url.startsWith(START + "#"))) return;
-      view.postVisualStateCallback(0L, new WebView.VisualStateCallback() {
-        @Override public void onComplete(long id) { revealPage(view); }
-      });
-    }
-
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
       Uri uri = request.getUrl();
@@ -530,14 +537,6 @@ public final class StudioActivity extends Activity {
           });
       view.postWebMessage(
           new WebMessage("rx-mobile-port-v1", new WebMessagePort[] {ports[1]}), Uri.parse(ORIGIN));
-      view.postVisualStateCallback(
-          1L,
-          new WebView.VisualStateCallback() {
-            @Override
-            public void onComplete(long requestId) {
-              if (view == web && channel == ports[0]) send("firstFrame");
-            }
-          });
     }
 
     @Override
@@ -566,13 +565,13 @@ public final class StudioActivity extends Activity {
         boolean first = !loaded;
         loaded = true;
         if (first) {
-          revealPage(web);
           clearStartupCheck();
           alerts.status(false);
         }
         deliverReply();
         lastPage = msg.optString("page", "inicio");
         controls.update(msg);
+        if (first) revealPage(web);
         deliverGoogle();
         if (pending != null) {
           String action = pending;
@@ -592,7 +591,7 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.6&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=12.7&app=android#android=" + challenge);
         break;
       case "downloadApk":
         downloadRelease(msg.optString("version"));
