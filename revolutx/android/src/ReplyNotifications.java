@@ -86,6 +86,12 @@ final class ReplyNotifications {
       activity.toast("Abra Configurações do Android, Aplicativos, Revolutx e Permissões.");
     }
   }
+  void clearReplies() {
+    if (manager == null) return;
+    for (android.service.notification.StatusBarNotification n : manager.getActiveNotifications())
+      if (CHANNEL.equals(n.getNotification().getChannelId())) manager.cancel(n.getTag(), n.getId());
+  }
+
   void clear() {
     if (manager != null) manager.cancelAll();
   }

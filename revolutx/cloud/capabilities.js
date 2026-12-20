@@ -58,7 +58,9 @@ export function toolContext(
     tools.imageEdit
       ? "Em Criar imagem é possível anexar até quatro fotos de referência ou pedir uma alteração na última imagem gerada neste dispositivo. Requer conta e usa a cota de imagens. A semelhança pode variar. A opção Editar texto na arte é local, sem cota."
       : "Edição por referência indisponível.",
-    "O servidor dispõe de uma calculadora restrita para expressões, datas e estatísticas. Sem terminal, navegador interativo, execução de programas gerais ou acesso a pastas. Só relate um cálculo da ferramenta se houver resultados locais.",
+    tier === "essential"
+      ? "A calculadora de expressões, datas e estatísticas está disponível. Criação de sites, projetos, terminal e mascotes exigem Prisma ou Ápice. Responda a dúvidas de programação. Para um pedido de projeto completo, explique como usar o recurso nos planos pagos."
+      : "O servidor dispõe de uma calculadora restrita para expressões, datas e estatísticas. No chat, abrir o computador do projeto permite ao usuário acompanhar arquivos, abrir prévias HTML locais e executar comandos como ls, check e python main.py. O servidor não acessa o aparelho nem executa terminal Linux ou navegador remoto. Não simule execuções. Só relate um cálculo da ferramenta se houver resultados locais.",
     media("Transcrição de áudio", "audio") + ".",
     tools.files
       ? "O aplicativo aceita fotos e PDFs anexados."

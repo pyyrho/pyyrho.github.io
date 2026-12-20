@@ -79,10 +79,12 @@ export const workspaceExample = `@@file index.html
 body{margin:0;padding:6vw;color:#132f33;background:#efede4;min-height:100vh;font:16px system-ui}
 header{display:flex;justify-content:space-between;align-items:center;font-size:24px;font-weight:750;letter-spacing:-1px}
 header span,small{font-size:11px;letter-spacing:.05em;font-weight:550}
-main{position:relative;isolation:isolate;padding-top:18vh}
-main:before{content:"";position:absolute;right:1%;top:9vh;width:45vw;aspect-ratio:1;border-radius:50%;background:repeating-linear-gradient(#df8058 0 7px,transparent 8px 12px);z-index:-1}
-h1{font:normal clamp(36px,10vw,90px)/.98 Georgia,serif;letter-spacing:-.06em;margin:.42em 0}
-summary{cursor:pointer}`;
+main{position:relative;isolation:isolate;padding-top:clamp(22px,9vh,68px)}
+main:before{content:"";position:absolute;right:1%;top:9vh;width:min(36vw,55vh);aspect-ratio:1;border-radius:50%;background:repeating-linear-gradient(#df8058 0 7px,transparent 8px 12px);z-index:-1}
+h1{font:normal clamp(30px,min(9vw,17vh),86px)/.98 Georgia,serif;letter-spacing:-.06em;margin:.42em 0}
+summary{cursor:pointer}
+@media(max-width:440px){header span,small{font-size:10px}main:before{top:20%;width:31vw}body{padding:5vw}h1{font-size:9.2vw}}
+@media(max-height:330px){body{padding-block:4vh}main{padding-top:7vh}h1{margin:.26em 0}}`;
 // Inline local styles in source order. Scripts and all remaining URLs are
 // discarded by showSite before the preview is mounted.
 // Resolve references strictly against the in-memory file list. A parent
@@ -334,3 +336,10 @@ export function localCommand(line, files) {
     return { text: "Escolha um arquivo .py do projeto." };
   return { program: file };
 }
+
+export const labSample = workspaceExample.replace('</main>', '<p><a href="colecao.html">Conheça a coleção</a></p></main>')+
+'\na{color:inherit;text-underline-offset:4px;font-weight:600}\n'+
+'@@file colecao.html\n<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orla · Coleção</title><link rel="stylesheet" href="estilo.css"></head><body><header>Orla <span>02 / Coleção</span></header><main><small>COLEÇÃO 01</small><h1>Luz de<br>dezembro.</h1><p>Quatro estudos no litoral brasileiro.</p><a href="index.html">Início</a></main></body></html>\n'+
+'@@file orla.py\ndef area(largura, altura):\n    return largura * altura\n'+
+'@@file main.py\nfrom orla import area\nprint("Área da obra:", area(20, 30), "cm²")\n'+
+'@@file test_orla.py\nfrom orla import area\nassert area(20, 30) == 600\nassert area(0, 30) == 0\nprint("2 testes passaram.")';

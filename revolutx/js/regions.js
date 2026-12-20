@@ -20,6 +20,7 @@ function merge(node, next) {
     if (node.nodeValue !== next.nodeValue) node.nodeValue = next.nodeValue;
     return;
   }
+  if (node.id === "pet-studio" && node.dataset.bound && next.id === "pet-studio") return;
   if (node.id === "prompt") {
     if (node.value !== next.value) node.value = next.value;
     node.placeholder = next.placeholder;

@@ -1,6 +1,6 @@
 // One public Android release track. The descriptor supplies no arbitrary links.
 const host = "https://pyyrho.github.io/revolutx/";
-export const buildCode = 12004;
+export const buildCode = 12005;
 export function platform(nav) {
   const ua = nav.userAgent || "";
   const os = nav.userAgentData?.platform || nav.platform || "";
@@ -72,6 +72,8 @@ async function readRelease() {
         "data-new-release",
         item.code > buildCode,
       );
+    if (window.RxAndroid && item.code > buildCode)
+      window.dispatchEvent(new CustomEvent("rx-release-ready",{detail:item}));
     return item;
   } finally {
     clearTimeout(timer);
@@ -80,7 +82,7 @@ async function readRelease() {
 export function watchAndroidRelease() {
   let last = 0;
   function check() {
-    if (document.hidden || !navigator.onLine || Date.now() - last < 6 * 3600000)
+    if (document.hidden || !navigator.onLine || Date.now() - last < 120000)
       return;
     last = Date.now();
     void androidRelease().catch(() => {
@@ -89,5 +91,6 @@ export function watchAndroidRelease() {
   }
   document.addEventListener("visibilitychange", check);
   window.addEventListener("online", check);
-  setTimeout(check, 4000);
+  window.addEventListener("pageshow", check);
+  setTimeout(check, 300);
 }

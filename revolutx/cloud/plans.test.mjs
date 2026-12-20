@@ -2397,3 +2397,90 @@ test("Somente a sessão ativa da própria conta pode recuperar uma geração em 
   assert.equal((await call(one,{id})).status,401);
   assert.equal(calls,1);
 });
+
+test("Projetos exigem assinatura verificada antes de reservar cota ou consultar provedores",async t=>{
+  const {account}=serve();
+  const remote=t.mock.method(globalThis,"fetch",async()=>{throw Error("Serviço externo inesperado");});
+  for(const [content,creation] of [
+    ["Crie um site com duas páginas",false],
+    ["Por favor, use o computador virtual e crie um site em React",false],
+    ["Continue.\n\nAnexo de texto · Editor de projetos\nRascunho privado",false],
+    ["Conclua este arquivo.",true],
+  ]){
+    const request=new Request("https://account.internal/api/chat",{method:"POST",body:JSON.stringify({tier:"apex",id:crypto.randomUUID(),creation,messages:[sample[0],{role:"user",content}]})});
+    const r=await account.fetch(request);
+    assert.equal(r.status,403);
+    assert.equal((await r.json()).code,"project_plan");
+  }
+  assert.equal(remote.mock.callCount(),0);
+  assert.equal(account.ledger.usage("essential").used,0);
+});
+test("Cores e movimentos de mascotes são privados, versionados e exclusivos dos planos pagos",async()=>{
+  const {handleProfile}=await import("./profile.js");
+  const st=storage();
+  const api=async (tier,obj)=> (await handleProfile(st.sql,new Request("https://account.internal/api/profile",obj?{method:"POST",body:JSON.stringify(obj)}:{}),tier)).json();
+  const draft={...(await api("essential")).profile,pet:"parrot",petName:"Kiwi",petMove:"sway",finish:"mint"};
+  await assert.rejects(api("essential",draft),{code:"prisma"});
+  await assert.rejects(api("prisma",{...draft,petName:"<img>"}),{code:"profile"});
+  await assert.rejects(api("apex",{...draft,petMove:"unknown"}),{code:"profile"});
+  await api("prisma",draft);
+  assert.equal((await api("apex")).profile.petName,"Kiwi");
+  const downgraded=(await api("essential")).profile;
+  assert.equal(downgraded.petName,"");
+  await api("essential",{...downgraded,name:"Pedro"});
+  assert.equal((await api("prisma")).profile.petMove,"sway");
+  await assert.rejects(api("apex",draft),{code:"profile_changed"});
+});
+test("Avisos Web Push autenticados, sem conteúdo de conversa, uma vez por versão e revogáveis",async t=>{
+  const {pushSettings,checkPush,validPushURL,removeDisabled}=await import("./release-push.js");
+  const st=storage(),{account}=serve(st);
+  st.sql.exec("PRAGMA foreign_keys=ON");
+  const now=Date.now(),hash="fixture",site="https://pyyrho.github.io/revolutx/";
+  const url="https://web.push.apple.com/"+"a".repeat(60);
+  st.sql.exec("INSERT INTO sessions VALUES(?,?)",hash,now);
+  const call=async (input,key=hash)=>(await pushSettings(st,new Request("https://account.internal/api/release-alerts",{method:"POST",body:JSON.stringify(input)}),key)).json();
+  await assert.rejects(call({action:"key"},""),{code:"login"});
+  const {key}=await call({action:"key"});
+  assert.equal(key.length,87);
+  const request={action:"subscribe",key,url,version:"12.5"};
+  for(const value of [url+"?x",url+"#x","http://web.push.apple.com/"+"a".repeat(60),"https://web.push.apple.com.example.invalid/"+"a".repeat(60),url.replace("com/","com@other.invalid/")]){
+    assert(!validPushURL(value));
+    await assert.rejects(call({...request,url:value}),{code:"push"});
+  }
+  const earlier = now+30000;
+  await st.setAlarm(earlier);
+  await call(request);
+  assert.equal(await st.getAlarm(),earlier);
+  const sends=[];
+  let version="12.5",status=201;
+  t.mock.method(globalThis,"fetch",async (path,opts)=>{
+    if(path===site)return new Response('<meta name="rx-release" content="'+version+'" />');
+    sends.push({path,opts});
+    return new Response(null,{status});
+  });
+  const day=86400000;
+  await checkPush(st,now+day);
+  assert.equal(sends.length,0);
+  version="12.6";
+  await checkPush(st,now+day*2);
+  await checkPush(st,now+day*3);
+  assert.equal(sends.length,1);
+  const {path,opts}=sends[0];
+  assert.equal(path,url);
+  assert.equal(opts.body.byteLength,0);
+  assert.equal(opts.redirect,"error");
+  const auth=opts.headers.Authorization;
+  const [header,body,sig]=auth.split("t=")[1].split(",")[0].split(".");
+  assert.deepEqual(JSON.parse(Buffer.from(body,"base64url")),{aud:new URL(url).origin,sub:site,exp:Math.floor((now+day*2)/1000)+43200});
+  const publicKey=await crypto.subtle.importKey("raw",Buffer.from(key,"base64url"),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+  assert(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},publicKey,Buffer.from(sig,"base64url"),Buffer.from(header+"."+body)));
+  status=410;version="12.7";
+  assert.equal(await checkPush(st,now+day*4),null);
+  await call(request);
+  st.sql.exec("INSERT INTO records(kind,id,data) VALUES('pref','alerts-updates',?)",JSON.stringify({value:false}));
+  removeDisabled(st.sql);
+  assert.equal(await checkPush(st,now+day*5),null);
+  await call(request);
+  st.sql.exec("DELETE FROM sessions");
+  assert.equal(st.sql.exec("SELECT count(*) AS n FROM web_push_devices").toArray()[0].n,0);
+});

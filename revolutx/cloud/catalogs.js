@@ -120,6 +120,15 @@ async function readCatalog(query, kind, signal, diagnostic) {
     diagnostic.status = res.status;
     diagnostic.state = res.ok ? "invalid_response" : "unavailable";
   }
+  if(!repo && res.status===400 && Number(res.headers.get("Content-Length"))<=4096){
+    // The public API can also return a throttling error in a 400 JSON envelope.
+    const body=await res.json().catch(()=>null);
+    if(body?.error_id===502 || body?.error_name==="throttle_violation"){
+      stackPause = Date.now()+Math.max(60,Number(body.backoff)||300)*1000;
+      if(diagnostic)diagnostic.state="limited";
+    }
+    return [];
+  }
   if (!repo && res.status === 429) {
     const seconds = Number(res.headers.get("Retry-After")) || 60;
     stackPause = Date.now() + Math.max(60, seconds) * 1000;

@@ -25,6 +25,7 @@ final class NativeMode {
   private volatile boolean closed;
   private volatile HttpsURLConnection request;
   private boolean busy;
+  private volatile boolean paid;
   private final int ink = 0xff202326, dim = 0xff53595e;
   private final String[] names = {"Texto", "Site", "Planilha", "Python"},
       ext = {"md", "html", "csv", "py"};
@@ -45,7 +46,13 @@ final class NativeMode {
   };
   private EditText edit;
   private TextView status;
-  private Button action;
+  private Button action, update;
+  private String release = "";
+  private void updateNotice() {
+    if (closed || release.isEmpty() || update == null) return;
+    update.setText("Atualização disponível · " + release);
+    update.setVisibility(View.VISIBLE);
+  }
   private int tab;
 
   private int dp(int n) {
@@ -129,6 +136,17 @@ final class NativeMode {
     if (failed)
       a.toast("O editor completo não abriu. Atualize o Android System WebView quando puder.");
     render(0);
+    new Thread(() -> {
+      JSONObject latest = UpdateJob.available(a.getApplicationContext());
+      if (latest == null || closed) return;
+      UpdateJob.alert(a, latest.optInt("versionCode"), latest.optString("versionName"),
+          latest.optInt("minSdk"));
+      a.runOnUiThread(() -> {
+        if (closed || a.isDestroyed() || a.isFinishing()) return;
+        release = latest.optString("versionName");
+        updateNotice();
+      });
+    }, "Revolutx-light-release").start();
   }
 
   private void capture() {
@@ -167,6 +185,16 @@ final class NativeMode {
                   .show();
             }));
     body.addView(bar);
+    update = button("", true, () -> new android.app.AlertDialog.Builder(a)
+        .setTitle("Revolutx " + release)
+        .setMessage("Salve os rascunhos antes de instalar. O navegador abrirá o APK oficial. O Android vai pedir a confirmação da instalação.")
+        .setNegativeButton("Agora não", null)
+        .setPositiveButton("Baixar APK", (d, w) -> a.browse(
+            "https://pyyrho.github.io/revolutx/downloads/Revolutx-" + release + ".apk"))
+        .show());
+    update.setVisibility(View.GONE);
+    body.addView(update);
+    updateNotice();
     body.addView(text("Modo leve  /  Android", 14, false));
     LinearLayout tabs = new LinearLayout(a);
     half(tabs, button("Arquivos", tab == 0, () -> render(0)));
@@ -179,8 +207,12 @@ final class NativeMode {
       Context theme = new ContextThemeWrapper(a, android.R.style.Theme_Material_Light_NoActionBar);
       Spinner list = new Spinner(theme);
       list.setContentDescription("Tipo de arquivo");
+      if (!paid) {
+        kind=0;
+        body.addView(text("Para abrir modelos de site, planilha ou Python, entre em Conversa com Prisma ou Ápice.", 14, false));
+      }
       list.setAdapter(
-          new ArrayAdapter<String>(theme, android.R.layout.simple_spinner_dropdown_item, names));
+          new ArrayAdapter<String>(theme, android.R.layout.simple_spinner_dropdown_item, paid ? names : new String[]{names[0]}));
       list.setSelection(kind);
       body.addView(list, -1, dp(52));
       edit =
@@ -348,6 +380,8 @@ final class NativeMode {
   private void logout() {
     String key = token;
     token = "";
+    paid = false;
+    kind = 0;
     history.clear();
     draft = "";
     edit = null;
@@ -372,6 +406,29 @@ final class NativeMode {
     logout();
     HttpsURLConnection c = request;
     if (c != null) new Thread(c::disconnect).start();
+  }
+
+  private boolean hasProjects(String key) {
+    HttpsURLConnection connection = null;
+    try {
+      connection = (HttpsURLConnection)new URL(
+          "https://revolutx-studio.isabellesophi77.workers.dev/api/account").openConnection();
+      connection.setConnectTimeout(4500);
+      connection.setReadTimeout(5000);
+      connection.setInstanceFollowRedirects(false);
+      connection.setUseCaches(false);
+      connection.setRequestProperty("Authorization", "Bearer " + key);
+      if (connection.getResponseCode() != 200) return false;
+      try (BufferedReader reader = new BufferedReader(
+          new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+        String tier = new JSONObject(reader.readLine()).optString("tier");
+        return "prisma".equals(tier) || "apex".equals(tier);
+      }
+    } catch(Exception unavailable) {
+      return false;
+    } finally {
+      if (connection != null) connection.disconnect();
+    }
   }
 
   private void send(String email, String password, String question) {
@@ -422,6 +479,7 @@ final class NativeMode {
                   error =
                       code == 401
                           ? "Confira a conta e a senha."
+                          : code == 403 ? "Confira se a ação está disponível no seu plano."
                           : code == 429
                               ? "Limite atingido. Tente mais tarde."
                               : "Serviço indisponível (" + code + ").";
@@ -432,7 +490,10 @@ final class NativeMode {
                     if (!chat) {
                       session = new JSONObject(in.readLine()).getString("token");
                       if (!session.startsWith("rx1.")) throw new IOException();
+                      paid = hasProjects(session);
                     } else {
+                      String tier = c.getHeaderField("X-Revolutx-Plan");
+                      paid = "prisma".equals(tier) || "apex".equals(tier);
                       boolean done = false;
                       String line;
                       StringBuilder out = new StringBuilder();

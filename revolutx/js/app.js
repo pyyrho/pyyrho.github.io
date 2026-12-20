@@ -1,4 +1,7 @@
+import {quizInChat} from "./project-intent.js";
+import {listenForRelease,refreshRelease} from "./release-banner.js";
 import { eclipse, discard, revealThread } from "./gestures.js";
+import { labSample } from "./workspace.js";
 import {
   forgot,
   securityPanel,
@@ -23,7 +26,7 @@ import {
 import {
   androidPermission,
   installSwipe,
-  notificationState,
+  notificationState, restoreAlerts, wantsAlerts, pushActive, pushCapable, enableClosed, unsubscribeUpdates,
   notificationHelp,
   toggleNotifications,
   notifyReply,
@@ -37,6 +40,7 @@ import {
   refreshProfile,
   editProfile,
   livePet,
+  mascotPanel, mountMascots,
   currentTier,
   applyTier,
 } from "./profile.js";
@@ -149,6 +153,7 @@ import {
   guardEditor,
   openEditor,
   projectMenu,
+  readProject,
   projectMessage,
   projectGallery,
   projectBar,
@@ -429,9 +434,9 @@ function side() {
       nav("ajustes", "Configurações", "settings", page === "ajustes") +
       '<button class="navitem release-link" data-act="update-app">' +
       icon("refresh", 17) +
-      (window.RxAndroid
-        ? "Verificar atualizações</button>"
-        : "Atualizar aplicativo</button>") +
+      "<span>"+ (document.documentElement.hasAttribute("data-new-release")
+        ? "Atualização disponível"
+        : "Verificar atualizações") + "</span></button>" +
       '<button class="navitem" data-act="install">' +
       icon("smartphone") +
       (offerApk ? "Baixar APK" : "Instalar aplicativo") +
@@ -620,7 +625,19 @@ function refreshSelector() {
 }
 const versions = (thread) => msgs(thread).filter(isVersion).reverse();
 const latestProject = (thread) => (thread ? versions(thread)[0] : null);
+function premiumAccess(feature="Projetos") {
+  if (user && isPaid(currentTier())) return true;
+  show(feature + " · Prisma e Ápice",
+    '<p class="help">' + (feature === "Mascotes"
+      ? "Personalize o animal, o nome, a cor e os movimentos na sua conta."
+      : "Crie sites, arquivos e apresentações na conversa e use o computador do projeto. Seus trabalhos anteriores continuam disponíveis para leitura e download.") +
+    '</p><div class="dialog-foot">' +
+    (!user ? button("login", "Entrar na conta") : button("close", "Voltar")) +
+    button("go","Ver planos","layers","primary","planos") + "</div>");
+  return false;
+}
 function chooseProject(kind, thread) {
+  if (!premiumAccess()) return;
   const fromChat = ["nova", "inicio", "chat"].includes(page);
   const destination = thread || (fromChat ? cid : "");
   changeDraft(destination || "new");
@@ -633,7 +650,7 @@ function chooseProject(kind, thread) {
   setTimeout(() => $("#prompt")?.focus(), 60);
 }
 async function saveRevision(base, { source, notes }, owner) {
-  if (db.scope !== owner || !db.own("thread", base.thread)) return null;
+  if (db.scope !== owner || !db.own("thread", base.thread) || !isPaid(currentTier())) return null;
   const key = id();
   const { projectKind, thread } = base;
   await db.write("msg", key, {
@@ -657,6 +674,7 @@ function editProject(version) {
     scope = db.scope;
   const t = db.own("thread", thread);
   if (!t) return;
+  if (!user || !isPaid(currentTier())) return readProject(version,t.title,show,notice);
   dismiss();
   openEditor({
     scope,
@@ -664,10 +682,16 @@ function editProject(version) {
     title: t.title,
     history: () => versions(thread),
     save: (base, fields) => saveRevision(base, fields, scope),
-    ask: (v) => chooseProject(v.projectKind, thread),
+    ask: (v, issues) => {
+      chooseProject(v.projectKind, thread);
+      if (issues?.length && !draft.trim() && !attachment && cid===thread) {
+        setDraft("Corrija os problemas encontrados na verificação local e preserve o restante do projeto.\n"+issues.slice(0,8).join("\n"));
+        render();
+      }
+    },
   });
 }
-async function startSample(kind) {
+async function startSample(kind, computerFirst = false) {
   if (!validKind(kind)) return;
   const scope = db.scope,
     thread = id();
@@ -694,7 +718,7 @@ async function startSample(kind) {
   });
   const revision = await saveRevision(
     { projectKind: kind, thread },
-    { source: sample(kind), notes: "" },
+    { source: computerFirst && kind==="workspace" ? labSample : sample(kind), notes: "" },
     scope,
   );
   editProject(revision);
@@ -1083,29 +1107,29 @@ function settingsTabs(active) {
   );
 }
 function alertsSetting() {
-  const state = notificationState(db.scope);
-  if (window.RxAndroid) {
-    const blocked = state === "blocked";
-    return setting(
-      "Notificações de respostas",
-      blocked ? "O Android bloqueou os avisos. Libere as notificações e volte para ativá-las." :
-        "Receba um aviso sem o texto da mensagem ao sair da conversa. O aplicativo precisa continuar em execução.",
-      blocked ? button("notification-settings","Abrir permissões","settings") :
-        '<div class="rx-alert-controls">'+(state === "on" ? button("test-alert","Testar aviso") : "")+
-        toggle("notifications","Notificações de respostas",state === "on")+'</div>',
-    ) + setting(
-      "Permissões do Android",
-      "O microfone é solicitado ao gravar. Para anexar, selecione somente os arquivos que deseja enviar.",
-      button("app-settings","Gerenciar","settings"),
-    );
-  }
-  return setting(
-    "Notificações de respostas",
-    notificationHelp[state],
-    state === "blocked" || state === "unsupported"
-      ? ""
-      : toggle("notifications", "Notificações de respostas", state === "on"),
-  );
+  const make=(kind,title)=>{
+    const state=notificationState(db.scope,kind);
+    const updates=kind==="updates";
+    const info=updates && (state==="on"||state==="off")
+      ? (window.RxAndroid ? "O Android pode verificar novas versões em segundo plano. A instalação sempre pede sua confirmação." :
+        "Receba um aviso de nova versão enquanto o aplicativo estiver aberto.")
+      :notificationHelp[state];
+    const disabled=["blocked","unsupported"].includes(state);
+    const action=disabled ? (window.RxAndroid ? button("notification-settings","Abrir permissões","settings") : "")
+       : state==="pending" ? button("notifications","Autorizar aqui","","outline",kind)
+       : toggle("notifications", title,state==="on",kind);
+    const remote=updates && pushCapable() && state==="on";
+    return setting(title,remote ? (pushActive(db.scope)
+      ? "Avisos com o aplicativo fechado estão ativados enquanto a sessão estiver válida."
+      : "Com o app aberto, os avisos são locais. Para recebê-los com o app fechado, autorize o envio pelo serviço de notificações do navegador. O endereço de entrega será vinculado à sua sessão.") : info,'<div class="rx-alert-controls">'+
+      (remote && !pushActive(db.scope) ? button("push-updates","Ativar com o app fechado"):"")+
+      (window.RxAndroid && state==="on" && !updates ? button("test-alert","Testar aviso") : "")+action+
+      ((disabled||state==="pending")&&wantsAlerts(db.scope,kind) ? button("alert-off","Desativar na conta","","textlink",kind) : "")+"</div>");
+  };
+  return make("replies","Notificações de respostas")+make("updates","Avisos de atualização")+
+    (window.RxAndroid ? setting("Permissões do Android",
+      "O microfone é solicitado ao gravar. Você escolhe os arquivos que deseja anexar.",
+      button("app-settings","Gerenciar","settings")) : "");
 }
 function settings() {
   if (location.hash === "#ajustes/memoria") return memoryPage();
@@ -1466,7 +1490,7 @@ function render() {
       layoutTitle(
         "Estúdio",
         "Projetos",
-        "Crie no chat, ajuste na prévia e guarde cada versão.",
+        "Reabra trabalhos, versões e conversas anteriores.",
       ) +
       projectGallery(
         threads(),
@@ -1476,7 +1500,7 @@ function render() {
       ),
     biblioteca: library,
     memoria: memoryPage,
-    personalizacao: () => preferencesPage(location.hash.split("/")[1], moves()),
+    personalizacao: () => preferencesPage(location.hash.split("/")[1], moves(), mascotPanel),
     planos: () =>
       layoutTitle(
         "Sua conta",
@@ -1530,6 +1554,7 @@ function render() {
       "</div>",
     changed,
   );
+  if (page==="personalizacao") mountMascots($("#pet-studio"));
   attachPreviews(main, (key) => db.own("msg", key));
   if (
     job?.creation &&
@@ -1645,6 +1670,7 @@ async function switchUser(actual) {
   bindProfile(actual.uuid);
   await importLocalAccount(actual);
   await db.useScope("user-" + (actual.uuid || actual.username));
+  restoreAlerts();
   draftKey = "";
   changeDraft("new");
   syncState = "pending";
@@ -1730,12 +1756,14 @@ window.addEventListener("rx-profile", () => {
   side();
   header();
   refreshSelector();
+  if (location.hash==="#personalizacao/mascotes" && (!$("#pet-studio") || !isPaid(currentTier()))) render();
   if (job?.activity && !job.model) {
     job.activity.tier = currentTier();
     refreshActivity(job);
   }
 });
 async function erasedAccount(result) {
+  await unsubscribeUpdates();
   if (savedSession()?.user?.uuid === result.scope) clearSession();
   window.google?.accounts?.id?.disableAutoSelect?.();
   user = null;
@@ -1752,6 +1780,7 @@ async function erasedAccount(result) {
   refreshDue = false;
   window.RxAndroid?.send("clearAlerts");
   await db.useScope("guest");
+  restoreAlerts();
   draftKey = "";
   attachment = null;
   changeDraft("new");
@@ -1774,6 +1803,7 @@ async function logout() {
       "As alterações pendentes serão retomadas no próximo acesso desta conta.",
     );
   }
+  await unsubscribeUpdates();
   await leave().catch(() => {});
   window.google?.accounts?.id?.disableAutoSelect?.();
   user = null;
@@ -1781,6 +1811,7 @@ async function logout() {
 
   window.RxAndroid?.send("clearAlerts");
   await db.useScope("guest");
+  restoreAlerts();
   draftKey = "";
   changeDraft("new");
   dismiss();
@@ -2184,7 +2215,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
   // A failed request without a single token can already have a user turn.
   // Reuse that turn when the person retries after the quota or network recovers.
   const repeatResume = resume && threadMessages.at(-1)?.resumeOf === resume.id;
-  const creation = resume
+  let creation = resume
     ? resume.projectKind
     : retry
       ? validKind(lastTurn?.creation)
@@ -2193,6 +2224,13 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       : imageMode || command
         ? ""
         : projectMode || detectProject(question, base?.projectKind);
+  if (creation==="mini" && !retry && !projectMode && !resume && !isPaid(currentTier()) && quizInChat(question)) creation="";
+  if (creation && user && !isPaid(currentTier())) {
+    const owner=db.scope;
+    try{updateQuota(await accountInfo(),owner);}catch{}
+    if(job || owner!==db.scope)return;
+  }
+  if (creation && !premiumAccess()) return;
   const wantsImage = retry
     ? Boolean(lastTurn?.art)
     : imageMode ||
@@ -2506,6 +2544,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       turnId,
       {
         files: payload,
+        creation,
         memoryEnabled: db.pref("useMemory", true),
         format: settingValue("format"),
         effort: request.activity.mode,
@@ -3120,10 +3159,10 @@ async function dispatch(act, key = "", target) {
       if (key) await submit(false, key, act === "project-batch" ? 2 : 0);
       break;
     case "project-new":
-      show("Criar projeto", projectMenu());
+      if (premiumAccess()) show("Criar no chat", projectMenu());
       break;
     case "project-sample":
-      await startSample(key);
+      if (premiumAccess()) await startSample(key, key === "workspace");
       break;
     case "project-open":
       editProject(db.own("msg", key));
@@ -3149,9 +3188,22 @@ async function dispatch(act, key = "", target) {
     case "test-alert":
       if (notificationState(db.scope) === "on") window.RxAndroid?.send("testAlert");
       break;
+    case "push-updates": {
+      if(target)target.disabled=true;
+      try {
+        const ok=await enableClosed(db.scope);
+        notice(ok?"Avisos ativados com o aplicativo fechado.":"Os avisos continuam ativos com o app aberto. Confira as permissões.");
+      }catch{notice("O navegador não confirmou a inscrição. Você ainda verá o aviso dentro do app.");}
+      finally{if(target)target.disabled=false;}
+      if(page==="ajustes")render();
+      break;
+    }
+    case "alert-off":
     case "notifications": {
       try {
-        notice(await toggleNotifications(db.scope));
+        const status=await toggleNotifications(db.scope,key||"replies",act==="alert-off");
+        if(status)notice(status);
+        refreshRelease();
       } catch {
         notice(
           "Não foi possível ativar os avisos. Confira as permissões deste site.",
@@ -3196,6 +3248,10 @@ async function dispatch(act, key = "", target) {
       }
       break;
     case "update-app": {
+      if (draft.trim() || $("#prompt")?.value.trim() || document.querySelector(".rx-work[open]")) {
+        notice("Guarde o rascunho ou termine a edição antes de atualizar.");
+        break;
+      }
       if (window.RxAndroid) return showAndroidRelease();
       if (job || quick || audioPending || readingFiles || attachment) {
         notice("Conclua a atividade em andamento antes de atualizar.");
@@ -3225,7 +3281,7 @@ async function dispatch(act, key = "", target) {
       break;
     }
     case "apply-update":
-      if (!job && !quick && !readingFiles && !attachment && !audioPending) {
+      if (!job && !quick && !readingFiles && !attachment && !audioPending && !draft.trim()) {
         sessionStorage.setItem("rx-updating", "1");
         location.reload();
       }
@@ -3333,7 +3389,7 @@ async function dispatch(act, key = "", target) {
           button("photo", "Fotos", "image", "outline") +
           button("file", "Arquivos", "clip", "outline") +
           '</div><div class="tool-rows">' +
-          tool("project-new", "Criar projeto", "folder") +
+          tool("project-new", isPaid(currentTier()) ? "Criar projeto" : "Criar projeto · Prisma e Ápice", "folder") +
           tool(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
@@ -4291,6 +4347,7 @@ function openReply(thread) {
   route("chat", thread);
 }
 navigator.serviceWorker?.addEventListener("message", (event) => {
+  if(event.data?.type==="rx-update")refreshRelease();
   if (event.data?.type === "rx-open-reply") openReply(event.data.thread);
 });
 document.addEventListener("visibilitychange", refreshPermission);
@@ -4351,6 +4408,8 @@ function pullUpdates() {
 setInterval(pullUpdates, 60000);
 window.addEventListener("rx-sync", (e) => {
   syncState = e.detail;
+  restoreAlerts(syncState==="ok");
+  refreshRelease();
   side();
 });
 document.addEventListener("visibilitychange", () => {
@@ -4358,6 +4417,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pullUpdates();
 });
 window.addEventListener("rx-session-ended", () => {
+  void unsubscribeUpdates();
   window.RxAndroid?.send("clearAlerts");
   location.reload();
 });
@@ -4389,6 +4449,8 @@ async function init() {
   window.RxAndroid?.bind(async (m) => {
     if (m.type === "notificationStatus") {
       androidPermission(m);
+      restoreAlerts();
+      refreshRelease();
       refreshPermission();
       return;
     }
@@ -4410,7 +4472,7 @@ async function init() {
       route(m.value);
     if (m.type === "create") {
       if (m.value === "chat") void dispatch("new");
-      else if (validKind(m.value)) {
+      else if (validKind(m.value) && premiumAccess()) {
         changeDraft("new");
         projectMode = m.value;
         imageMode = false;
@@ -4442,6 +4504,8 @@ async function init() {
   });
   window.dispatchEvent(new Event("rx-first-view"));
 
+  listenForRelease();
+  restoreAlerts();
   if (window.RxAndroid) watchAndroidRelease();
   else installUpdates();
   void discovering.then(() => {

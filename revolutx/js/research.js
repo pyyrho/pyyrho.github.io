@@ -1,4 +1,25 @@
 import { assess, keyTerms } from "./evidence.js";
+// Older WebViews may support AbortController without timeout() or any().
+// Keep both the caller's cancellation and the deadline active in that case.
+export function requestSignal(ms, parent) {
+  if (parent?.aborted) return parent;
+  if (typeof AbortSignal.timeout === "function") {
+    if (!parent) return AbortSignal.timeout(ms);
+    if (typeof AbortSignal.any === "function")
+      return AbortSignal.any([parent, AbortSignal.timeout(ms)]);
+  }
+  const controller = new AbortController();
+  function cancel() {
+    clearTimeout(timer);
+    controller.abort(parent.reason);
+  }
+  const timer = setTimeout(() => {
+    parent?.removeEventListener("abort", cancel);
+    controller.abort(new DOMException("O tempo de espera terminou.", "TimeoutError"));
+  }, ms);
+  parent?.addEventListener("abort", cancel, { once: true });
+  return controller.signal;
+}
 export const searchModes = {
   auto: "Automática",
   academic: "Acadêmica",
@@ -528,7 +549,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "Revolutx/12.4 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "Revolutx/12.5 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

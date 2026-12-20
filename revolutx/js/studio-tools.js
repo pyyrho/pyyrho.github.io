@@ -4,6 +4,7 @@ import { mediaRequest, lookupNews } from "./hosting.js";
 import { esc, icon } from "./icons.js";
 import {
   searchModes,
+  requestSignal,
   routeSearch,
   publicSearch,
   searchQuery,
@@ -113,9 +114,11 @@ export async function lookup(form) {
       "Digite somente o assunto da pesquisa, sem credenciais ou dados privados.";
     return;
   }
-  const links =
+  const direct = {math:"Math Stack Exchange",stackoverflow:"Stack Overflow",github:"GitHub"}[fields.get("mode")];
+  const target = directories.find(([name])=>name===direct);
+  const links = (skip) =>
     '<h3>Pesquisar diretamente em outra base</h3><div class="external-sources">' +
-    directories
+    directories.filter(([name])=>!skip || name!==direct)
       .map(
         ([n, u]) =>
           '<a class="outline" rel="noopener noreferrer" target="_blank" href="' +
@@ -126,14 +129,14 @@ export async function lookup(form) {
       )
       .join("") +
     "</div>";
-  region.innerHTML = '<p class="researching">Pesquisando fontes…</p>' + links;
+  region.innerHTML = '<p class="researching">Pesquisando fontes…</p>' + links(false);
   let sources = [];
   try {
     const mode = fields.get("mode");
     sources = uniqueSources(
       await lookupNews(
         q,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
+        requestSignal(14000, controller.signal),
         mode,
       ).catch(() => []),
       5,
@@ -148,15 +151,17 @@ export async function lookup(form) {
       sources = await publicSearch(
         q,
         mode,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
+        requestSignal(8500, controller.signal),
       );
   } catch {}
   if (controller.signal.aborted || !region.isConnected) return;
   region.innerHTML =
     (sources.length
       ? sourceList(sources).replace("<details ", "<details open ")
-      : "<p>O índice público não retornou resultados agora. Você pode continuar a mesma busca em uma das bases abaixo.</p>") +
-    links;
+      : target
+        ? '<p>O índice público não trouxe resultados. Você pode abrir a pesquisa diretamente na fonte.</p><a class="primary" rel="noopener noreferrer" target="_blank" href="'+esc(target[1]+encodeURIComponent(q))+'">Pesquisar em '+target[0]+'</a>'
+        : "<p>O índice público não retornou resultados agora. Você pode continuar a mesma busca em uma das bases abaixo.</p>") +
+    links(!sources.length);
 }
 export function imageMarkup(m) {
   return m.imageId

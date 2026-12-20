@@ -128,6 +128,8 @@ export function updatePlanArt(motion) {
   if (scene) return scene.set(motion);
   const cards = [];
   for (const canvas of root.querySelectorAll("canvas[data-plan]")) {
+    const pixels = Math.min(240, Math.ceil((canvas.clientWidth || 96)*Math.min(devicePixelRatio || 1,2.5)));
+    canvas.width=canvas.height=Math.max(110,pixels);
     const ctx = canvas.getContext("2d");
     if (ctx)
       cards.push({
@@ -148,7 +150,11 @@ export function updatePlanArt(motion) {
     }
   }
   function tick(now) {
-    if (last) time += Math.min(50, now - last);
+    if(last && now-last<1000/30-1){
+      frame=requestAnimationFrame(tick);
+      return;
+    }
+    if (last) time += Math.min(80, now - last);
     last = now;
     draw(true);
     frame = requestAnimationFrame(tick);

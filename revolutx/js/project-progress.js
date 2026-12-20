@@ -1,3 +1,4 @@
+import {checkProject,terminal} from "./terminal.js";
 import { esc, icon } from "./icons.js";
 import { formats, validKind, maxSource, extractProject } from "./projects.js";
 import {
@@ -16,6 +17,11 @@ function names(k, raw) {
     try {
       return parseFiles(raw, true);
     } catch {
+      // The final header often arrives in two streaming chunks.
+      const boundary = raw.lastIndexOf("\n@@");
+      if(boundary>0&& !raw.slice(boundary+1).includes("\n")){
+        try{return parseFiles(raw.slice(0,boundary),true)}catch{}
+      }
       return [];
     }
   }
@@ -33,15 +39,29 @@ function htmlSource(k, raw) {
   return "";
 }
 const frame = `<div class="rx-screen" inert aria-hidden="true"></div>`;
+const supported=k=>isWeb(k)||k==="python";
+function reportFiles(k,files){
+  if(!supported(k)||!files.length)return "";
+  const {notes,text}=checkProject(files);
+  const list=terminal("tree",files).text;
+  return '<details class="pc-report"><summary>'+icon("terminal",15)+' '+(notes.length?notes.length+" pontos para revisar":"Verificação local")+'</summary><pre>'+esc("$ tree\n"+list+"\n$ check\n"+text)+'</pre></details>';
+}
 export function deskView(k, source) {
   const files = names(k, source);
   const visual = k === "visual" && specFrom(source);
   if (visual && visual.type === "chart") return widget(visual);
   if (!isWeb(k) && k !== "python" && k !== "science") return "";
   const html = htmlSource(k, source);
-  return `<div class="rx-desk rx-saved"><div class="rx-deskhead"><div class="rx-kicker">${icon("folder", 16)} Estúdio</div><span>Versão salva</span></div>${html ? frame : `<pre>${esc((files[0]?.content || "").split("\n").slice(0, 5).join("\n").slice(0, 340))}</pre>`}<div class="rx-workrow">${icon("code", 15)}<span>${esc(files[0]?.path || "Projeto")}${files.length > 1 ? " + " + (files.length - 1) : ""}</span><span>${fmt(source.length)} car.</span></div></div>`;
+  return `<div class="rx-desk rx-saved"><div class="rx-deskhead"><div class="rx-kicker">${icon("folder", 16)} Estúdio</div><span>Versão salva</span></div>${html ? frame : `<pre>${esc((files[0]?.content || "").split("\n").slice(0, 5).join("\n").slice(0, 340))}</pre>`}<div class="rx-workrow">${icon("code", 15)}<span>${esc(files[0]?.path || "Projeto")}${files.length > 1 ? " + " + (files.length - 1) : ""}</span><span>${fmt(source.length)} car.</span></div>${reportFiles(k,files)}</div>`;
 }
 export function liveDesk(k) {
+  if(supported(k)){
+    return `<section class="rx-desk rx-live pc-live"><div class="rx-deskhead"><div class="rx-kicker">${icon("monitor",16)} Computador local</div><span class="pc-stream">Ao vivo</span></div>
+    <div class="pc-live-tabs">${isWeb(k)?'<button type="button" data-follow="preview">Prévia</button>':""}<button type="button" data-follow="code">Código</button><button type="button" data-follow="trace">Terminal</button><button type="button" data-follow="expand" aria-label="Ampliar área de trabalho">${icon("expand",15)}</button></div>
+    <div class="rx-workrow">${icon("code",16)}<span data-current>Preparando projeto…</span><span data-size></span></div>
+    <select aria-label="Arquivo em andamento" hidden></select>${isWeb(k)?frame:""}<pre tabindex="0" hidden></pre>
+    <div class="rx-workrow rx-persist">${icon("check",15)}<span data-saved>O rascunho será salvo neste aparelho</span></div></section>`;
+  }
   return `<section class="rx-desk rx-live"><div class="rx-deskhead"><div class="rx-kicker">${icon("folder", 16)} Estúdio</div><span>${esc(formats[k].name)}</span></div><div class="rx-workrow">${icon("code", 16)}<span data-current>Preparando projeto…</span><span data-size></span></div>${isWeb(k) ? frame : ""}<pre hidden></pre><div class="rx-workrow rx-persist">${icon("check", 15)}<span data-saved>O rascunho será salvo neste aparelho</span></div></section>`;
 }
 export function showSaved(desk, request) {
@@ -69,7 +89,7 @@ export function paintDesk(node, request) {
     if (target.textContent !== text) target.textContent = text;
   };
   showSaved(desk, request);
-  if (!raw.trim()) return;
+  if (!raw.trim() && !supported(k)) return;
   put("[data-current]", files.at(-1)?.path || "Lendo arquivos…");
   put(
     "[data-size]",
@@ -79,7 +99,54 @@ export function paintDesk(node, request) {
   );
   const area = desk.querySelector(".rx-screen"),
     code = desk.querySelector("pre");
-  const html = htmlSource(k, raw);
+  let html = htmlSource(k, raw);
+  if(supported(k)){
+    const active=request.follow || (isWeb(k)?"preview":"code");
+    const select=desk.querySelector("select");
+    desk.classList.toggle("pc-tall",!!request.expanded);
+    desk.querySelectorAll("[data-follow]").forEach(b=>{
+      const mode=b.dataset.follow;
+      b.setAttribute("aria-pressed",String(mode==="expand"?!!request.expanded:mode===active));
+      b.onclick=()=>{
+        if(mode==="expand")request.expanded=!request.expanded;
+        else {request.follow=mode;request.followPath="";}
+        paintDesk(node,request);
+      };
+    });
+    const choices=files.filter(f=>active==="code"||/\.html$/i.test(f.path));
+    const key=active+":"+choices.map(f=>f.path).join(",");
+    if(select.dataset.choices!==key){
+      select.dataset.choices=key;
+      select.replaceChildren(new Option(active==="code"?"Seguir arquivo atual":"Página inicial",""),...choices.map(f=>new Option(f.path,f.path)));
+    }
+    select.hidden=active==="trace"||choices.length<2;
+    select.value=request.followPath||"";
+    select.onchange=()=>{request.followPath=select.value;paintDesk(node,request)};
+    const file=files.find(f=>f.path===request.followPath)||files.at(-1);
+    const fallback=files.at(-1)?.path || "Recebendo arquivos…";
+    put("[data-current]",raw.trim()?active==="code"&&file?file.path:fallback:"Preparando projeto…");
+    if(!raw.trim())put("[data-size]","");
+    if(active==="preview"&&request.followPath&&files.length)html=previewPage(files,request.followPath);
+    const ready=!!(active==="preview"&&area&&/<body\b[^>]*>[\s\S]*\S/i.test(html));
+    if(area)area.hidden=!ready;
+    code.hidden=ready;
+    if(!ready){
+      let value;
+      if(active==="trace"){
+        value=files.length ? "$ tree\n"+terminal("tree",files).text+"\n\n$ wc "+files.at(-1).path+"\n"+terminal("wc "+files.at(-1).path,files).text+"\n\n$ check  ·  rascunho em andamento\n"+checkProject(files).text:"Aguardando o primeiro arquivo…";
+      }else value=(file?.content||raw||"Aguardando os primeiros trechos…");
+      if(code.textContent!==value){
+        const follow=code.scrollHeight-code.scrollTop-code.clientHeight<32;
+        code.textContent=value;
+        if(follow&&!request.followPath&&active!=="trace")code.scrollTop=code.scrollHeight;
+      }
+    }else if(!area.firstElementChild||request.previewPath!==request.followPath||
+      (request.previewSource!==html&&performance.now()-(request.lastPreview||0)>520)){
+      showSite(area,html);area.querySelector("iframe").tabIndex=-1;
+      request.lastPreview=performance.now();request.previewPath=request.followPath;request.previewSource=html;
+    }
+    return;
+  }
   if (area && /<body\b[^>]*>[\s\S]*\S/i.test(html)) {
     code.hidden = true;
     if (
@@ -231,7 +298,7 @@ export function pauseView(m, canResume, recover = "") {
     ? "<span>" + icon("code", 15) + " " + esc(file) + "</span>"
     : "";
 
-  return `<section class="rx-pause"><div class="rx-kicker">${icon("folder", 16)} ${esc(formats[m.projectKind].name)}</div><div class="rx-visual-title">Rascunho preservado</div><div class="rx-workrow">${detail}<span>${progress}${fmt(raw.length)} car.</span></div><small>${esc(reason)}</small>${recover}<details><summary>Ver conteúdo parcial</summary><pre>${esc(partialText(m.text))}</pre></details>${canResume ? '<button class="primary" type="button" data-act="project-resume" data-id="' + esc(m.id) + '">' + icon("play", 16) + 'Continuar projeto</button><small>Usa um pedido do plano.</small><details class="rx-batch"><summary>Continuar em etapas</summary><p>Se o arquivo ainda estiver incompleto, o Revolutx pode continuar por até 3 mensagens do seu plano. Mantenha esta conversa aberta. Você pode parar a geração a qualquer momento.</p><button type="button" class="outline" data-act="project-batch" data-id="' + esc(m.id) + '">Usar até 3 mensagens</button></details>' : ""}</section>`;
+  return `<section class="rx-pause"><div class="rx-kicker">${icon("folder", 16)} ${esc(formats[m.projectKind].name)}</div><div class="rx-visual-title">Rascunho preservado</div><div class="rx-workrow">${detail}<span>${progress}${fmt(raw.length)} car.</span></div><small>${esc(reason)}</small>${reportFiles(m.projectKind,files)}${recover}<details><summary>Ver conteúdo parcial</summary><pre>${esc(partialText(m.text))}</pre></details>${canResume ? '<button class="primary" type="button" data-act="project-resume" data-id="' + esc(m.id) + '">' + icon("play", 16) + 'Continuar projeto</button><small>Usa um pedido do plano.</small><details class="rx-batch"><summary>Continuar em etapas</summary><p>Se o arquivo ainda estiver incompleto, o Revolutx pode continuar por até 3 mensagens do seu plano. Mantenha esta conversa aberta. Você pode parar a geração a qualquer momento.</p><button type="button" class="outline" data-act="project-batch" data-id="' + esc(m.id) + '">Usar até 3 mensagens</button></details>' : ""}</section>`;
 }
 export function draftRecord(r) {
   return {

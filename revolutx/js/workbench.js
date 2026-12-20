@@ -1,5 +1,6 @@
 import { deskView, resumable } from "./project-progress.js";
 import { mountFiles } from "./file-editor.js";
+import { mountComputer, supportsComputer } from "./computer.js";
 import { esc, icon } from "./icons.js";
 import {
   formats,
@@ -63,12 +64,12 @@ export function projectMessage(m) {
   const f = formats[m.projectKind];
   return (
     deskView(m.projectKind, m.source) +
-    tile(m, f.name + " · Abrir projeto", f.label)
+    tile(m, f.name + (supportsComputer(m.projectKind) ? " · Abrir computador" : " · Abrir projeto"), f.label)
   );
 }
 export function projectMenu() {
   return (
-    '<p class="help">Escolha o que criar com a IA ou abra um modelo para editar de graça, mesmo offline.</p><div class="rx-choices">' +
+    '<p class="help">Descreva o projeto na conversa ou explore um modelo local sem usar mensagens.</p><div class="rx-choices">' +
     Object.entries(formats)
       .map(
         ([k, f]) =>
@@ -161,7 +162,6 @@ export function projectGallery(threads, all, guest, runningId) {
     });
   return (
     '<div class="rx-launch">' +
-    btn("new", "Criar projeto", "plus", "", "primary") +
     '<p class="help">' +
     (guest
       ? "Seus projetos ficam neste dispositivo."
@@ -169,25 +169,22 @@ export function projectGallery(threads, all, guest, runningId) {
     " Excluir a conversa também exclui suas versões.</p></div>" +
     (cards.length
       ? '<div class="rx-grid">' + cards.join("") + "</div>"
-      : '<section class="rx-starters"><h2>Comece com um modelo</h2><p class="help">Abra, edite e baixe sem gastar mensagens.</p>' +
-        Object.entries(formats)
-          .map(
-            ([k, f]) =>
-              '<button type="button" class="rx-tile" data-act="project-sample" data-id="' +
-              k +
-              '"><span>' +
-              icon(f.icon, 21) +
-              "</span><span><strong>" +
-              f.name +
-              "</strong><small>" +
-              f.label +
-              "</small></span>" +
-              icon("chevron", 17) +
-              "</button>",
-          )
-          .join("") +
-        "</section>")
+      : '<section class="rx-starters"><h2>Nenhum projeto salvo</h2><p class="help">Os projetos criados no chat aparecerão aqui, com as versões anteriores e a conversa de origem.</p></section>')
   );
+}
+
+export function readProject(m, title, show, notice) {
+  const kind = m.projectKind;
+  const fileTypes = exportsFor(kind).filter(x => x !== "pdf");
+  show(title, '<p class="help">Este projeto continua disponível para leitura e download. Para editar ou executar, use Prisma ou Ápice.</p><pre class="pc-readonly" tabindex="0">' +
+    esc(m.source) + '</pre><div class="dialog-foot">' +
+    fileTypes.map(x=>'<button type="button" class="outline" data-copy-file="'+x+'">Baixar .'+x+'</button>').join("") +
+    '<button class="primary" data-act="go" data-id="planos">Ver planos</button></div>');
+  for (const button of document.querySelectorAll("#dialog [data-copy-file]"))
+    button.onclick = async () => {
+      try {await download(kind,m.source,button.dataset.copyFile,title,answerSources(m));}
+      catch {notice("Não foi possível baixar este arquivo.");}
+    };
 }
 
 function tableView(out, source, preferred) {
@@ -325,6 +322,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   const $ = (s) => dialog.querySelector(s);
   let current = version,
     fileEditor,
+    computer,
     pane = "",
     timer,
     stop,
@@ -343,6 +341,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   }
   function close() {
     clearTimeout(timer);
+    computer?.stop();
     fileEditor?.stop();
     stop?.();
     window.removeEventListener("beforeunload", before);
@@ -388,6 +387,26 @@ export function openEditor({ scope, version, title, history, save, ask }) {
     }
   };
   function switchPane(name) {
+    clearTimeout(timer);
+    if (pane === "computer" && name !== pane) computer?.stop();
+    if (name === "computer") {
+      stop?.();
+      fileEditor?.stop();
+      if (computer) computer.show();
+      else computer = mountComputer($(".pc-host"), {
+        kind: current.projectKind,
+        read: () => fields().source,
+        initial: current.source,
+        replace: (raw, entry) => {
+          if (fileEditor) fileEditor.replace(raw, entry);
+          else {
+            $("#rx-source").value = raw;
+            $("#rx-source").dispatchEvent(new Event("input", {bubbles:true}));
+          }
+        },
+        report
+      });
+    }
     pane = name;
     dialog.dataset.pane = name;
     dialog
@@ -425,6 +444,8 @@ export function openEditor({ scope, version, title, history, save, ask }) {
   }
   function mount() {
     clearTimeout(timer);
+    computer?.stop();
+    computer = null;
     stop?.();
     fileEditor?.stop();
     fileEditor = null;
@@ -466,14 +487,17 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       icon("close", 20) +
       "</button></header>" +
       '<div class="rx-toolbar"><div class="rx-tabs">' +
-      control("preview", python ? "Saída" : "Prévia") +
-      control("edit", "Editar") +
+      (supportsComputer(k)
+        ? control("computer","Computador","monitor") +
+          (k==="workspace" ? control("preview","Textos") : "") +
+          control("edit",k==="workspace"?"Arquivos":"Ajustes")
+        : control("preview", python ? "Saída" : "Prévia") + control("edit","Editar")) +
       control("history", "Versões") +
       "</div>" +
-      (["site", "mini", "workspace"].includes(k)
+      (["mini", "workspace"].includes(k)
         ? control("phone", "Celular", "smartphone")
         : "") +
-      (python ? control("run", "Executar", "play", "primary") : "") +
+      (python && !supportsComputer(k) ? control("run", "Executar", "play", "primary") : "") +
       '<details class="rx-download"><summary>' +
       icon("install", 16) +
       " Baixar</summary><div>" +
@@ -518,7 +542,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       (python
         ? '<pre role="status">Revise o código e toque em Executar para ver o resultado aqui.</pre>'
         : "") +
-      '</div><div class="rx-versions"></div></div>' +
+      '</div><div class="rx-versions"></div><div class="pc-host"></div></div>' +
       '<p class="rx-hint">' +
       help[k] +
       '</p><footer><span class="rx-status" role="status"></span><div>' +
@@ -533,7 +557,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       fileEditor = mountFiles(dialog, current.source, report);
     else $("#rx-source").value = current.source;
     $("#rx-notes").value = current.notes || "";
-    switchPane(python ? "edit" : "preview");
+    switchPane(supportsComputer(k) ? "computer" : python ? "edit" : "preview");
   }
   async function action(a, key) {
     if (busy) return;
@@ -552,7 +576,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         }
         return;
       }
-      if (["preview", "edit", "history"].includes(a)) {
+      if (["preview", "edit", "history", "computer"].includes(a)) {
         switchPane(a);
         return;
       }
@@ -637,6 +661,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
           if (!next)
             throw Error("Volte à conversa para sincronizar o projeto.");
           current = next;
+          computer?.saved(source);
           $('[data-work="save"]').innerHTML = icon("check", 17) + "Salvar";
           $("header small").textContent =
             formats[k].name + " · " + date(next.time);
@@ -645,7 +670,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         report("Versão salva.");
         if (a === "ask") {
           close();
-          ask(current);
+          ask(current, pane === "computer" ? computer?.issues() : null);
         }
       }
     } catch (e) {

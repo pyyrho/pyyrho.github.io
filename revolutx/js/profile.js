@@ -1,3 +1,4 @@
+import {petModel,petPanel,bindPets} from "./pets.js";
 import { esc, icon } from "./icons.js";
 import {
   emptyProfile,
@@ -47,15 +48,16 @@ export function avatar(data = info) {
     "</span>"
   );
 }
-export function petModel(type, finish) {
-  if (!Object.hasOwn(companions, type) || type === "off") return "";
-  return (
-    '<span class="pet-stage pet-' +
-    type +
-    " alloy-" +
-    (Object.hasOwn(finishes, finish) ? finish : "silver") +
-    '" aria-hidden="true"><span class="pet-shadow"></span><span class="pet-body"><i class="pet-ear left"></i><i class="pet-ear right"></i><i class="pet-visor"><b></b><b></b></i><i class="pet-collar"></i></span></span>'
-  );
+export const mascotPanel = () => petPanel(info,isPaid(tier),!!owner);
+export function mountMascots(root) {
+  const id=owner;
+  bindPets(root,async(fields,version)=>{
+    if (!id || owner!==id || !isPaid(tier)) throw Error("Entre novamente e verifique o plano da conta.");
+    if (info.version!==version) throw Error("O perfil mudou. Reabra a aba Mascotes antes de salvar.");
+    const data=await profileRequest({...info,...fields,version});
+    accept(data,id);
+    return data.profile.version;
+  });
 }
 export const currentTier = () => tier;
 // Reconcile profile and subscription changes from authenticated responses only.
@@ -73,7 +75,7 @@ export function livePet(request) {
   )
     return "";
   return (
-    '<div class="live-companion">' + petModel(info.pet, info.finish) + "</div>"
+    '<div class="live-companion">' + petModel(info.pet, info.finish, info.petMove) + "<span>"+esc(info.petName||companions[info.pet])+"</span></div>"
   );
 }
 function accept(data, id) {
@@ -223,13 +225,7 @@ export async function editProfile(show, dismiss, notice) {
       '<label>Avatar do perfil<select name="portrait">' +
       options(portraits, draft.portrait) +
       "</select></label>" +
-      (paid
-        ? '<fieldset class="pet-controls"><legend>Mascote da conversa</legend><div id="pet-preview"></div><label>Companheiro<select name="pet">' +
-          options(companions, draft.pet) +
-          '</select></label><label>Acabamento<select name="finish">' +
-          options(finishes, draft.finish) +
-          "</select></label></fieldset>"
-        : '<p class="profile-note">Os planos Prisma e Ápice incluem mascotes animados para acompanhar as respostas.</p>') +
+      '<p class="profile-note">Os mascotes ficam em Personalização → Mascotes.</p>' +
       '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot"><button class="textlink" data-act="security">Conta e segurança</button><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
   );
   const form = document.querySelector("#rx-profile"),
@@ -246,14 +242,6 @@ export async function editProfile(show, dismiss, notice) {
     form.querySelector("#portrait-preview").innerHTML = avatar(draft);
     form.querySelector("#remove-photo").hidden = !draft.photo;
   };
-  const petPreview = () => {
-    if (paid)
-      form.querySelector("#pet-preview").innerHTML = petModel(
-        f.pet.value,
-        f.finish.value,
-      );
-  };
-  petPreview();
   f.portrait.onchange = () => {
     photoRead++;
     draft.portrait = f.portrait.value;
@@ -300,7 +288,6 @@ export async function editProfile(show, dismiss, notice) {
       if (n === photoRead) save.disabled = false;
     }
   };
-  if (paid) f.pet.onchange = f.finish.onchange = petPreview;
   form.onsubmit = async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -311,8 +298,8 @@ export async function editProfile(show, dismiss, notice) {
         ...draft,
         name: f.name.value,
         birth: f.birth.value,
-        pet: paid ? f.pet.value : "off",
-        finish: paid ? f.finish.value : "silver",
+        pet: paid ? draft.pet : "off",
+        finish: paid ? draft.finish : "silver",
       });
       accept(data, id);
       if (form.isConnected && id === owner) {

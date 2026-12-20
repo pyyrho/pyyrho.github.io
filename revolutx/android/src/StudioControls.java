@@ -185,6 +185,11 @@ final class StudioControls {
 
   private void tap(View v) {
     v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    if (!motion || !ValueAnimator.areAnimatorsEnabled()) return;
+    v.setScaleX(.96f);
+    v.setScaleY(.96f);
+    v.animate().scaleX(1f).scaleY(1f).setDuration(245)
+        .setInterpolator(new PathInterpolator(.21f, 1.42f, .32f, 1f)).start();
   }
 
   private void enter(View v) {
@@ -279,7 +284,7 @@ final class StudioControls {
     if (sheet != null && sheet.isShowing()) return;
     LinearLayout card = linear(true);
     sheet = panel(card);
-    heading(card, sheet, "O que vamos criar?");
+    heading(card, sheet, "Criar no chat");
     String[] kinds = {
       "chat",
       "site",
@@ -342,6 +347,8 @@ final class StudioControls {
     };
     for (int i = 0; i < kinds.length; i++) {
       final String value = kinds[i];
+      if (i == 1) card.addView(label("PROJETOS  ·  PRISMA E ÁPICE", 12, dim, true));
+      if (value.equals("lite")) card.addView(label("ACESSIBILIDADE E RECUPERAÇÃO", 12, dim, true));
       LinearLayout entry = linear(false);
       entry.setGravity(Gravity.CENTER_VERTICAL);
       entry.setPadding(dp(14), dp(10), dp(14), dp(10));

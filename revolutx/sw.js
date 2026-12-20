@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.4";
+const release = "12.5";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -33,6 +33,8 @@ const core = [
   "style.css",
   "projects.css",
   "workspace.css",
+  "computer.css",
+  "interactions.css",
   "preferences.css",
   "chat.css",
   "plans.css",
@@ -44,7 +46,7 @@ const core = [
   ..."AMS-Regular Caligraphic-Bold Caligraphic-Regular Fraktur-Bold Fraktur-Regular Main-Bold Main-BoldItalic Main-Italic Main-Regular Math-BoldItalic Math-Italic SansSerif-Bold SansSerif-Italic SansSerif-Regular Script-Regular Size1-Regular Size2-Regular Size3-Regular Size4-Regular Typewriter-Regular"
     .split(" ")
     .map((face) => "vendor/katex/fonts/KaTeX_" + face + ".woff2"),
-  ..."app catalog adaptive workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
+  ..."app catalog adaptive computer terminal pets project-intent release-banner workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];
@@ -135,9 +137,26 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+self.addEventListener("push",event=>{
+  // The server sends only a version signal. Never render network input.
+  event.waitUntil(self.registration.showNotification("Revolutx · Atualização disponível",{
+    body:"Há uma nova versão. Abra o Revolutx para conferir.",
+    icon:page("icon-192.png").href, tag:"rx-update",renotify:false,data:{release:true}
+  }));
+});
 self.addEventListener("notificationclick", (event) => {
   const thread = event.notification.data?.thread;
   event.notification.close();
+  if (event.notification.data?.release === true) {
+    event.waitUntil((async()=>{
+      const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+      const current=windows.find(c=>new URL(c.url).pathname===base.pathname);
+      if(!current)return self.clients.openWindow(base.href);
+      await current.focus();
+      current.postMessage({type:"rx-update"});
+    })());
+    return;
+  }
   if (!/^[a-f0-9-]{36}$/i.test(thread)) return;
   event.waitUntil(
     (async () => {

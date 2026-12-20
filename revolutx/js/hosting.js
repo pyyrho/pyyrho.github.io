@@ -1,5 +1,5 @@
 import { workerOrigin, publicGoogleClient } from "./service-config.js";
-import { outgoingSearch } from "./research.js";
+import { outgoingSearch, requestSignal } from "./research.js";
 import { plans } from "./plan-catalog.js";
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(
   globalThis.location?.hostname,
@@ -19,7 +19,7 @@ export async function recoverProjectReply(id) {
     await api("project-reply", {
       method: "POST",
       body: { id },
-      signal: AbortSignal.timeout(10000),
+      signal: requestSignal(10000),
     })
   ).json();
 }
@@ -129,11 +129,14 @@ export async function leave() {
   try {
     await api("auth/logout", {
       method: "POST",
-      signal: AbortSignal.timeout(3500),
+      signal: requestSignal(3500),
     });
   } finally {
     clearSession();
   }
+}
+export async function releaseAlerts(body){
+  return (await api("release-alerts",{method:"POST",body,signal:requestSignal(9000)})).json();
 }
 export async function syncData(body) {
   return (await api("sync", { method: "POST", body })).json();
@@ -182,7 +185,7 @@ export async function discoverWorker() {
     const res = await fetch(url.origin + "/api/status", {
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
+      signal: requestSignal(15000),
     });
     if (!res.ok) return;
     const status = await res.json();
@@ -210,7 +213,7 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
     body: blob || (body ? JSON.stringify(body) : undefined),
     redirect: "error",
     cache: "no-store",
-    signal: signal || AbortSignal.timeout(25000),
+    signal: signal || requestSignal(25000),
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(mediaId ? { "X-Request-Id": mediaId } : {}),
@@ -306,7 +309,7 @@ export async function mediaRequest(
       ...opts,
       mediaId: id,
       method: "POST",
-      signal: signal || AbortSignal.timeout(100000),
+      signal: signal || requestSignal(100000),
     });
     return await res.json();
   } catch (e) {
@@ -332,6 +335,7 @@ export async function hostedReply(
     method: "POST",
     body: {
       messages,
+      ...(options.creation ? { creation: true } : {}),
       ...(typeof options.memoryEnabled === "boolean"
         ? { memoryEnabled: options.memoryEnabled }
         : {}),

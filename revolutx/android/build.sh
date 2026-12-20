@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="${BUILD_TOOLS:-${ANDROID_HOME:?}/build-tools/36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-out="${1:-$PWD/Revolutx-12.4.apk}"
+out="${1:-$PWD/Revolutx-12.5.apk}"
 case "$out" in /*) ;; *) out="$PWD/$out";; esac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT

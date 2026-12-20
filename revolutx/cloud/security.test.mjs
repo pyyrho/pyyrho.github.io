@@ -644,3 +644,21 @@ test("limite de sessões mantém o acesso mais novo e remove os marcadores antig
   );
   await call("sync", { after: 0 }, token, 401);
 });
+
+test("Inscrições de atualização exigem sessão e permanecem fora do histórico sincronizado",async t=>{
+ const {call}=fixture(t);
+ const {token}=await call("auth/register",{email,password});
+ await call("release-alerts",{action:"key"},null,401);
+ const identity=await call("release-alerts",{action:"key"},token);
+ assert.deepEqual(Object.keys(identity),["key"]);
+ assert.equal((await call("release-alerts",{action:"key"},token)).key,identity.key);
+ const body={action:"subscribe",key:identity.key,version:"12.5",url:"https://web.push.apple.com/"+"a".repeat(100)};
+ await call("release-alerts",{...body,url:"https://other.invalid/test"},token,400);
+ await call("release-alerts",body,token);
+ const rows=await call("sync",{after:0},token);
+ assert(!JSON.stringify(rows).includes(body.url));
+ assert(!JSON.stringify(rows).includes(identity.key));
+ await call("release-alerts",{action:"remove"},token);
+ await call("auth/logout",{},token);
+ await call("release-alerts",body,token,401);
+});

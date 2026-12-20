@@ -101,6 +101,7 @@ async function chatBody(request) {
   return JSON.stringify({
     id: data.id,
     ...(data.files !== undefined ? { files: validateFiles(data.files) } : {}),
+    ...(data.creation ? { creation: true } : {}),
     ...(typeof data.memoryEnabled === "boolean"
       ? { memoryEnabled: data.memoryEnabled }
       : {}),
@@ -169,6 +170,7 @@ export default {
           service: "revolutx-ai",
           version: 4,
           securityVersion: 2,
+          releaseAlerts: true,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env) } : {}),
           ...(community ? { community: await verifyCommunity() } : {}),
@@ -201,6 +203,7 @@ export default {
             "/api/auth/android-finish",
             "/api/chat",
             "/api/project-reply",
+            "/api/release-alerts",
             "/api/lookup",
             "/api/image",
             "/api/audio",
@@ -419,6 +422,7 @@ export default {
             if (
               path === "/api/security" ||
               path === "/api/project-reply" ||
+              path === "/api/release-alerts" ||
               path === "/api/sandbox" ||
               path === "/api/profile" ||
               path === "/api/owner-plan" ||
@@ -496,6 +500,7 @@ export default {
             );
           if (path === "/api/profile" && method === "POST")
             body = await limitedBody(request, 105000);
+          if(path === "/api/release-alerts") body=await limitedBody(request,2400);
           if (url.pathname === "/api/chat") body = await chatBody(request);
           if (path === "/api/project-reply") {
             const input = await (

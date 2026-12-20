@@ -106,9 +106,9 @@ function createRenderer(canvas, bytes) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
       const ratio = Math.min(
-        Math.max(devicePixelRatio || 1, 1.7),
-        3,
-        1100 / Math.max(w, h),
+        Math.max(devicePixelRatio || 1, 1),
+        2,
+        760 / Math.max(w, h),
       );
       const width = Math.max(1, Math.round(w * ratio)),
         height = Math.max(1, Math.round(h * ratio));
@@ -168,7 +168,11 @@ export function updateSculpture(box, enabled) {
     disposed = false;
   const draw = () => renderer?.draw(((elapsed % 5800) * Math.PI * 2) / 5800);
   function animate(now) {
-    if (last) elapsed += Math.min(64, now - last);
+    if (last && now - last < 1000 / 30 - 1) {
+      frame = requestAnimationFrame(animate);
+      return;
+    }
+    if (last) elapsed += Math.min(80, now - last);
     last = now;
     draw();
     frame = requestAnimationFrame(animate);

@@ -4,22 +4,36 @@ export const portraits = Object.freeze({
   cat: "Gato",
 });
 export const companions = Object.freeze({
-  off: "Desativado",
+  dog: "Cachorro",
+  cat: "Gato",
+  parrot: "Papagaio",
+  fox: "Raposa",
+  bunny: "Coelho",
+  penguin: "Pinguim",
   orbit: "Órbita",
   lynx: "Lince",
   drone: "Vetor",
+  off: "Desativado",
 });
 export const finishes = Object.freeze({
-  silver: "Titânio",
+  silver: "Prata",
+  caramel: "Caramelo",
+  mint: "Menta",
+  sky: "Azul",
+  violet: "Violeta",
+  rose: "Coral",
   bronze: "Bronze",
   graphite: "Grafite",
 });
+export const petMoves = Object.freeze({float:"Flutuar",bounce:"Pular",sway:"Balançar",still:"Parado"});
 export const emptyProfile = Object.freeze({
   name: "",
   birth: "",
   portrait: "person",
   photo: "",
   pet: "off",
+  petName: "",
+  petMove: "float",
   finish: "silver",
   version: 0,
 });

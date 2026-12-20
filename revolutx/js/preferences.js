@@ -111,6 +111,7 @@ const tabs = {
     "Uma voz mais sua.",
     "Ajuste como o Revolutx se dirige a você e desenvolve suas respostas.",
   ],
+  mascotes: ["Mascotes", "Seu mascote", "Escolha quem aparece enquanto o Revolutx prepara uma resposta."],
   comportamento: [
     "Comportamento",
     "No seu ritmo.",
@@ -167,7 +168,7 @@ function row(key, title, hint, style = "") {
     "</div></div>"
   );
 }
-export function preferencesPage(section, motion) {
+export function preferencesPage(section, motion, mascots) {
   const key = Object.hasOwn(tabs, section) ? section : "aparencia";
   const [label, title, hint] = tabs[key];
   const nav = Object.entries(tabs)
@@ -209,6 +210,7 @@ export function preferencesPage(section, motion) {
             "Define a área de leitura em telas grandes.",
           ),
       );
+  else if (key === "mascotes") panels = mascots();
   else if (key === "conversa")
     panels =
       group(

@@ -1,3 +1,4 @@
+import { requestSignal } from "./research.js";
 const choices = [
   ["google/gemma-4-31b-it", "Gemma 4 31B"],
   ["google/gemma-4-26b-a4b-it", "Gemma 4 26B"],
@@ -26,9 +27,7 @@ export async function currentFreeModel(signal) {
     "https://api.puter.com/puterai/chat/models/details",
     {
       cache: "no-store",
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000),
+      signal: requestSignal(15000, signal),
     },
   );
   if (!response.ok)

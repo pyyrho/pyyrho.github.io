@@ -1,7 +1,6 @@
 import { esc, icon } from "./icons.js";
 import {
   parseFiles,
-  localCommand,
   fileText,
   pathAllowed,
   inspectFiles,
@@ -11,7 +10,7 @@ import {
   fileLimit,
   maxWorkspace,
 } from "./workspace.js";
-import { showSite, runPython } from "./project-sandbox.js";
+import { showSite } from "./project-sandbox.js";
 
 export function mountFiles(dialog, source, report) {
   const $ = (s) => dialog.querySelector(s);
@@ -162,69 +161,6 @@ export function mountFiles(dialog, source, report) {
     };
     container.append(area);
   }
-  function mountConsole(out) {
-    const panel = document.createElement("details");
-    panel.className = "rx-console";
-    panel.innerHTML =
-      '<summary>Console do projeto</summary><div><small>Apenas arquivos deste projeto e Python básico. Sem rede ou acesso ao sistema.</small><div class="rx-commands"><button type="button">ls</button><button type="button">check</button><button type="button">help</button><button type="button">clear</button></div><pre role="log" aria-label="Saída do console" tabindex="0"></pre><div class="rx-command-line"><input aria-label="Comando do projeto" type="text" maxlength="120" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="go" placeholder="Digite um comando"><button type="button">Executar</button></div></div>';
-    const input = panel.querySelector("input"),
-      log = panel.querySelector("pre"),
-      button = panel.querySelector(".rx-command-line button");
-    let running = false;
-    const write = (text) => {
-      const content = log.textContent;
-      log.textContent = (content ? content + "\n" : "") + text;
-      if (log.textContent.length > 44000)
-        log.textContent = "…\n" + log.textContent.slice(-43000);
-      log.scrollTop = log.scrollHeight;
-    };
-    function submit(line) {
-      if (running) return;
-      const command = localCommand(line, files);
-      if (command.clear) {
-        log.textContent = "";
-        return;
-      }
-      write("› " + (line.trim() || "help"));
-      if (!command.program) return write(command.text);
-      if (halt) {
-        write("Há um programa em execução. Pare ou aguarde o término.");
-        return;
-      }
-      running = true;
-      input.disabled = true;
-      button.textContent = "Parar";
-      const program = command.program;
-      halt = runPython(
-        program.content,
-        panel,
-        (text) => {
-          write(text);
-          running = false;
-          button.textContent = "Executar";
-          input.disabled = false;
-          halt = null;
-        },
-        files.filter((f) => f !== program),
-      );
-    }
-    panel.querySelectorAll(".rx-commands button").forEach((b) => {
-      b.onclick = () => submit(b.textContent);
-    });
-    button.onclick = () => {
-      if (running) return stop();
-      const line = input.value;
-      input.value = "";
-      submit(line);
-    };
-    input.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.isComposing) {
-        e.preventDefault();
-        button.click();
-      }
-    };
-    out.append(panel);
-  }
   function view(out) {
     stop();
     const issues = inspectFiles(files),
@@ -233,12 +169,7 @@ export function mountFiles(dialog, source, report) {
       selectedPage =
         (pages.find((f) => f.path === "index.html") || pages[0])?.path || "";
     const page = previewPage(files, selectedPage);
-    const program = files[index].path.endsWith(".py")
-      ? files[index]
-      : files.find((f) => f.path === "main.py") ||
-        files.find((f) => f.path.endsWith(".py"));
     out.innerHTML = `<div class="rx-checks"><div class="rx-kicker">${icon("folder", 16)} ${files.length} ${files.length === 1 ? "arquivo" : "arquivos"}</div><details ${issues.length ? "open" : ""}><summary>${issues.length ? issues.length + " observações para revisar" : "Conferir arquivos e estrutura"}</summary>${files.map((f) => `<div class="rx-value"><span>${esc(f.path)}</span><span>${fmt(f.content.length)} car.</span></div>`).join("")}${issues.map((t) => "<p>" + esc(t) + "</p>").join("")}<p>Verificação local de nomes, referências HTML, JSON e classes Java. Sem compilação.</p></details></div>`;
-    mountConsole(out);
     if (pages.length) {
       const box = document.createElement("div");
       box.className = "rx-filepage";
@@ -258,35 +189,12 @@ export function mountFiles(dialog, source, report) {
       }
       out.append(quick, box);
       editPage(quick, box);
+      const texts = quick.querySelector("details");
+      if(texts)texts.open=true;
+      else quick.textContent="Esta página não tem trechos editáveis. Abra Código no computador para alterar o arquivo.";
       showSite(box, page);
     }
-    if (program) {
-      const pane = document.createElement("div");
-      pane.className = "rx-pyrun";
-      pane.innerHTML = `<button type="button" class="outline">${icon("play", 15)} Executar ${esc(program.path)}</button><pre role="status">Python básico · Até 6 s, sem rede. Aceita módulos .py na raiz do projeto.</pre>`;
-      const run = pane.querySelector("button"),
-        result = pane.querySelector("pre");
-      run.onclick = () => {
-        if (halt) {
-          stop();
-          return;
-        }
-        result.textContent = "Executando…";
-        run.textContent = "Parar";
-        halt = runPython(
-          program.content,
-          pane,
-          (text) => {
-            result.textContent = text;
-            run.textContent = "Executar " + program.path;
-            halt = null;
-          },
-          files.filter((f) => f !== program),
-        );
-      };
-      out.append(pane);
-    }
-    if (!pages.length && !program) {
+    if (!pages.length) {
       const pre = document.createElement("pre");
       pre.textContent = files[index].path + "\n\n" + files[index].content;
       out.append(pre);
@@ -294,6 +202,14 @@ export function mountFiles(dialog, source, report) {
   }
   return {
     source: () => fileText(files),
+    replace(source, entry) {
+      const incoming = parseFiles(source, true);
+      stop();
+      files.splice(0, files.length, ...incoming);
+      index = Math.max(0, files.findIndex(f => f.path === entry));
+      if (/\.html$/i.test(files[index].path)) selectedPage = files[index].path;
+      update();
+    },
     stop,
     view,
     validate() {

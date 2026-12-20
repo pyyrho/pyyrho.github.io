@@ -179,6 +179,7 @@ export async function mountGoogle(
   if (!googleClient() || !target?.isConnected) return;
   const status = document.createElement("p"),
     slot = document.createElement("div");
+  slot.className = "rx-gsi-slot";
   status.className = "google-feedback";
   status.setAttribute("role", "status");
   target.replaceChildren(slot, status);
@@ -207,7 +208,7 @@ export async function mountGoogle(
     target.append(help);
     if (!window.google?.accounts?.id) slot.append(immediateGoogleOption());
   }
-  let timer,
+  let timer, resizeTimer, generation = 0,
     observer,
     width = 0;
   const dialog = target.closest("dialog");
@@ -217,6 +218,8 @@ export async function mountGoogle(
   };
   const reset = () => {
     clearTimeout(timer);
+    clearTimeout(resizeTimer);
+    generation++;
     observer?.disconnect();
     dialog?.removeEventListener("close", onClose);
     if (activeGoogle === attempt) activeGoogle = null;
@@ -261,10 +264,17 @@ export async function mountGoogle(
         return;
       }
       const available = Math.min(400, Math.floor(target.clientWidth));
-      if (!available || width === available) return;
+      if (available < 200 || (width && Math.abs(width - available) < 4)) return;
       width = available;
-      slot.replaceChildren();
-      google.accounts.id.renderButton(slot, {
+      const revision = ++generation;
+      // Keep the visible button until the official replacement has laid out.
+      slot.querySelector(".rx-gsi-pending")?.remove();
+      const next = document.createElement("div");
+      next.className = "rx-gsi-pending";
+      next.style.width = available + "px";
+      next.inert = true;
+      slot.append(next);
+      google.accounts.id.renderButton(next, {
         type: "standard",
         theme:
           document.documentElement.dataset.theme === "dark"
@@ -285,15 +295,35 @@ export async function mountGoogle(
           }, 20000);
         },
       });
+      const swap = () => {
+        if (revision !== generation || !next.isConnected) return;
+        if (!next.firstElementChild) {
+          next.remove();
+          if (!slot.firstChild && fallback && dialog) slot.append(immediateGoogleOption());
+          return;
+        }
+        next.inert = false;
+        next.className = "rx-gsi-ready";
+        for (const child of Array.from(slot.children)) if (child !== next) child.remove();
+      };
+      const iframe = next.querySelector("iframe");
+      if (iframe && slot.children.length > 1) {
+        iframe.addEventListener("load", swap, {once: true});
+        setTimeout(swap, 1600);
+      } else requestAnimationFrame(() => requestAnimationFrame(swap));
     };
     status.textContent = "";
     draw();
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(draw);
+      observer = new ResizeObserver(() => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(draw, 140);
+      });
       observer.observe(target);
     }
   } catch {
     if (!target.isConnected) return;
+    slot.querySelector(".rx-gsi-pending")?.remove();
     if (!slot.firstChild && dialog && fallback)
       slot.append(immediateGoogleOption());
     status.textContent = "Não foi possível carregar o Google. ";

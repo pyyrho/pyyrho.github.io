@@ -483,7 +483,7 @@ export function visualHint(question) {
   )
     return "";
   if (
-    /\b(?:quiz interativo|modo (?:de )?estudo|me teste|teste (?:os )?meus conhecimentos|questoes de multipla escolha|me faca perguntas|me pergunte|perguntas interativas)\b/.test(
+    /\b(?:quiz(?: interativo)?|modo (?:de )?estudo|me teste|teste (?:os )?meus conhecimentos|questoes de multipla escolha|me faca perguntas|me pergunte|perguntas interativas)\b/.test(
       q,
     ) &&
     !/\b(?:sem (?:quiz|respostas|gabarito)|nao (?:mostre|revele|quero))\b/.test(

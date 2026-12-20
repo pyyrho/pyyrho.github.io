@@ -1,6 +1,7 @@
 import {
   portraits,
   companions,
+  petMoves,
   finishes,
   emptyProfile,
 } from "../js/profile-options.js";
@@ -15,7 +16,7 @@ function profiles(sql) {
     const row = sql
       .exec("SELECT value FROM studio_profile WHERE id=1")
       .toArray()[0];
-    return row ? JSON.parse(row.value) : { ...emptyProfile };
+    return { ...emptyProfile, ...(row ? JSON.parse(row.value) : {}) };
   };
   const google = sql
     .exec("SELECT value FROM studio_profile WHERE id=2")
@@ -113,6 +114,8 @@ export async function handleProfile(sql, request, tier) {
       profile: {
         ...data,
         pet: isPaid(tier) ? data.pet : "off",
+        petName: isPaid(tier) ? data.petName : "",
+        petMove: isPaid(tier) ? data.petMove : "float",
         finish: isPaid(tier) ? data.finish : "silver",
       },
       tier,
@@ -167,7 +170,11 @@ export async function handleProfile(sql, request, tier) {
     (photo && photo !== google?.photo && !validPhoto(photo))
   )
     throw invalid("A foto precisa ser uma imagem válida.");
-  if (!isPaid(tier) && (pet !== "off" || finish !== "silver"))
+  const { petName = isPaid(tier) ? current.petName : "", petMove = isPaid(tier) ? current.petMove : "float" } = fields;
+  if (typeof petName !== "string" || petName.length > 24 || /[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(petName) ||
+      typeof petMove !== "string" || !Object.hasOwn(petMoves,petMove))
+    throw invalid("Confira o movimento e use um apelido de até 24 caracteres.");
+  if (!isPaid(tier) && (pet !== "off" || finish !== "silver" || petName || petMove !== "float"))
     throw new ServiceError(
       403,
       "prisma",
@@ -180,6 +187,8 @@ export async function handleProfile(sql, request, tier) {
     photo,
     pet: isPaid(tier) ? pet : current.pet,
     finish: isPaid(tier) ? finish : current.finish,
+    petName: isPaid(tier) ? petName.trim() : current.petName,
+    petMove: isPaid(tier) ? petMove : current.petMove,
     version: current.version + 1,
   };
   store(1, next);

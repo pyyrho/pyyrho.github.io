@@ -197,6 +197,8 @@ function purge(a) {
     "profile",
     "google_proof",
     "studio_profile",
+    "web_push_devices",
+    "web_push_identity",
     "turns",
     "media_counts",
     "videos",

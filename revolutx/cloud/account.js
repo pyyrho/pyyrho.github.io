@@ -1,3 +1,5 @@
+import {pushSettings,checkPush,removeDisabled} from "./release-push.js";
+import { projectRequested } from "../js/project-intent.js";
 import {
   authAction,
   directoryCall,
@@ -347,12 +349,17 @@ export class RevolutxAccount {
     }
     this.ledger.clean(Date.now());
     cleanMedia(this.ctx.storage.sql, Date.now(), quotaDay(Date.now()));
+    const due = await checkPush(this.ctx.storage);
     const next = this.ctx.storage.sql
       .exec(
         "SELECT min(started) AS oldest FROM (SELECT started FROM turns WHERE answer IS NOT NULL UNION ALL SELECT started FROM media_counts WHERE result IS NOT NULL)",
       )
       .toArray()[0].oldest;
-    if (next != null) await this.ctx.storage.setAlarm(next + 15 * 60000 + 1000);
+    const earliest = Math.min(next==null ? Infinity : next+15*60000+1000, due??Infinity);
+    if(Number.isFinite(earliest)){
+      const existing=await this.ctx.storage.getAlarm();
+      if(existing==null || existing<=Date.now() || existing>earliest) await this.ctx.storage.setAlarm(earliest);
+    }
   }
   fetch(request) {
     const path = new URL(request.url).pathname;
@@ -388,8 +395,9 @@ export class RevolutxAccount {
         ].includes(path)
       )
         return await authAction(this, request, path.split("/").at(-1));
+      let sessionHash;
       if (request.headers.has("X-Session"))
-        await checkSession(
+        sessionHash=await checkSession(
           sql,
           request.headers.get("X-Session"),
           path === "/api/auth/logout",
@@ -401,7 +409,12 @@ export class RevolutxAccount {
         const { id } = await request.json();
         return Response.json(this.ledger.projectReply(id));
       }
-      if (path === "/api/sync") return await syncRecords(sql, request);
+      if (path === "/api/release-alerts") return await pushSettings(this.ctx.storage,request,sessionHash);
+      if (path === "/api/sync"){
+        const result=await syncRecords(sql,request);
+        removeDisabled(sql);
+        return result;
+      }
       if (path === "/api/security") return await securityAction(this, request);
       const owner = await verifiedOwner(sql, this.env, request);
       if (path === "/api/sandbox") return await sandbox(this, request, owner);
@@ -461,11 +474,16 @@ export class RevolutxAccount {
         messages,
         files,
         search = "auto",
+        creation,
         memoryEnabled,
         format,
         tone,
         effort,
       } = await request.json();
+      // Only the verified service membership can authorize creation.
+      // Reject before reserving a turn, contacting search or invoking the model.
+      if (!isPaid(membership.tier) && projectRequested(messages.at(-1).content, creation))
+        throw new ServiceError(403, "project_plan", "Criar e editar projetos requer Prisma ou Ápice. Nenhuma mensagem foi descontada.");
       const { intent, query, guidance, criteria } = interpret(
         messages,
         files?.length && search === "auto" ? "off" : search,
@@ -649,7 +667,8 @@ export class RevolutxAccount {
                   emit({ response: text });
                 }
                 if (!answer.trim()) throw new Error("empty");
-                if ((await this.ctx.storage.getAlarm()) === null)
+                const scheduled = await this.ctx.storage.getAlarm();
+                if (scheduled == null || scheduled>now+15*60000+1000)
                   await this.ctx.storage.setAlarm(now + 15 * 60000 + 1000);
                 this.ledger.finish(id, now, answer, sources);
                 const usage = this.ledger.usage(entry.tier);

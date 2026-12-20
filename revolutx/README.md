@@ -2,11 +2,23 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Projetos e Android na versão 12.4
+## Versão 12.5
 
-No site, abra **Projetos → Criar projeto → Estúdio de código**. No APK, toque em **Criar → Estúdio de código**. Para testar sem gastar uma mensagem, use o modelo **Orla** em Projetos. O editor aceita até 12 arquivos de texto e 36.000 caracteres no total. Selecione o arquivo para editar, adicione arquivos com **+** e baixe o conjunto em ZIP. Na prévia de um site com várias páginas, o seletor alterna entre os arquivos HTML.
+O site e o APK completo compartilham os mesmos módulos. Abra **Personalização → Mascotes** para escolher um dos seis animais originais ou um dos três robôs. Personalize o nome, a cor e o movimento. O modo de movimento reduzido do aparelho prevalece.
 
-Abra **Console do projeto** na prévia do editor de vários arquivos. Use `ls` para listar arquivos, `cat index.html` para ler um deles, `check` para verificar a estrutura, `python main.py` para rodar Python básico com módulos locais e `clear` para limpar a saída. Esses comandos trabalham apenas com os arquivos do projeto atual e não gastam mensagens.
+Em **Configurações → Avisos de atualização**, ative os avisos e autorize o aparelho. A consulta aparece também na abertura e no menu. A sincronização da conta guarda a escolha. Permissões, rascunhos locais e arquivos temporários pertencem ao dispositivo. Se estiver offline, espere o fim da sincronização antes de desinstalar.
+
+No Android, o JobScheduler usa rede e bateria disponível para uma verificação periódica de 12 horas, sujeita ao agendamento do sistema. No Safari do iPhone, instale pela Tela de Início e abra o ícone. Navegadores compatíveis podem oferecer **Ativar com o app fechado** em uma conta conectada. O servidor mantém uma inscrição por sessão, consulta a versão pública em intervalos de 12 horas e envia um sinal Web Push sem conteúdo de conversa. A ação de abrir o aviso nunca instala silenciosamente. A revogação da sessão exclui a inscrição. Após sair da conta, ative novamente se desejar.
+
+## Criar no chat e reabrir em Projetos
+
+Prisma e Ápice incluem a criação de projetos e os mascotes. A validação do plano acontece no servidor antes da reserva de cota e do envio da solicitação a um provedor. O Essencial mantém leitura e download do histórico que já existe. Arquivos baixados e versões antigas instaladas podem continuar funcionando localmente.
+
+Peça um projeto na própria conversa ou use **Ferramentas → Criar projeto**. No APK, o X abre os atalhos. **Projetos** reúne o histórico. Para experimentar sem usar uma mensagem, abra o modelo de **Estúdio de código**. O exemplo Orla tem duas páginas, uma folha de estilo, um módulo Python e dois testes.
+
+Dentro do computador do projeto, use **Prévia**, **Código** e **Terminal**. Experimente `tree`, `open colecao.html`, `python main.py`, `test`, `deps`, `check` e `diff`. Edite uma cópia usando `cp main.py exemplo.py`. O comando `undo` desfaz a última edição desta sessão. Use **Salvar** para criar uma versão. Em projetos com vários arquivos, **Textos** altera trechos da página e **Arquivos** organiza os nomes e as instruções.
+
+A prévia local exibe HTML e CSS estáticos. O terminal interpreta comandos limitados aos arquivos abertos. Python básico roda isolado. Java, React, servidores, integrações com sistemas privados e publicação de sites requerem um ambiente externo. A execução não representa uma máquina virtual remota nem uma tarefa autônoma permanente.
 
 Durante a criação, o chat mostra o arquivo em andamento, o número de linhas e a última gravação confirmada no aparelho. Ao fechar a aba ou o aplicativo durante a geração, abra **Projetos** no mesmo perfil e aparelho. Se houver um rascunho interrompido, abra-o. Com a conta Revolutx, tente primeiro **Recuperar resposta** quando o botão estiver disponível. Se o servidor já tiver concluído o pedido e ainda guardar a resposta, ela volta sem nova geração, inclusive com a cota esgotada. A cópia temporária expira em até 15 minutos. Se o pedido ainda estiver em andamento, tente recuperar mais tarde.
 
@@ -51,7 +63,7 @@ Os avisos locais de resposta são opcionais por perfil e funcionam com o process
 
 O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e cena 3D do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
-Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve** é possível editar e salvar arquivos sem WebView e iniciar uma conversa de texto com e-mail e senha. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve**, o rascunho de texto fica disponível sem WebView. Entre com e-mail e senha para conversar. Os modelos de site, planilha e Python exigem confirmação do plano pago. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
 
 Para conferir uma versão pronta sem modificar arquivos, execute `python3 android/stage.py --check` em `revolutx/`. O comando compara o conteúdo dos recursos do site com os incluídos no APK, verifica a ponte nativa e confere as versões, o tamanho e o SHA-256 do download. O preparo com `RX_STAGE_RELEASE=1` também recusa recursos divergentes antes de substituir o pacote. A assinatura é verificada pelo `apksigner` durante a compilação.
 
@@ -283,3 +295,33 @@ Consulte [Privacidade](./privacidade.html), [Termos](./termos.html) e [Exclusão
 Cadastre a chave restrita de teste no segredo STRIPE_TEST_SECRET_KEY do Worker, na mesma área restrita dos dois preços de teste. Preserve STRIPE_SECRET_KEY e os preços de produção. Entre com Google como proprietário e abra **Planos e uso → Testar Stripe**. Cada plano mantém seu próprio cliente de teste. Só use os [dados oficiais de teste](https://docs.stripe.com/testing) quando a Stripe indicar o ambiente de teste. Confira a aprovação ao voltar, abra o portal de teste e confirme o cancelamento agendado. Os testes não mudam o plano do proprietário.
 
 A consulta de diagnóstico em /api/status?verify=payments usa apenas leitura. O resultado pode ser reutilizado por dois minutos. O estado unknown do portal pode indicar ausência de permissão para consultar a configuração padrão. Confira o painel antes de mudar permissões. A consulta não comprova a liquidação nem a liberação de uma assinatura.
+
+## Revisão de publicação no Brasil
+
+Revisão técnica de 20 de dezembro de 2026. Este roteiro serve para registrar evidências de operação. A análise jurídica depende de quem oferece o serviço, do público e dos contratos reais.
+
+| Área | Verificação antes de ampliar a distribuição | Evidência a guardar em local privado |
+| --- | --- | --- |
+| Fornecedor | Confirmar nome empresarial ou identificação do fornecedor, inscrição aplicável, endereço e contatos comerciais. Conferir a exibição na oferta, contratação, termos e atendimento. | Cadastro e cópia da oferta aprovada |
+| Marca e licenças | Pesquisar identidade e semelhança gráfica, sonora e nominativa no INPI, inclusive em software e serviços de IA. Conferir direitos sobre símbolo, fontes, conteúdo e bibliotecas. | Parecer e licenças |
+| Dados e atendimento | Identificar o controlador e o responsável pelo canal de privacidade. Validar bases legais, contratos, retenção e transferências internacionais. Avaliar as obrigações sobre registros de acesso. | Inventário de dados, contratos e prazos definidos |
+| Crianças e adolescentes | Avaliar acesso provável, riscos por idade, cuidados por padrão, verificação etária proporcional, denúncia, supervisão e publicidade. Um campo de data opcional não comprova idade. | Avaliação documentada e controles testados |
+| Cobrança | Em modo de teste, conferir preço total, recorrência, resumo e correção de dados antes da confirmação, comprovante, atendimento, renovação, arrependimento, cancelamento e reembolso. | Recibos de teste e registro da solicitação |
+| Contas | Testar acesso Google com os domínios autorizados, recuperação, revogação, exclusão, exportação e mudança de plano em dois aparelhos. | Relatório com contas fictícias e dados ocultados |
+| Distribuição | Conferir a assinatura do APK anterior e da atualização, testar restauração, app instalado no iPhone e recebimento com o app fechado. Monitorar falhas e custo por provedor. | Versão, resumo do artefato e teste de retorno |
+| Acessos internos | Usar autenticação multifator, menor privilégio, chaves em cofres e revisão independente do servidor. Validar cópias de segurança em restauração isolada. | Inventário de acessos, teste de restauração e revisão de permissões |
+
+### Procedimento em caso de incidente
+
+1. Registrar hora do conhecimento, versão, escopo e responsável. Limitar o acesso ao registro. Preservar evidências técnicas com dados pessoais minimizados.
+2. Conter a causa, suspender a integração afetada se preciso, revogar credenciais expostas e investigar o alcance. Não copiar conversas, tokens ou endereços de inscrição para chamados públicos.
+3. Identificar os dados afetados, titulares, possíveis danos e salvaguardas. O controlador deve avaliar se há risco ou dano relevante e documentar a decisão. Acionar apoio jurídico e de privacidade imediatamente.
+4. Quando houver dever de comunicação, usar os canais oficiais da ANPD e avisar os titulares afetados em linguagem clara. A regra geral é de três dias úteis a partir do conhecimento de que dados pessoais foram afetados. Confirmar situações específicas, prazos diferenciados e necessidade de complementação. Registrar inclusive os incidentes não comunicados pelo prazo regulamentar.
+5. Restaurar com uma versão verificada, conferir os controles, comunicar a resolução e registrar ações preventivas. Nunca publicar um APK de recuperação com código de versão menor ou certificado diferente.
+
+### Referências oficiais
+
+- [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm) e [Marco Civil da Internet](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12965.htm)
+- [Comércio eletrônico](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm) e [Código de Defesa do Consumidor](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm)
+- [ECA Digital](https://www.gov.br/anpd/pt-br/assuntos/eca-digital) e [marcas no INPI](https://www.gov.br/inpi/pt-br/servicos/marcas/guia-basico)
+- [Incidentes de segurança](https://www.gov.br/anpd/pt-br/anpd/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis) e [transferências internacionais](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024)

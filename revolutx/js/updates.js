@@ -31,7 +31,9 @@ function version(worker) {
 }
 async function inspect() {
   const active = await version(navigator.serviceWorker.controller);
-  const fresh = !!active && active !== release;
+  const weight = v => String(v).split(".").reduce((n,x,i)=>n+Number(x)*1000**(2-i),0);
+  const fresh = typeof active === "string" && /^\d+\.\d+(?:\.\d+)?$/.test(active) && weight(active) > weight(release);
+  if(fresh)window.dispatchEvent(new CustomEvent("rx-release-ready",{detail:{version:active}}));
   document.documentElement.toggleAttribute("data-new-release", fresh);
   return fresh ? "ready" : active ? "current" : "unknown";
 }
@@ -65,11 +67,12 @@ export function installUpdates() {
   if (window.RxAndroid || !("serviceWorker" in navigator)) return;
   lastCheck = Date.now();
   navigator.serviceWorker.addEventListener("controllerchange", inspect);
-  void register()
-    .then(inspect)
-    .catch(() => {});
+  void register().then(async reg => {
+    await inspect();
+    if(navigator.serviceWorker.controller && !reg.installing && navigator.onLine) await reg.update();
+  }).catch(()=>{});
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && Date.now() - lastCheck > 600000) {
+    if (!document.hidden && Date.now() - lastCheck > 120000) {
       lastCheck = Date.now();
       void checkUpdate();
     }

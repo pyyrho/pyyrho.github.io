@@ -23,7 +23,7 @@ public final class StudioActivity extends Activity {
   private static final String ORIGIN = "https://pyyrho.github.io", START = ORIGIN + "/revolutx/";
   private static final int PICK = 14, SAVE = 15, AUDIO = 16;
   private LinearLayout root;
-  private View slowStart;
+  private View slowStart, startupCover;
   private Runnable startupCheck;
   private WebView web;
   private NativeMode lite;
@@ -103,7 +103,7 @@ public final class StudioActivity extends Activity {
     getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(0xff101113);
+    root.setBackgroundColor(0xff17191c);
     setContentView(root);
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
@@ -223,6 +223,7 @@ public final class StudioActivity extends Activity {
 
   private void release() {
     clearStartupCheck();
+    startupCover = null;
     loaded = false;
     if (channel != null) {
       channel.close();
@@ -234,6 +235,7 @@ public final class StudioActivity extends Activity {
     }
     root.removeAllViews();
     if (web != null) {
+      if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
       web.destroy();
       web = null;
     }
@@ -288,9 +290,9 @@ public final class StudioActivity extends Activity {
         if (web == view && !loaded && !isDestroyed() && !isFinishing())
           info.setText("Ainda carregando. Você pode abrir o modo leve.");
       };
-      main.postDelayed(startupCheck, 33000);
+      main.postDelayed(startupCheck, 13000);
     };
-    main.postDelayed(startupCheck, 12000);
+    main.postDelayed(startupCheck, 7000);
   }
 
   void lightMode(boolean failed) {
@@ -335,7 +337,16 @@ public final class StudioActivity extends Activity {
     view.setSaveEnabled(false);
     // There is a single home screen. The WebView draws the bundled studio,
     // including its original canvas, account dialog, composer and cards.
-    root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+    // Keep the window artwork visible while the WebView process starts.
+    // The page owns the animation so it never plays twice.
+    FrameLayout surface = new FrameLayout(this);
+    surface.addView(view, -1, -1);
+    startupCover = new View(this);
+    startupCover.setBackgroundResource(R.drawable.launch);
+    startupCover.setContentDescription("Abrindo o Revolutx");
+    startupCover.setClickable(true);
+    surface.addView(startupCover, -1, -1);
+    root.addView(surface, new LinearLayout.LayoutParams(-1, 0, 1));
     controls = new StudioControls(this, root);
     WebSettings settings = view.getSettings();
     settings.setJavaScriptEnabled(true);
@@ -380,7 +391,27 @@ public final class StudioActivity extends Activity {
         new ByteArrayInputStream(new byte[0]));
   }
 
+  private void revealPage(WebView view) {
+    if (view != web || startupCover == null) return;
+    View cover = startupCover;
+    startupCover = null;
+    cover.setClickable(false);
+    cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    cover.animate().alpha(0f).setDuration(140).withEndAction(() -> {
+      if (cover.getParent() instanceof ViewGroup)
+        ((ViewGroup) cover.getParent()).removeView(cover);
+    }).start();
+  }
+
   private final class LocalClient extends WebViewClient {
+    @Override
+    public void onPageCommitVisible(WebView view, String url) {
+      if (view != web || !(url.equals(START) || url.startsWith(START + "#"))) return;
+      view.postVisualStateCallback(0L, new WebView.VisualStateCallback() {
+        @Override public void onComplete(long id) { revealPage(view); }
+      });
+    }
+
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
       Uri uri = request.getUrl();
@@ -497,13 +528,13 @@ public final class StudioActivity extends Activity {
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
       if (view != web) return true;
-      release();
-      if (attempts++ == 0 && visible)
+      if (loaded && attempts++ == 0 && visible) {
+        release();
         main.post(
             () -> {
               if (!isFinishing() && !isDestroyed()) startStudio(true);
             });
-      else recovery();
+      } else recovery();
       return true;
     }
   }
@@ -520,6 +551,7 @@ public final class StudioActivity extends Activity {
         boolean first = !loaded;
         loaded = true;
         if (first) {
+          revealPage(web);
           clearStartupCheck();
           alerts.status(false);
         }
@@ -545,7 +577,7 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.4&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=12.5&app=android#android=" + challenge);
         break;
       case "downloadApk":
         String version = msg.optString("version");
@@ -565,7 +597,17 @@ public final class StudioActivity extends Activity {
       case "testAlert":
         if (visible) alerts.post("", true);
         break;
+      case "clearReplies":
+        alerts.clearReplies();
+        break;
+      case "scheduleUpdates":
+        UpdateJob.configure(this, msg.optBoolean("enabled", false));
+        break;
+      case "updateAvailable":
+        UpdateJob.alert(this, msg.optInt("code"), msg.optString("version"), msg.optInt("minSdk"));
+        break;
       case "clearAlerts":
+        UpdateJob.configure(this, false);
         alerts.clear();
         break;
       case "share":
