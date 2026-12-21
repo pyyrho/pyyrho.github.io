@@ -690,10 +690,19 @@ for index, (build, main, deep, accent, turn) in enumerate(models):
     root.location = (
         Vector(((index % 3 - 1) * 3, 0, 1.5 - 3 * (index // 3))) - mid * scale
     )
+motion = os.getenv("RX_MOTION") == "1"
+heads = [(o, o.rotation_euler.copy()) for o in s.objects if o.name.endswith(" head")]
 for finish, colors in swatches.items():
     if which not in (finish, "all"):
         continue
     for socket, (base, index) in slots:
         socket.default_value = rgb(base if not colors else colors[index])
-    s.render.filepath = str(out / (finish + ".webp"))
-    bpy.ops.render.render(write_still=True)
+    if not motion:
+        s.render.filepath = str(out / (finish + ".webp"))
+        bpy.ops.render.render(write_still=True)
+        continue
+    for i, (nod, tilt, turn) in enumerate([(0,0,0),(2,3,-4),(4,6,-9),(5,9,-14),(2,10,-16),(-3,8,-14),(-6,5,-10),(-3,2,-5)]):
+        for obj, base in heads:
+            obj.rotation_euler = tuple(a+radians(b) for a,b in zip(base,(nod,tilt,turn)))
+        s.render.filepath = str(out / (finish + str(i) + ".webp"))
+        bpy.ops.render.render(write_still=True)

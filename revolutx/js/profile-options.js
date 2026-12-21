@@ -25,7 +25,7 @@ export const finishes = Object.freeze({
   bronze: "Bronze",
   graphite: "Grafite",
 });
-export const petMoves = Object.freeze({float:"Flutuar",bounce:"Pular",sway:"Balançar",still:"Parado"});
+export const petMoves = Object.freeze({float:"Flutuar",bounce:"Pular",sway:"Balançar",still:"Só gestos"});
 export const emptyProfile = Object.freeze({
   name: "",
   birth: "",

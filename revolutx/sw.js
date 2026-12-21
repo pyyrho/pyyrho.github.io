@@ -2,7 +2,7 @@
 // account data. A new controller serves the next navigation immediately.
 const release = "12.7";
 const base = new URL("./", self.location.href);
-const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
+const key = "revolutx-studio-shell-v" + release + "-motion1@" + base.pathname;
 const page = (path) => new URL(path, base);
 const optional = [
   "vendor/pptxgen.js",
@@ -52,7 +52,7 @@ const core = [
 // Mascot finishes are cached only when first displayed. Other accounts
 // and the launch screen never have to fetch all eight sheets.
 const companionSheets = new Set(["silver","caramel","mint","sky","violet","rose","bronze","graphite"]
-  .map(name => "art/companions/"+name+".webp"));
+  .flatMap(name => [name, name+"-motion"].map(id => "art/companions/"+id+".webp")));
 const known = new Set([...core, ...optional]);
 async function precache() {
   const cache = await caches.open(key);

@@ -102,11 +102,11 @@ export function bindPets(root, save) {
       preview.innerHTML =
         pet === "off"
           ? "Sem mascote"
-          : petModel(pet, color, petMove) + "<b></b>";
+          : petModel(pet, color, petMove) + '<b class="pet-caption"></b>';
       lastModel = model;
     }
     if (pet !== "off")
-      preview.querySelector("b").textContent = petName || companions[pet];
+      preview.querySelector(".pet-caption").textContent = petName || companions[pet];
     finish.options[0].textContent = animals.has(pet)
       ? "Natural"
       : finishes.silver;

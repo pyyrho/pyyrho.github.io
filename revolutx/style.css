@@ -1930,10 +1930,10 @@ button[hidden],
 .sculpt.paused *,.sculpt.out-of-view * {animation-play-state:paused !important}
 @keyframes orbit {to{transform:rotate(360deg)}}
 @keyframes metal-drift {
-  0%,100%{transform:translate3d(0,1%,0)}
-  50%{transform:translate3d(0,-1.5%,0)}
+  0%,100%{transform:translate3d(0,2%,0) rotate(-4deg)}
+  50%{transform:translate3d(0,-3%,0) rotate(5deg) scale(1.045)}
 }
-html[data-launch] .sculpt *,body.menu-open .sculpt *,body:has(dialog[open]) .sculpt * {animation-play-state:paused!important}
+html[data-launch] .sculpt *,body:has(dialog:modal) .sculpt * {animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
   .sculpt .metal-preview,.sculpt .orbit {animation:none}
 }

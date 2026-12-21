@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { petModel, petPanel } from "../js/pets.js";
+import { petModel, petPanel, bindPets } from "../js/pets.js";
 import {
   companions,
   finishes,
@@ -83,4 +83,37 @@ test("cada cor tem uma única imagem transparente com seis células quadradas", 
     images.add(bytes.toString("base64"));
   }
   assert.equal(images.size, Object.keys(finishes).length);
+});
+
+test("apelido não é escrito nos olhos do visor", () => {
+  for (const kind of ["orbit","lynx","drone",...animals]) {
+    const caption = {};
+    const preview = {querySelector(selector) {
+      assert.equal(selector, ".pet-caption");
+      assert.ok(this.innerHTML.includes('class="pet-caption"'));
+      return caption;
+    }};
+    const fields = {
+      "[name=petName]": {value:"Pingo"},
+      "[name=finish]": {value:"silver",options:[{}]},
+      "[name=petMove]": {value:"still"},
+      '[aria-pressed="true"]': {dataset:{kind}},
+      "#pet-preview": preview, "#pet-save": {}, "[role=status]": {}
+    };
+    bindPets({dataset:{},querySelector:s=>fields[s],querySelectorAll:()=>[],addEventListener(){}});
+    assert.equal(caption.textContent,"Pingo");
+  }
+});
+
+test("cada acabamento tem oito poses animadas", async () => {
+  for (const finish of Object.keys(finishes)) {
+    const bytes = await read("art/companions/"+finish+"-motion.webp", null);
+    let count=0;
+    for (let pos=12; pos+8<=bytes.length;) {
+      if (bytes.toString("ascii",pos,pos+4)==="ANMF") count++;
+      const size=bytes.readUInt32LE(pos+4);
+      pos+=8+size+(size%2);
+    }
+    assert.equal(count,8);
+  }
 });
