@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="${BUILD_TOOLS:-${ANDROID_HOME:?}/build-tools/36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-out="${1:-$PWD/Revolutx-12.8.apk}"
+out="${1:-$PWD/Revolutx-12.9.apk}"
 case "$out" in /*) ;; *) out="$PWD/$out";; esac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
@@ -13,6 +13,7 @@ cd "$here/.."
 cp -R index.html manifest.webmanifest *.css icon-*.png icon.svg art fonts vendor js "$build/assets/studio/"
 # The retired mesh and nucleus animation are only referenced by older versions.
 rm -f "$build/assets/studio/art/"{mark.bin,nucleus.webp,nucleus-motion.webp}
+rm -f "$build/assets/studio/art/companions/"*-motion.webp
 cp android/bridge.js "$build/assets/studio/"
 if find "$build/assets" \( -type l -o -iname "*.pem" -o -iname "*.jks" -o -iname "*.p12" -o -iname ".env*" -o -iname "*.key" -o -iname "*.sqlite*" -o -name ".git" \) -print -quit | grep -q .; then
   echo "Um arquivo privado ou link simbólico foi incluído no pacote." >&2

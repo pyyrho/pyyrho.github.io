@@ -290,17 +290,20 @@ export async function prepareVoice(blob) {
   if (buffer.duration < 0.33)
     throw Error("A gravação foi muito curta. Fale após aparecer Gravando.");
   const samples = buffer.length,
-    pcm = new Float32Array(samples);
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const source = buffer.getChannelData(ch);
-    for (let i = 0; i < samples; i++)
-      pcm[i] += source[i] / buffer.numberOfChannels;
+    pcm = buffer.numberOfChannels === 1 ? buffer.getChannelData(0) : new Float32Array(samples);
+  if (buffer.numberOfChannels > 1) {
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const source = buffer.getChannelData(ch);
+      for (let i = 0; i < samples; i++)
+        pcm[i] += source[i] / buffer.numberOfChannels;
+    }
   }
   let peak = 0,
     voiced = 0;
-  for (const v of pcm) {
-    peak = Math.max(peak, Math.abs(v));
-    if (Math.abs(v) > 0.002) voiced++;
+  for (let i = 0; i < samples; i++) {
+    const amplitude = Math.abs(pcm[i]);
+    if (amplitude > peak) peak = amplitude;
+    if (amplitude > 0.002) voiced++;
   }
   if (peak < 0.003 || voiced < 40)
     throw Error(
@@ -432,7 +435,7 @@ export async function startVoice(onBlob, status, onLevel) {
           if (ctx?.state !== "running") return;
           node.getByteTimeDomainData(arr);
           let sum = 0;
-          for (const v of arr) sum += (v - 128) ** 2;
+          for (let i = 0; i < arr.length; i++) sum += (arr[i] - 128) ** 2;
           onLevel(Math.min(1, Math.sqrt(sum / arr.length) / 13));
         }, 65);
       } catch {}

@@ -341,16 +341,35 @@ function route(p, arg = "") {
 }
 function changeDraft(key) {
   if (draftKey === key) return;
+  commitDraft();
   imageMode = false;
   projectMode = "";
   draftKey = key;
   draft = safeStorage.get("rx-draft:" + db.scope + ":" + key) || "";
   attachment = null;
 }
-function setDraft(v) {
-  draft = v;
-  safeStorage.set("rx-draft:" + db.scope + ":" + draftKey, v);
+// Only coalesce keystrokes. Explicit saves, sends and navigation flush immediately.
+let pendingDraft, draftTimer, resizeFrame;
+function commitDraft() {
+  if (!pendingDraft) return;
+  clearTimeout(draftTimer);
+  const { key, value } = pendingDraft;
+  pendingDraft = null;
+  safeStorage.set(key, value);
 }
+function setDraft(v, typing = false) {
+  const key = "rx-draft:" + db.scope + ":" + draftKey;
+  if (pendingDraft && pendingDraft.key !== key) commitDraft();
+  draft = v;
+  pendingDraft = { key, value: v };
+  if (!typing) return commitDraft();
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(commitDraft, 160);
+}
+window.addEventListener("pagehide", commitDraft);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) commitDraft();
+});
 function readRoute(restore = false) {
   if (restore !== true && document.body.classList.contains("menu-open"))
     openMenu(false);
@@ -1668,6 +1687,7 @@ async function importLocalAccount(actual) {
   }
 }
 async function switchUser(actual) {
+  commitDraft();
   if (!actual?.uuid && !actual?.username)
     throw new Error("O serviço não retornou uma identidade válida.");
   user = actual;
@@ -1769,6 +1789,7 @@ window.addEventListener("rx-profile", () => {
   }
 });
 async function erasedAccount(result) {
+  commitDraft();
   await unsubscribeUpdates();
   if (savedSession()?.user?.uuid === result.scope) clearSession();
   window.google?.accounts?.id?.disableAutoSelect?.();
@@ -2961,9 +2982,8 @@ async function quickVoice() {
         const levels = (active.levels ??= Array(9).fill(0));
         levels.shift();
         levels.push(level);
-        Array.from(bars.children).forEach(
-          (bar, i) => (bar.style.height = 3 + levels[i] * 23 + "px"),
-        );
+        for (let i = 0; i < levels.length; i++)
+          bars.children[i].style.transform = "scaleY(" + (3 + levels[i] * 23) / 26 + ")";
       },
     );
   } else {
@@ -3931,6 +3951,7 @@ async function dispatch(act, key = "", target) {
           msgs(key).map((m) => m.id),
         );
         if (deleting !== db.scope) return;
+        commitDraft();
         safeStorage.del("rx-draft:" + db.scope + ":" + key);
         dismiss();
         if (key === cid) route("nova");
@@ -4214,8 +4235,11 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "memory-input") e.target.setCustomValidity("");
   if (e.target.id === "prompt") {
-    setDraft(e.target.value);
-    resizePrompt();
+    setDraft(e.target.value, true);
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      resizePrompt();
+    });
   }
   if (e.target.id === "history-search") {
     historyQuery = e.target.value;

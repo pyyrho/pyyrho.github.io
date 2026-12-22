@@ -105,23 +105,34 @@ test("apelido não é escrito nos olhos do visor", () => {
   }
 });
 
-test("cada acabamento tem 24 quadros de animação", async () => {
+test("cada criatura tem seu próprio loop HD em oito acabamentos", async () => {
+  const service = await read("sw.js");
+  const css = await read("interactions.css");
+  assert.ok(css.includes("background-image:var(--pet-motion)"));
+  assert.ok(!css.includes("-motion.webp"));
   for (const finish of Object.keys(finishes)) {
-    const bytes = await read("art/companions/"+finish+"-motion.webp", null);
-    let count=0;
-    for (let pos=12; pos+8<=bytes.length;) {
-      if (bytes.toString("ascii",pos,pos+4)==="ANMF") count++;
-      const size=bytes.readUInt32LE(pos+4);
-      pos+=8+size+(size%2);
+    for (const type of creatures) {
+      const suffix = "-" + companions[type].toLowerCase();
+      const path = "art/companions/" + finish + suffix + ".webp";
+      assert.ok(service.includes(suffix));
+      assert.ok(petModel(type, finish).includes(path));
+      const bytes = await read(path, null);
+      let count = 0;
+      for (let pos = 12; pos + 8 <= bytes.length;) {
+        if (bytes.toString("ascii",pos,pos + 4) === "ANMF") {
+          count++;
+          assert.equal(bytes.readUIntLE(pos + 20, 3), 100);
+        }
+        const size = bytes.readUInt32LE(pos + 4);
+        pos += 8 + size + (size % 2);
+      }
+      assert.equal(count, 24);
+      assert.equal(bytes.readUIntLE(24, 3) + 1, 352);
+      assert.equal(bytes.readUIntLE(27, 3) + 1, 352);
+      assert.ok(bytes[20] & 0x10);
     }
-    assert.equal(count,24);
-    assert.equal(bytes.readUIntLE(24, 3)+1, 432);
-    assert.equal(bytes.readUIntLE(27, 3)+1, 288);
-    assert.ok(bytes[20] & 0x10);
-    assert.ok((await read("interactions.css")).includes(finish+"-motion.webp?rx="+JSON.parse(await read("android-release.json")).versionName));
   }
 });
-
 
 test("perfis existentes ganham a criatura correspondente e mantêm o apelido", () => {
   const expected = ["Brasa", "Granito", "Nimbo", "Lume", "Broto", "Gota", "Órbita", "Lince", "Vetor"];

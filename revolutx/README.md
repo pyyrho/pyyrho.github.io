@@ -2,7 +2,15 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 12.8
+## Novidades da versão 12.9
+
+A abertura mostra o símbolo em rotação com um arco dourado. No Android, a animação usa os vetores do aplicativo enquanto a tela carrega. Para rever a abertura no estúdio, use a prévia em Configurações. As opções de pular e reduzir movimento continuam disponíveis.
+
+O estúdio agrupa gravações de rascunho enquanto você digita e grava o texto pendente ao trocar de conversa ou sair. Em respostas longas, o intervalo entre atualizações acompanha o tempo de renderização. O medidor de voz usa transformações e o processamento de gravações mono reutiliza os dados decodificados.
+
+O computador preserva a página HTML ao alternar entre Código e Prévia. Use o botão de recarregar para abri-la de novo. No Terminal, `test all` roda os arquivos de teste Python em sequência. Cada execução básica usa um ambiente isolado. O botão de parar cancela a fila. `diff nome.py` mostra o trecho alterado desde a versão aberta, com até 40 linhas de cada lado. `json dados.json` confere a sintaxe sem alterar o arquivo.
+
+## Companheiros
 
 Abra **Personalização → Mascotes** nos planos Prisma e Ápice. Brasa bate as asas e solta faíscas. Granito cumprimenta com o punho. Nimbo faz chover, Lume brinca com uma estrela, Broto acena e Gota salta com a coroa. Os robôs Órbita, Lince e Vetor mantêm seus nomes e ganham gestos próprios. O apelido fica abaixo da prévia e ao lado do mascote durante a resposta.
 
@@ -15,14 +23,13 @@ O mascote aparece também no campo de digitação. A opção **Só gestos** mant
 A partir da pasta do estúdio, com Blender 4.3 e ImageMagick 7, execute os comandos abaixo. Mantenha as pastas temporárias fora do conteúdo publicado.
 
 ```sh
-FRAMES=24 SAMPLES=15 blender -b -t 8 -P tools/companions.py -- frames all 178
-SAMPLES=56 blender -b -t 8 -P tools/companions.py -- posters all 336
-python3 tools/pack_motion.py
+FRAMES=24 SAMPLES=23 blender -b -t 8 --python-exit-code 1 -P tools/companions.py -- ../frames all 352
+python3 tools/pack_motion.py ../frames
 ```
 
-Os seis personagens compartilham uma folha WebP por acabamento. Cada animação tem 24 quadros. O APK inclui todas as cores e o site baixa o acabamento selecionado sob demanda.
+A grade compartilha uma imagem estática por acabamento. A criatura selecionada tem uma animação WebP individual de 352 × 352 pixels, com 24 quadros em 2,4 segundos. As poses são renderizadas no Blender antes da publicação. O site baixa os arquivos conforme a escolha e o APK inclui as oito cores para uso local.
 
-## Atualizar para a versão 12.8
+## Atualizar para a versão 12.9
 
 No Android, abra a [página de atualização](https://pyyrho.github.io/revolutx/baixar.html). Se o aplicativo anterior abrir uma aba vazia, use esta página diretamente. Toque em **Baixar e verificar APK**, depois em **Salvar**. Abra o arquivo em **Meus Arquivos → Downloads** e toque em **Atualizar**. A instalação pode ir direto de uma versão anterior para a atual se o Android reconhecer o mesmo pacote e a mesma assinatura. Se houver uma incompatibilidade, preserve a instalação anterior e procure o suporte.
 

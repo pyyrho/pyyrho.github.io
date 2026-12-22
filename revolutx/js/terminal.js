@@ -6,11 +6,11 @@ const fail = text => { throw new Error(text); };
 const redirect=Symbol("redirect"),appendTo=Symbol("append");
 const help = [
   "Arquivos   pwd · ls · tree · cd pasta · cat nome · head nome · tail nome",
-  "Busca      find termo · grep texto [arquivo] · wc nome · diff",
+  "Busca      find termo · grep texto [arquivo] · wc nome · diff [nome]",
   "Edição     touch nome · cp de para · mv de para · rm nome · undo",
   'Texto      echo "Olá" > nota.txt · echo "outra linha" >> nota.txt',
-  "Projeto    open nome · check · fix · deps · status · clear",
-  "Execução   python main.py · python -c 'print(3*7)' · test [teste.py]",
+  "Projeto    open nome · check · fix · deps · json nome · status · clear",
+  "Execução   python main.py · python -c 'print(3*7)' · test [teste.py] · test all",
   "Crie pastas ao salvar um caminho como src/dados.json. Use aspas para espaços.",
   "Os comandos atuam no projeto aberto. Salvar cria uma versão. Não há shell do sistema.",
 ].join("\n");
@@ -55,6 +55,27 @@ export function workspaceDiff(files,base){
     return [change+" "+path+"  ("+(delta>0?"+":"")+fmt(delta)+" car.)"];
   });
 }
+// Compare one bounded hunk without allocating a quadratic line matrix.
+function fileDiff(name, files, base) {
+  const a = base.find(f => f.path === name);
+  const b = files.find(f => f.path === name);
+  if (!a && !b) fail("Arquivo ausente · " + name);
+  if (a?.content === b?.content) return "Sem alterações em " + name;
+  const old = a ? a.content.split("\n") : [], now = b ? b.content.split("\n") : [];
+  let i = 0, left = old.length, right = now.length;
+  while (i < left && i < right && old[i] === now[i]) i++;
+  while (left > i && right > i && old[left - 1] === now[right - 1]) { left--; right--; }
+  const lines = [name + " · a partir da linha " + (i + 1)];
+  for (const [rows, end, sign] of [[old, left, "-"], [now, right, "+"]]) {
+    for (let j = i; j < Math.min(end, i + 40); j++) {
+      const value = rows[j];
+      lines.push(sign + " " + (j + 1) + "  " + (value.length > 360 ? value.slice(0, 360) + "…" : value));
+    }
+    if (end - i > 40) lines.push("… mais " + (end - i - 40) + " linhas");
+  }
+  return lines.join("\n");
+}
+const isTest = f => /(^|\/)(test_\w+|test|teste|\w+_test)\.py$/.test(f.path);
 export function systemStats(files){
   return files.length+"/"+fileLimit+" arquivos · "+fmt(fileText(files).length)+"/"+fmt(maxWorkspace)+" car.";
 }
@@ -169,12 +190,32 @@ export function terminal(line,files,cwd="",base=files){
     case "fix":{argsOK(0);const next=repairPages(files),diff=workspaceDiff(next,files);return !diff.length?text("Sem correções automáticas disponíveis. Use check para revisar."):change(next,diff.join("\n")+"\n"+checkProject(next).text,"","Ajustar viewport e fechamentos HTML nestes arquivos?\n"+diff.join("\n"))}
     case "deps":return text(listDependencies(files));
     case "status":return text(systemStats(files)+"\n"+workspaceDiff(files,base).length+" alterações desde a versão aberta.");
-    case "diff":return text(workspaceDiff(files,base).join("\n")||"Sem alterações desde a versão aberta.");
+    case "diff":{
+      argsOK(0,1);
+      return args.length ? text(fileDiff(path(args[0]),files,base))
+        : text(workspaceDiff(files,base).join("\n")||"Sem alterações desde a versão aberta.");
+    }
+    case "json":{
+      argsOK(1);
+      const file = get(args[0]);
+      try {
+        const parsed = JSON.parse(file.content);
+        const type = Array.isArray(parsed) ? "lista com " + parsed.length + " itens" :
+          parsed === null ? "null" : typeof parsed === "object" ? "objeto" : typeof parsed;
+        return text(file.path + " · JSON válido · " + type);
+      } catch { fail("JSON inválido em " + file.path + ". Confira aspas, vírgulas e chaves."); }
+    }
     case "open":case "abrir":{argsOK(1);return {open:get(args[0]).path}}
     case "python":case "python3":case "run":case "test":{
       if(op!=="test" && args[0]==="-c" && args.length===2) return {program:{path:"<linha>",content:args[1]}};
       argsOK(0,1);
-      const f=args.length?get(args[0]):op==="test"?files.find(f=>/(^|\/)(test_\w+|test|teste|\w+_test)\.py$/.test(f.path)):files.find(f=>f.path==="main.py")||files.find(f=>f.path.endsWith(".py"));
+      if (op === "test" && args[0] === "all") {
+        const suite = files.filter(isTest);
+        if (!suite.length) fail("Nenhum teste encontrado. Crie um arquivo como test_exemplo.py.");
+        if (suite.some(f => !f.content.trim())) fail("Há um teste vazio. Preencha o arquivo antes de executar.");
+        return {suite};
+      }
+      const f=args.length?get(args[0]):op==="test"?files.find(isTest):files.find(f=>f.path==="main.py")||files.find(f=>f.path.endsWith(".py"));
       if(!f&&op==="test")return {...checkProject(files),checked:true};
       if(!f||!f.path.endsWith(".py")||!f.content.trim())fail("Escolha um arquivo .py com código.");
       return {program:f}

@@ -1117,7 +1117,8 @@ body:has(.compact-compose) #toast {
 }
 .active .quick-bars.live-level b {
   animation: none;
-  transition: height 65ms linear;
+  height: 26px;
+  transition: transform 65ms linear;
 }
 .quick-bars.live-level {
   min-width: 0;

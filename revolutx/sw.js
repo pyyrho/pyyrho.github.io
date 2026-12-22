@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.8";
+const release = "12.9";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -50,9 +50,10 @@ const core = [
     .map((name) => "js/" + name + ".js"),
 ];
 // Mascot finishes are cached only when first displayed. Other accounts
-// and the launch screen never have to fetch all eight sheets.
+// and the launch screen never have to fetch all 48 loops.
 const companionSheets = new Set(["silver","caramel","mint","sky","violet","rose","bronze","graphite"]
-  .flatMap(name => [name, name+"-motion"].map(id => "art/companions/"+id+".webp")));
+  .flatMap(name => ["","-brasa","-granito","-nimbo","-lume","-broto","-gota"]
+    .map(id => "art/companions/"+name+id+".webp")));
 const known = new Set([...core, ...optional]);
 async function precache() {
   const cache = await caches.open(key);

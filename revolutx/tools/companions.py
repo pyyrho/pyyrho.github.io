@@ -1,6 +1,6 @@
 """Revolutx companions. Render with Blender 4.3 in background mode.
 One transparent orthographic sheet per finish, in two rows of three characters.
-Rebuild with blender -b -t 6 -P companions.py -- <output-directory> all 312
+Rebuild with blender -b -t 6 -P companions.py -- <output-directory> all 352
 """
 
 import bpy
@@ -15,15 +15,15 @@ args = sys.argv[sys.argv.index("--") + 1 :]
 out = Path(args[0]).resolve()
 out.mkdir(exist_ok=True, parents=True)
 which = args[1] if len(args) > 1 else "silver"
-cell = int(args[2]) if len(args) > 2 else 312
+cell = int(args[2]) if len(args) > 2 else 352
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
 s.render.engine = "CYCLES"
-s.cycles.samples = int(os.getenv("SAMPLES", "40"))
+s.cycles.samples = int(os.getenv("SAMPLES", "23"))
 s.cycles.use_denoising = False
-s.cycles.max_bounces = 3
-s.cycles.diffuse_bounces = 2
-s.cycles.glossy_bounces = 2
+s.cycles.max_bounces = 2
+s.cycles.diffuse_bounces = 1
+s.cycles.glossy_bounces = 1
 s.cycles.sample_clamp_indirect = 3.0
 s.render.resolution_x = 3 * cell
 s.render.resolution_y = 2 * cell
@@ -514,7 +514,7 @@ for index, (build, main, deep, accent, turn) in enumerate(models):
     root.scale = (scale,)*3
     root.location = Vector(((index%3-1)*3,0,1.5-3*(index//3))) - mid*scale
 
-count = int(os.getenv("FRAMES","1"))
+count = int(os.getenv("FRAMES","24"))
 for finish, colors in swatches.items():
     if which not in (finish,"all"):
         continue

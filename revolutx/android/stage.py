@@ -20,7 +20,8 @@ def shared_files(base):
         paths.update(path for path in (base / folder).rglob("*") if path.is_file())
     legacy = {"art/mark.bin", "art/nucleus.webp", "art/nucleus-motion.webp"}
     return {name: path for path in paths
-            if (name := path.relative_to(base).as_posix()) not in legacy}
+            if (name := path.relative_to(base).as_posix()) not in legacy
+            and not (name.startswith("art/companions/") and name.endswith("-motion.webp"))}
 
 
 def verify_assets(base, data):

@@ -1,7 +1,11 @@
 import { esc } from "./icons.js";
 import { companions, finishes, petMoves } from "./profile-options.js";
 
-// Six independent rigs share a single WebP decoder for the selected color.
+// The picker shares a poster. Only the active character needs its own loop.
+const release = globalThis.document?.querySelector('meta[name="rx-release"]')?.content;
+const suffix = /^\d+\.\d+$/.test(release) ? "?rx=" + release : "";
+const loop = (type, palette) =>
+  "url(./art/companions/" + palette + "-" + companions[type].toLowerCase() + ".webp" + suffix + ")";
 const creatures = new Set(["dog", "cat", "parrot", "fox", "bunny", "penguin"]);
 const traits = Object.freeze({
   dog: "Um dragão atrevido que bate as asas e solta faíscas.",
@@ -26,7 +30,7 @@ export function petModel(type, finish = "silver", move = "float") {
   const action = Object.hasOwn(petMoves, move) ? move : "float";
   const creature = creatures.has(type);
   const inner = creature
-    ? '<span class="pet-figure"></span>'
+    ? '<span class="pet-figure" style="--pet-motion:' + loop(type, palette) + '"></span>'
     : '<span class="pet-body"><i class="pet-ear left"></i><i class="pet-ear right"></i><i class="pet-visor"><b></b><b></b></i><i class="pet-collar"></i></span>';
   return (
     '<span class="pet-stage pet-' +
@@ -108,7 +112,7 @@ export function bindPets(root, save) {
     petMove: move.value,
     petName: name.value.trim(),
   });
-  let lastModel;
+  let lastModel, lastColor;
   function update() {
     const { pet, finish: color, petMove, petName } = read();
     const model = [pet, color, petMove].join("/");
@@ -129,10 +133,15 @@ export function bindPets(root, save) {
       : finishes.silver;
     name.disabled = move.disabled = finish.disabled = pet === "off";
     status.textContent = "";
+    if (lastColor === color) return;
+    lastColor = color;
     for (const el of root.querySelectorAll(".pet-choice .pet-stage")) {
       for (const token of [...el.classList]) {
-        if (token.startsWith("alloy-") && token !== "alloy-" + color)
-          el.classList.replace(token, "alloy-" + color);
+        if (!token.startsWith("alloy-") || token === "alloy-" + color) continue;
+        el.classList.replace(token, "alloy-" + color);
+        const figure = el.querySelector(".pet-figure");
+        if (figure)
+          figure.style.setProperty("--pet-motion", loop(el.parentElement.dataset.kind, color));
       }
     }
   }

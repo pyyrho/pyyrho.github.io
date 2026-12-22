@@ -3,6 +3,7 @@
 export function createReveal(request, paint, motion) {
   let frame = 0,
     last = 0,
+    paintCost = 0,
     done = false,
     closed = false,
     resolve;
@@ -23,7 +24,9 @@ export function createReveal(request, paint, motion) {
     )
       end++;
     request.visible = request.text.slice(0, end);
+    const before = performance.now();
     paint();
+    paintCost = paintCost * 0.6 + (performance.now() - before) * 0.4;
   }
   function visibility() {
     if (document.hidden && done) {
@@ -41,7 +44,8 @@ export function createReveal(request, paint, motion) {
       return;
     }
     const elapsed = last ? Math.min(100, now - last) : 36;
-    const interval = start > 8000 ? 80 : 28;
+    // Reserve time for input on slower WebViews as Markdown gets longer.
+    const interval = Math.min(96, Math.max(start > 8000 ? 80 : 32, 3 * paintCost));
     if (last && elapsed < interval) {
       schedule();
       return;
@@ -81,7 +85,10 @@ export function createReveal(request, paint, motion) {
         !motion() ||
         request.visible.length >= request.text.length
       ) {
-        if (!closed) reveal(request.text.length);
+        if (!closed && request.visible !== request.text) {
+          if (document.hidden) request.visible = request.text;
+          else reveal(request.text.length);
+        }
         close();
       } else schedule();
       return settled;

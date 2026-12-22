@@ -11,14 +11,14 @@ const list=(el,arr,selected)=>{el.replaceChildren(...arr.map(key=>new Option(key
 const option=(k,raw)=>k==="workspace"?parseFiles(raw,true):[{path:k==="site"?"index.html":"main.py",content:raw}];
 export function mountComputer(root,{kind,read,initial,replace,report}){
   const multi=kind==="workspace", $=s=>root.querySelector(s), action=id=>$('[data-pc="'+id+'"]');
-  let files=option(kind,read()), base=option(kind,initial), cwd="", current=files[0].path, address="", back=[], next=[], undo=[], commands=[], cursor=0, lastEdit=0, timer, cancel, started, count=0;
+  let files=option(kind,read()), base=option(kind,initial), cwd="", current=files[0].path, address="", back=[], next=[], undo=[], commands=[], cursor=0, lastEdit=0, cancel, started, count=0, rendered;
   const home=()=>files.find(f=>f.path==="index.html")?.path||files.find(f=>/\.html$/i.test(f.path))?.path||"";
   address=home();let view=address?"web":"code";
   root.innerHTML='<div class="pc-top"><div class="pc-local">'+icon("monitor",18)+'<strong>Local</strong></div><div class="pc-switch">'+button("web","Navegador do projeto","globe","Prévia")+button("code","Editar arquivos","code","Código")+button("shell","Ampliar terminal","terminal","Terminal")+'</div><span class="pc-numbers"></span></div>'+
    '<div class="pc-main"><div class="pc-files"><div>Arquivos '+(multi?button("add","Novo arquivo","plus"):"")+'</div><div class="pc-tree"></div><div class="pc-meta"></div></div>'+
    '<div class="pc-body"><div class="pc-web"><div class="pc-path">'+button("back","Voltar uma página","back")+button("forward","Avançar uma página","chevron")+button("reload","Atualizar prévia","refresh")+'<label>'+icon("lock",14)+'<select aria-label="Endereço local"></select></label>'+button("phone","Alternar largura da prévia","smartphone")+'</div><div class="pc-site"></div><div class="pc-links"></div></div>'+
    '<div class="pc-edit"><div class="pc-path"><select aria-label="Arquivo do computador"></select>'+(multi?button("add","Criar novo arquivo","plus"):"")+button("undo","Desfazer edição","back")+button("run","Executar arquivo Python","play","Rodar")+'</div><textarea spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Código do arquivo"></textarea><div class="pc-detail"></div></div></div></div>'+
-   '<div class="pc-term"><div class="pc-bar"><b>'+icon("terminal",16)+' Terminal</b><div class="pc-shortcuts">'+["ls","check","test","deps","fix","diff","help"].map(c=>button("cmd-"+c,c,"",c)).join("")+'</div>'+button("expand","Expandir ou recolher terminal","expand")+'</div>'+
+   '<div class="pc-term"><div class="pc-bar"><b>'+icon("terminal",16)+' Terminal</b><div class="pc-shortcuts">'+["ls","check","test all","test","deps","fix","diff","help"].map(c=>button("cmd-"+c.replace(" ","-"),c,"",c)).join("")+'</div>'+button("expand","Expandir ou recolher terminal","expand")+'</div>'+
    '<pre role="log" aria-label="Saída do terminal" tabindex="0"></pre><div class="pc-process" hidden><pre></pre></div>'+
    '<div class="pc-line"><span></span><input aria-label="Comando do terminal" placeholder="Digite help para ver os comandos" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" maxlength="1500" enterkeyhint="go">'+button("enter","Executar comando","arrow")+'</div></div>';
   const log=$(".pc-term > pre"), field=$(".pc-edit textarea"), cmd=$(".pc-line input"), page=$(".pc-site"), task=$(".pc-process"), filePicker=$(".pc-edit select"), pagePicker=$(".pc-web select");
@@ -28,7 +28,7 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
     log.textContent=value.length>44000?"…\n"+value.slice(-43000):value;
     log.scrollTop=log.scrollHeight;
   }
-  const stop=()=>{clearTimeout(timer);cancel?.();cancel=null};
+  const stop=()=>{cancel?.();cancel=null};
   const syncMeta=()=>{
     const n=workspaceDiff(files,base).length;
     $(".pc-numbers").textContent=systemStats(files);
@@ -47,12 +47,15 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
     if(mode==="web")renderSite();
     if(mode==="shell"){log.scrollTop=log.scrollHeight;cmd.focus({preventScroll:true})}
   }
-  function renderSite(){
+  function renderSite(force=false){
     if(!address)return;
     list(pagePicker,files.filter(f=>/\.html$/i.test(f.path)).map(f=>f.path),address);
     action("back").disabled=!back.length;
     action("forward").disabled=!next.length;
     const source=previewPage(files,address);
+    // Reuse the isolated document, including its scroll position, across tabs.
+    if(!force && rendered?.path===address && rendered.source===source && page.firstChild)return;
+    rendered={path:address,source};
     showSite(page,source);
     // Keep the frame script-free. Only pre-existing local HTML pages are
     // available in the trusted navigation strip. No URL is opened on the host.
@@ -118,9 +121,13 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
   };
   filePicker.onchange=()=>codeFor(filePicker.value);
   pagePicker.onchange=()=>navigate(pagePicker.value);
-  function program(p){
-    const science=/\b(?:import|from)\s+(?:sympy|scipy|numpy|mpmath)\b/.test(p.content);
+  function program(p, suite=null){
+    const scientific = f => /\b(?:import|from)\s+(?:sympy|scipy|numpy|mpmath)\b/.test(f.content);
+    if (suite?.some(scientific)) return output("Execute testes científicos separadamente com test nome.py.");
+    const science = scientific(p);
     if(science&&!confirm("Usar Python científico? O primeiro download pode chegar a 42 MB. Este modo executa só o arquivo atual."))return output("Cancelado.");
+    const queue = suite || [p];
+    let halted=false, interrupt, index=0;
     cmd.disabled=true;
     const enter=action("enter");
     enter.innerHTML=icon("stop",16);
@@ -128,13 +135,30 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
     enter.title="Parar execução";
     started=performance.now();count++;
     task.hidden=false;
-    task.querySelector("pre").textContent="Executando "+p.path+"…";
-    const done=result=>{
+    const finish=()=>{
       task.hidden=true;cancel=null;cmd.disabled=false;
       enter.innerHTML=icon("arrow",16);enter.setAttribute("aria-label","Executar comando");enter.title="Executar comando";
-      output(result+"\n["+Math.round(performance.now()-started)+" ms · execução "+count+"]");
+      output("["+Math.round(performance.now()-started)+" ms · execução "+count+"]");
     };
-    cancel=science?runLab("science",p.content,task,done):runPython(p.content,task,done,files.filter(f=>f!==p));
+    const run=()=>{
+      const file=queue[index++];
+      const title = "["+index+"/"+queue.length+"] "+file.path;
+      task.querySelector("pre").textContent="Executando "+title+"…";
+      const done=result=>{
+        if(halted)return;
+        output((suite?title+"\n":"")+result);
+        if(index<queue.length)run();
+        else finish();
+      };
+      interrupt=science?runLab("science",file.content,task,done):runPython(file.content,task,done,files.filter(f=>f!==file));
+    };
+    cancel=()=>{
+      halted=true;
+      interrupt?.();
+      output("Execução interrompida.");
+      finish();
+    };
+    run();
   }
   function execute(input){
     if(cancel)return;
@@ -156,6 +180,7 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
       if(r.open){if(/\.html$/i.test(r.open))navigate(r.open);else codeFor(r.open);output("Aberto · "+r.open)}
       if(r.text)output(r.text);
       if(r.program)program(r.program);
+      if(r.suite)program(r.suite[0],r.suite);
     }catch(e){output("! "+e.message)}
   }
   function submit(){
@@ -175,7 +200,7 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
     const b=e.target.closest("button");if(!b||!root.contains(b))return;
     if(b.dataset.path)return codeFor(b.dataset.path);
     const a=b.dataset.pc;if(!a)return;
-    if(a.startsWith("cmd-"))return execute(a.slice(4));
+    if(a.startsWith("cmd-"))return execute(a==="cmd-test-all"?"test all":a.slice(4));
     if(a==="enter")return submit();
     if(a==="web"||a==="code")return selectView(a);
     if(a==="expand"||a==="shell"){
@@ -194,7 +219,7 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
     if(a==="phone"){const on=page.toggleAttribute("data-narrow");b.setAttribute("aria-pressed",String(on))}
     if(a==="undo")execute("undo");
     if(a==="run")execute("python /"+current);
-    if(a==="reload")renderSite();
+    if(a==="reload")renderSite(true);
     if(a==="back"&&back.length){next.push(address);navigate(back.pop(),false)}
     if(a==="forward"&&next.length){back.push(address);navigate(next.pop(),false)}
   };

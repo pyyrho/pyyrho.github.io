@@ -60,3 +60,25 @@ test("WebView anterior conserva cancelamento e prazo de pesquisa sem AbortSignal
     AbortSignal.any=any;
   }
 });
+
+test("test all reúne a suíte inteira e informa quando não há testes",()=>{
+  const extra={path:"sub/area_test.py",content:"print(1)"};
+  const source=[...files,extra,{path:"app.py",content:"print(7)"}];
+  assert.deepEqual(terminal("test all",source).suite.map(f=>f.path),["test_orla.py",extra.path]);
+  assert.throws(()=>terminal("test all",[source.at(-1)]),/Nenhum teste/);
+  assert.throws(()=>terminal("test all",[...files,{...extra,content:""}]),/vazio/);
+  assert.throws(()=>terminal("test all extra",source));
+});
+test("diff por arquivo mostra edições do mesmo tamanho, inclusão e remoção",()=>{
+  const a=[{path:"dir/a.md",content:"abc\nold\nfim"}], b=[{path:"dir/a.md",content:"abc\nnew\nfim"}];
+  assert.match(terminal("diff a.md",b,"dir",a).text,/- 2  old\n\+ 2  new$/);
+  assert.match(terminal("diff dir/a.md",[],"",a).text,/- 1  abc/);
+  assert.match(terminal("diff dir/a.md",b,"",[]).text,/\+ 3  fim/);
+  assert.throws(()=>terminal("diff ../../fora.txt",a));
+});
+test("json valida dados do projeto sem alterá-los",()=>{
+  const source=[{path:"dados.json",content:'{"itens":[3,4]}'}];
+  assert.match(terminal("json dados.json",source).text,/JSON válido/);
+  assert.equal(source[0].content,'{"itens":[3,4]}');
+  assert.throws(()=>terminal("json dados.json",[{path:"dados.json",content:"[["}]),/inválido/);
+});
