@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { petModel, petPanel, bindPets } from "../js/pets.js";
+import { petModel, petPanel, bindPets, companionName } from "../js/pets.js";
 import {
   companions,
   finishes,
@@ -9,31 +9,31 @@ import {
   petMoves,
 } from "../js/profile-options.js";
 
-const animals = ["dog", "cat", "parrot", "fox", "bunny", "penguin"];
+const creatures = ["dog", "cat", "parrot", "fox", "bunny", "penguin"];
 const robots = ["orbit", "lynx", "drone"];
 const read = (file, encoding = "utf8") =>
   readFile(new URL("../" + file, import.meta.url), encoding);
 
-test("o seletor e a conversa usam os mesmos animais em todos os acabamentos", async () => {
+test("o seletor e a conversa usam as mesmas criaturas em todos os acabamentos", async () => {
   const css = await read("interactions.css");
   const html = petPanel(emptyProfile, true, true);
-  for (const [index, animal] of animals.entries()) {
-    assert.ok(html.includes('data-kind="' + animal + '"'));
-    assert.ok(html.includes(companions[animal]));
+  for (const [index, creature] of creatures.entries()) {
+    assert.ok(html.includes('data-kind="' + creature + '"'));
+    assert.ok(html.includes(companions[creature]));
     const column = (index % 3) * 50;
     const row = index < 3 ? 0 : 100;
     const rule =
       ".pet-" +
-      animal +
+      creature +
       ".pet-figure{background-position:" +
       column +
       "%" +
       row +
       "%";
-    assert.ok(css.replace(/\s/g, "").includes(rule), animal);
+    assert.ok(css.replace(/\s/g, "").includes(rule), creature);
     for (const finish of Object.keys(finishes)) {
       for (const move of Object.keys(petMoves)) {
-        const preview = petModel(animal, finish, move);
+        const preview = petModel(creature, finish, move);
         assert.ok(preview.includes("pet-figure"));
         assert.ok(preview.includes("alloy-" + finish));
         assert.ok(preview.includes("move-" + move));
@@ -86,7 +86,7 @@ test("cada cor tem uma única imagem transparente com seis células quadradas", 
 });
 
 test("apelido não é escrito nos olhos do visor", () => {
-  for (const kind of ["orbit","lynx","drone",...animals]) {
+  for (const kind of ["orbit","lynx","drone",...creatures]) {
     const caption = {};
     const preview = {querySelector(selector) {
       assert.equal(selector, ".pet-caption");
@@ -105,7 +105,7 @@ test("apelido não é escrito nos olhos do visor", () => {
   }
 });
 
-test("cada acabamento tem oito poses animadas", async () => {
+test("cada acabamento tem 24 quadros de animação", async () => {
   for (const finish of Object.keys(finishes)) {
     const bytes = await read("art/companions/"+finish+"-motion.webp", null);
     let count=0;
@@ -114,6 +114,35 @@ test("cada acabamento tem oito poses animadas", async () => {
       const size=bytes.readUInt32LE(pos+4);
       pos+=8+size+(size%2);
     }
-    assert.equal(count,8);
+    assert.equal(count,24);
+    assert.equal(bytes.readUIntLE(24, 3)+1, 432);
+    assert.equal(bytes.readUIntLE(27, 3)+1, 288);
+    assert.ok(bytes[20] & 0x10);
+    assert.ok((await read("interactions.css")).includes(finish+"-motion.webp?rx="+JSON.parse(await read("android-release.json")).versionName));
   }
+});
+
+
+test("perfis existentes ganham a criatura correspondente e mantêm o apelido", () => {
+  const expected = ["Brasa", "Granito", "Nimbo", "Lume", "Broto", "Gota", "Órbita", "Lince", "Vetor"];
+  for (const [index, kind] of [...creatures, ...robots].entries()) {
+    assert.equal(companionName(kind, "   "), expected[index]);
+    assert.equal(companionName(kind, " Naia "), "Naia");
+    assert.equal(companionName(kind, "W".repeat(24)), "W".repeat(24));
+    const html = petPanel({...emptyProfile, pet: kind}, true, true);
+    assert.ok(html.includes('data-kind="' + kind + '" aria-pressed="true"'));
+    assert.ok(html.includes('<span class="pet-label">' + expected[index] + '</span>'));
+  }
+  assert.equal(companionName("off","Naia"), "");
+  assert.equal(companionName("constructor","Naia"), "");
+  assert.doesNotMatch(petPanel({...emptyProfile, petName:'"><img>'},true,true), /<img>/);
+});
+
+test("os robôs têm gestos próprios e o campo de digitação exibe o mascote", async () => {
+  const css = await read("interactions.css");
+  for (const [kind, action] of [["orbit","rx-look"], ["lynx","rx-listen"], ["drone","rx-rotor"]])
+    assert.ok(css.split("\n").some(line => line.includes(".pet-"+kind) && line.includes("animation:"+action)));
+  assert.ok(css.includes("prefers-reduced-motion:no-preference"));
+  assert.ok(css.includes("body:not(.still)"));
+  assert.ok((await read("js/app.js")).includes('id="typing-pet"'));
 });

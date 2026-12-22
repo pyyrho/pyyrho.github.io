@@ -1,8 +1,8 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.7";
+const release = "12.8";
 const base = new URL("./", self.location.href);
-const key = "revolutx-studio-shell-v" + release + "-motion1@" + base.pathname;
+const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
 const optional = [
   "vendor/pptxgen.js",

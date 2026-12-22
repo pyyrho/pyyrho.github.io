@@ -1,10 +1,9 @@
-import {petModel,petPanel,bindPets} from "./pets.js";
+import {petModel,petPanel,bindPets,companionName} from "./pets.js";
 import { esc, icon } from "./icons.js";
 import {
   emptyProfile,
   googlePhoto,
   portraits,
-  companions,
   finishes,
 } from "./profile-options.js";
 import { isPaid, plans } from "./plan-catalog.js";
@@ -66,17 +65,16 @@ export function applyTier(value) {
   tier = value;
   window.dispatchEvent(new Event("rx-profile"));
 }
+export function typingPet() {
+  return isPaid(tier) ? petModel(info.pet, info.finish, info.petMove) : "";
+}
 export function livePet(request) {
-  if (
-    !isPaid(tier) ||
-    (request?.model && request.model !== plans[tier].name) ||
-    !info.pet ||
-    info.pet === "off"
-  )
-    return "";
-  return (
-    '<div class="live-companion">' + petModel(info.pet, info.finish, info.petMove) + "<span>"+esc(info.petName||companions[info.pet])+"</span></div>"
-  );
+  if (request?.model && request.model !== plans[tier]?.name) return "";
+  const model = typingPet();
+  if (!model) return "";
+  return '<div class="live-companion">' + model +
+    '<span class="pet-caption" dir="auto">' +
+    esc(companionName(info.pet, info.petName)) + "</span></div>";
 }
 function accept(data, id) {
   if (owner !== id || data.profile?.version < info.version) return;

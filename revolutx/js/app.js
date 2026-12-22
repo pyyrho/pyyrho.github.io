@@ -39,7 +39,7 @@ import {
   bindProfile,
   refreshProfile,
   editProfile,
-  livePet,
+  livePet, typingPet,
   mascotPanel, mountMascots,
   currentTier,
   applyTier,
@@ -749,6 +749,7 @@ function composer() {
     '">' +
     esc(draft) +
     "</textarea>" +
+    (isJob ? "" : '<span id="typing-pet" aria-hidden="true">' + typingPet() + "</span>") +
     '<button type="button" class="toolbutton" data-act="studio-tools" title="Ferramentas" aria-label="Ferramentas">' +
     icon("plus") +
     "</button>" +
@@ -1756,6 +1757,8 @@ function account() {
   void editProfile(show, dismiss, notice);
 }
 window.addEventListener("rx-profile", () => {
+  const slot = $("#typing-pet");
+  if (slot) updateRegion(slot, typingPet());
   side();
   header();
   refreshSelector();

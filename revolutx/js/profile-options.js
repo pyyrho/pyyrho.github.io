@@ -3,13 +3,14 @@ export const portraits = Object.freeze({
   pilot: "Piloto",
   cat: "Gato",
 });
+// Stable profile keys keep older clients and the account service compatible.
 export const companions = Object.freeze({
-  dog: "Cachorro",
-  cat: "Gato",
-  parrot: "Papagaio",
-  fox: "Raposa",
-  bunny: "Coelho",
-  penguin: "Pinguim",
+  dog: "Brasa",
+  cat: "Granito",
+  parrot: "Nimbo",
+  fox: "Lume",
+  bunny: "Broto",
+  penguin: "Gota",
   orbit: "Órbita",
   lynx: "Lince",
   drone: "Vetor",

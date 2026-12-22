@@ -2,15 +2,27 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 12.7
+## Novidades da versão 12.8
 
-Os seis animais de **Personalização → Mascotes** foram modelados em 3D. A opção **Natural** mostra as cores originais de cada animal e preserva a escolha anterior de acabamento padrão. Os três robôs continuam disponíveis, com a opção **Prata**. O nome, a cor e o movimento selecionados também valem para o mascote na conversa.
+Abra **Personalização → Mascotes** nos planos Prisma e Ápice. Brasa bate as asas e solta faíscas. Granito cumprimenta com o punho. Nimbo faz chover, Lume brinca com uma estrela, Broto acena e Gota salta com a coroa. Os robôs Órbita, Lince e Vetor mantêm seus nomes e ganham gestos próprios. O apelido fica abaixo da prévia e ao lado do mascote durante a resposta.
 
-Os modelos são renderizados no Blender antes da distribuição. Cada arquivo WebP reúne os seis animais de uma cor. O site carrega a cor em uso quando o mascote aparece e pode reutilizá-la offline. O APK já inclui as oito cores. Para gerar os arquivos a partir da raiz do estúdio, use `blender -b -t 6 -P tools/companions.py -- art/companions all 312` com o Blender 4.3.
+Os identificadores dos perfis antigos continuam válidos. O cachorro passa a ser Brasa, o gato vira Granito, o papagaio vira Nimbo, a raposa vira Lume, o coelho vira Broto e o pinguim vira Gota. Os apelidos, as cores, os movimentos e a escolha de deixar o mascote desativado permanecem salvos. O retrato de perfil é independente do mascote.
 
-A abertura usa uma subida curta do emblema e uma linha que pulsa enquanto o estúdio carrega. O Android apresenta a animação nativa antes de criar a WebView. O site permite que o navegador desenhe o primeiro quadro antes de buscar as dependências. A tela inicial usa o emblema metálico pré-renderizado. O controle de pausa continua disponível.
+O mascote aparece também no campo de digitação. A opção **Só gestos** mantém a animação de cada personagem. Para usar imagens estáticas, pause as animações do estúdio ou ative movimento reduzido no aparelho.
 
-## Atualizar para a versão 12.7
+### Gerar os modelos
+
+A partir da pasta do estúdio, com Blender 4.3 e ImageMagick 7, execute os comandos abaixo. Mantenha as pastas temporárias fora do conteúdo publicado.
+
+```sh
+FRAMES=24 SAMPLES=15 blender -b -t 8 -P tools/companions.py -- frames all 178
+SAMPLES=56 blender -b -t 8 -P tools/companions.py -- posters all 336
+python3 tools/pack_motion.py
+```
+
+Os seis personagens compartilham uma folha WebP por acabamento. Cada animação tem 24 quadros. O APK inclui todas as cores e o site baixa o acabamento selecionado sob demanda.
+
+## Atualizar para a versão 12.8
 
 No Android, abra a [página de atualização](https://pyyrho.github.io/revolutx/baixar.html). Se o aplicativo anterior abrir uma aba vazia, use esta página diretamente. Toque em **Baixar e verificar APK**, depois em **Salvar**. Abra o arquivo em **Meus Arquivos → Downloads** e toque em **Atualizar**. A instalação pode ir direto de uma versão anterior para a atual se o Android reconhecer o mesmo pacote e a mesma assinatura. Se houver uma incompatibilidade, preserve a instalação anterior e procure o suporte.
 

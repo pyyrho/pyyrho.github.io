@@ -196,11 +196,6 @@
 .pet-controls legend {
   padding-inline: 6px;
 }
-#pet-preview:not(:empty) {
-  display: flex;
-  justify-content: center;
-  padding: 6px;
-}
 .live-companion {
   display: flex;
   align-items: center;

@@ -54,7 +54,7 @@
     <details id="verify" hidden><summary>Conferir o arquivo</summary><p>SHA-256 da versão publicada</p><code id="hash"></code></details>
     <details><summary>O download não apareceu?</summary>
       <p>Confira o menu de três pontos do Chrome e abra Downloads. Se o arquivo não estiver lá, tente outro navegador ou o endereço alternativo.</p>
-      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-12.7.apk">Baixar direto do repositório</a>
+      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-12.8.apk">Baixar direto do repositório</a>
     </details>
   </section>
   <footer><a href="https://pyyrho.github.io/revolutx/">Abrir o Revolutx na web ↗</a></footer>
@@ -63,7 +63,7 @@
   const byId = id => document.getElementById(id);
   const status = byId("version");
   try {
-    const api = await import("./js/distribution.js?rx=12.7");
+    const api = await import("./js/distribution.js?rx=12.8");
     if (api.platform(navigator) === "ios") {
       document.querySelector("h1").textContent = "Instalar no iPhone ou iPad";
       byId("instructions").hidden = true;

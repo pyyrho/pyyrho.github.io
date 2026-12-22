@@ -113,7 +113,7 @@ const tabs = {
     "Uma voz mais sua.",
     "Ajuste como o Revolutx se dirige a você e desenvolve suas respostas.",
   ],
-  mascotes: ["Mascotes", "Seu mascote", "Escolha quem aparece enquanto o Revolutx prepara uma resposta."],
+  mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você enquanto digita e espera a resposta."],
   comportamento: [
     "Comportamento",
     "No seu ritmo.",
