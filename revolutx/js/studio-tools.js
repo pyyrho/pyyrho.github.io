@@ -443,7 +443,7 @@ export async function startVoice(onBlob, status, onLevel) {
     fail(
       error.name === "NotAllowedError"
         ? window.RxAndroid
-          ? "Libere o microfone em Configurações → Permissões do Android → Gerenciar."
+          ? "Libere o microfone em Ajustes → Notificações → Permissões do Android → Gerenciar."
           : "Permita o microfone nas configurações do navegador e do aparelho."
         : error.name === "NotReadableError"
           ? "O microfone está ocupado. Feche outros apps de gravação e tente novamente."

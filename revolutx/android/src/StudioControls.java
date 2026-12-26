@@ -144,34 +144,41 @@ final class StudioControls {
     light = msg.optBoolean("light");
     motion = msg.optBoolean("motion") && ValueAnimator.areAnimatorsEnabled();
     hidden = msg.optBoolean("hidden");
-    bg = light ? 0xfff5f4f1 : 0xff000000;
+    final int oldBg = bg;
+    String palette = msg.optString("palette");
+    bg = light ? ("cyan".equals(palette) ? 0xffeffcfd : 0xffffffff)
+        : "galaxy".equals(palette) ? 0xff100f24
+        : "navy".equals(palette) ? 0xff071528 : 0xff000000;
     ink = light ? 0xff202123 : 0xfff8f6f1;
     dim = light ? 0xff606266 : 0xffb6b6b9;
     fill = light ? 0xffefefed : 0xff202125;
     line = light ? 0xffdadad6 : 0xff343639;
-    accent = light ? 0xff754222 : 0xffedbc8b;
-    if (before.isEmpty() || oldLight != light || !prefs.contains("light")) a.colors(light, bg);
+    accent = light ? 0xff5144be : 0xffb7afff;
+    if ("cyan".equals(palette)) { fill = 0xffd5f3f5; accent = 0xff006578; }
+    if ("galaxy".equals(palette)) fill = 0xff292449;
+    if ("navy".equals(palette)) { fill = 0xff182f4d; accent = 0xff9bcaff; }
+    if (before.isEmpty() || oldBg != bg || oldLight != light) a.colors(light, bg);
     dock.setBackgroundColor(bg);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = tabs[i];
       boolean selected = routes[i].equals(page);
-      int color = selected ? ink : dim;
+      if (!before.isEmpty() && oldBg == bg && tab.isSelected() == selected) continue;
+      int color = selected ? accent : dim;
       tab.setSelected(selected);
       tab.setBackground(ripple(selected ? fill : Color.TRANSPARENT, 0, 17));
       ImageView image = (ImageView) tab.getChildAt(0);
-      image.setColorFilter(i == 2 ? bg : color);
-      if (i == 2) image.setBackground(round(ink, 0, 18));
+      image.setColorFilter(i == 2 ? Color.WHITE : color);
+      if (i == 2) image.setBackground(round(0xff5546c9, 0, 18));
       ((TextView) tab.getChildAt(1)).setTextColor(color);
       if (!page.equals(before)) {
         image.animate().cancel();
-        image.setRotationY(0);
+        image.setTranslationY(0);
         if (selected && !before.isEmpty() && motion && !hidden) {
-          image.setCameraDistance(dp(420));
-          image.setRotationY(-78f);
+          image.setTranslationY(dp(3));
           image
               .animate()
-              .rotationY(0)
-              .setDuration(450)
+              .translationY(0)
+              .setDuration(130)
               .setInterpolator(new PathInterpolator(.2f, .82f, .24f, 1f))
               .start();
         }
@@ -192,23 +199,18 @@ final class StudioControls {
     if (!motion || !ValueAnimator.areAnimatorsEnabled()) return;
     v.setScaleX(.96f);
     v.setScaleY(.96f);
-    v.animate().scaleX(1f).scaleY(1f).setDuration(245)
+    v.animate().scaleX(1f).scaleY(1f).setDuration(115)
         .setInterpolator(new PathInterpolator(.21f, 1.42f, .32f, 1f)).start();
   }
 
   private void enter(View v) {
     if (!motion) return;
-    v.setCameraDistance(dp(1500));
-    v.setPivotY(v.getHeight());
-    v.setPivotX(v.getWidth() / 2f);
-    v.setRotationX(22f);
-    v.setTranslationY(dp(56));
-    v.setAlpha(.3f);
+    v.setTranslationY(dp(16));
+    v.setAlpha(.92f);
     v.animate()
-        .rotationX(0)
         .translationY(0)
         .alpha(1)
-        .setDuration(430)
+        .setDuration(145)
         .setInterpolator(new PathInterpolator(.18f, .82f, .24f, 1f))
         .start();
   }
@@ -242,7 +244,7 @@ final class StudioControls {
             p.y = dp(12);
             w.setAttributes(p);
           }
-          scroll.post(() -> enter(scroll));
+          enter(scroll);
         });
     return d;
   }

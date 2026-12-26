@@ -591,7 +591,7 @@ public final class StudioActivity extends Activity {
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=12.7&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=13.0&app=android#android=" + challenge);
         break;
       case "downloadApk":
         downloadRelease(msg.optString("version"));
@@ -604,10 +604,13 @@ public final class StudioActivity extends Activity {
         else alerts.status(true);
         break;
       case "replyAlert":
-        alerts.post(msg.optString("thread"), false);
+        alerts.post(msg.optString("thread"), false, msg.optString("kind"), msg.optBoolean("working"));
+        break;
+      case "dismissProgress":
+        alerts.dismissProgress(msg.optString("thread"));
         break;
       case "testAlert":
-        if (visible) alerts.post("", true);
+        if (visible) alerts.post("", true, "", false);
         break;
       case "clearReplies":
         alerts.clearReplies();

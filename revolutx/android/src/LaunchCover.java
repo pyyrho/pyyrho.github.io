@@ -43,7 +43,7 @@ final class LaunchCover extends FrameLayout {
     super.onAttachedToWindow();
     if (motion != null) {
       shown = true;
-      earliest = SystemClock.uptimeMillis() + 1440;
+      earliest = SystemClock.uptimeMillis() + 980;
       motion.start();
     }
   }
@@ -63,7 +63,7 @@ final class LaunchCover extends FrameLayout {
     setClickable(false);
     setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     if (motion == null || !ValueAnimator.areAnimatorsEnabled()) removeCover();
-    else animate().alpha(0f).setDuration(200).withEndAction(this::removeCover).start();
+    else animate().alpha(0f).setDuration(140).withEndAction(this::removeCover).start();
   }
 
   private void removeCover() {

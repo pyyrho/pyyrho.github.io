@@ -1,14 +1,14 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android">
     <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType"
         android:valueFrom="0.0" android:valueTo="1.0"
-        android:duration="870" android:startOffset="0"
+        android:duration="592" android:startOffset="0"
         android:interpolator="@android:interpolator/fast_out_slow_in"/>
     <objectAnimator android:propertyName="trimPathStart" android:valueType="floatType"
         android:valueFrom="0.0" android:valueTo="1.0"
-        android:duration="840" android:startOffset="330"
+        android:duration="571" android:startOffset="224"
         android:interpolator="@android:interpolator/fast_out_slow_in"/>
     <objectAnimator android:propertyName="strokeAlpha" android:valueType="floatType"
         android:valueFrom="0.95" android:valueTo="0.0"
-        android:duration="410" android:startOffset="830"
+        android:duration="279" android:startOffset="564"
         android:interpolator="@android:interpolator/fast_out_slow_in"/>
 </set>

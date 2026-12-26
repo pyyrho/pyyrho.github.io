@@ -1,3 +1,4 @@
+import { celebrate } from "./gestures.js";
 import { deskView, resumable } from "./project-progress.js";
 import { mountFiles } from "./file-editor.js";
 import { mountComputer, supportsComputer } from "./computer.js";
@@ -662,6 +663,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
             throw Error("Volte à conversa para sincronizar o projeto.");
           current = next;
           computer?.saved(source);
+          celebrate("saved", $('[data-work="save"]'));
           $('[data-work="save"]').innerHTML = icon("check", 17) + "Salvar";
           $("header small").textContent =
             formats[k].name + " · " + date(next.time);

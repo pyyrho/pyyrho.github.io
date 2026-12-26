@@ -1,6 +1,6 @@
 """Revolutx companions. Render with Blender 4.3 in background mode.
 One transparent orthographic sheet per finish, in two rows of three characters.
-Rebuild with blender -b -t 6 -P companions.py -- <output-directory> all 352
+Rebuild with blender -b -t 6 -P companions.py -- <output-directory> all 384
 """
 
 import bpy
@@ -15,7 +15,7 @@ args = sys.argv[sys.argv.index("--") + 1 :]
 out = Path(args[0]).resolve()
 out.mkdir(exist_ok=True, parents=True)
 which = args[1] if len(args) > 1 else "silver"
-cell = int(args[2]) if len(args) > 2 else 352
+cell = int(args[2]) if len(args) > 2 else 384
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
 s.render.engine = "CYCLES"
@@ -514,13 +514,78 @@ for index, (build, main, deep, accent, turn) in enumerate(models):
     root.scale = (scale,)*3
     root.location = Vector(((index%3-1)*3,0,1.5-3*(index//3))) - mid*scale
 
-count = int(os.getenv("FRAMES","24"))
+
+# Render articulated parts once. The browser can composite them at display rate.
+import json
+orders = [
+    ["Tail","Wing","Wing","dragon","Breath","Snout","Blink","Blink","Ember","Ember","Ember"],
+    ["golem","Fist","Blocks","Core","Fist","Guardian","Sapling","Blink","Blink"],
+    ["Raindrop"]*4+["Bolt","Thundercloud","Blink","Blink"],
+    ["Wisp trail"]*3+["Wisp","Blink","Blink","Velvet","Guiding star"],
+    ["sprout","Seed","Greeting","Greeting","Leaf","Leaf","Bud","Blink","Blink","Bloom"],
+    ["Jelly","Blink","Blink","Crown","Bubble","Bubble"]
+]
+rigs = []
+groups = {}
+for j,(fn,*_) in enumerate(models):
+    body = bpy.data.objects[fn.__name__]
+    candidates = [body] + [obj for obj,*_ in poses if obj in body.children_recursive]
+    parts = []
+    for label in orders[j]:
+        joint_obj = next(o for o in candidates if o.name.split(".")[0] == label)
+        parts.append(joint_obj)
+        candidates.remove(joint_obj)
+    rigs.append(parts)
+    for obj in body.children_recursive:
+        if obj.type not in ("MESH","CURVE"): continue
+        parent = obj.parent
+        while parent not in parts:
+            parent = parent.parent
+        groups[obj] = parts.index(parent)
+
+def neutral():
+    pose(0)
+    for o, fn, xyz, angles in poses:
+        label = o.name.split(".")[0]
+        if label in ("Wing","Fist","Crown","Greeting","Guardian","Snout","Bolt","Bud"):
+            o.rotation_euler = tuple(map(radians, angles))
+        if label == "Ember":
+            o.rotation_euler = (0,0,0)
+        if label == "Raindrop":
+            o.location = xyz
+        o.scale = (1,1,1)
+    bpy.context.view_layer.update()
+
+def position(o, j):
+    m=o.matrix_world
+    return ((m.translation.x / 3 + 1.5 - j%3)*cell, (1 - m.translation.z/3 - j//3)*cell)
+neutral()
+metadata = []
+for j, parts in enumerate(rigs):
+    metadata.append([dict(name=o.name, origin=position(o,j), keys=[]) for o in parts])
+rest = {o:o.matrix_world.inverted() for parts in rigs for o in parts}
+for step in range(49):
+    pose(2*pi*step/48)
+    bpy.context.view_layer.update()
+    for j,parts in enumerate(rigs):
+        for obj, part in zip(parts,metadata[j]):
+            m = obj.matrix_world @ rest[obj]
+            angle = math.degrees(math.atan2(-m[2][0],m[0][0]))
+            sx,sy = math.hypot(m[0][0],m[2][0]), math.hypot(m[0][2],m[2][2])
+            label = obj.name.split(".")[0]
+            if label == "Blink":
+                sy = obj.scale.z
+            if label in ("Snout","Guardian","Bud","Thundercloud"):
+                angle += math.degrees(obj.rotation_euler.z)*.19
+            part["keys"].append((*position(obj,j), angle, sx,sy))
+(out/"rig.json").write_text(json.dumps(metadata))
+neutral()
 for finish, colors in swatches.items():
-    if which not in (finish,"all"):
-        continue
+    if which not in (finish,"all"): continue
     for socket, (base,index) in slots:
         socket.default_value = rgb(base if not colors else colors[index])
-    for i in range(count):
-        pose(2*pi*i/count)
+    for i in range(max(map(len,rigs))):
+        for ob, group in groups.items():
+            ob.hide_render = group!=i
         s.render.filepath = str(out / f"{finish}-{i:02}.png")
         bpy.ops.render.render(write_still=True)

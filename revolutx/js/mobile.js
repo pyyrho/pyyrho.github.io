@@ -7,6 +7,7 @@ export function installSwipe(openMenu, cancelHold) {
   const body = document.body;
   const sidebar = document.getElementById("sidebar");
   const scrim = document.getElementById("scrim");
+  const content = document.querySelector(".shell");
   let drag;
   function finish(event) {
     const d = drag;
@@ -27,6 +28,7 @@ export function installSwipe(openMenu, cancelHold) {
     body.classList.remove("dragging-menu");
     sidebar.style.removeProperty("--drawer-x");
     scrim.style.removeProperty("--drawer-opacity");
+    content?.style.removeProperty("--drawer-progress");
     if (completed && enough) openMenu(!d.open);
   }
   function move(event) {
@@ -60,6 +62,7 @@ export function installSwipe(openMenu, cancelHold) {
       const amount = drag.open ? drag.width - drag.distance : drag.distance;
       sidebar.style.setProperty("--drawer-x", amount - drag.width + "px");
       scrim.style.setProperty("--drawer-opacity", amount / drag.width);
+      content?.style.setProperty("--drawer-progress", amount / drag.width);
     });
   }
   // Register before touchstart. WebViews can commit to scrolling before
@@ -81,7 +84,7 @@ export function installSwipe(openMenu, cancelHold) {
       for (let p = event.target; p && p !== body; p = p.parentElement)
         if (
           p.scrollWidth > p.clientWidth + 2 &&
-          p.scrollLeft > 0 &&
+          (p.scrollLeft > 0 || p.matches("pre, table, .katex-display, .prefs-nav")) &&
           /auto|scroll/.test(getComputedStyle(p).overflowX)
         )
           return;
@@ -202,7 +205,7 @@ export function notificationState(scope,kind="replies") {
   return !wantsAlerts(scope,kind) ? "off" : allowed ? "on" : "pending";
 }
 export const notificationHelp={
-  on:"Avisos de respostas sem o texto da conversa, enquanto o aplicativo continua aberto.",
+  on:"Acompanhe o progresso e a conclusão enquanto o aplicativo estiver em execução. O conteúdo da conversa fica oculto.",
   off:"Receba um aviso quando a resposta ficar pronta em segundo plano.",
   pending:"Sua escolha está salva. Autorize as notificações neste dispositivo para recebê-las.",
   blocked:"O sistema bloqueou os avisos. Confira as permissões de notificação deste dispositivo.",
@@ -247,19 +250,37 @@ export async function toggleNotifications(scope,kind="replies",forget=false){
   restoreAlerts();
   return "Avisos ativados neste dispositivo.";
 }
-export async function notifyReply(scope, thread, stillAway) {
-  if (!stillAway() || notificationState(scope) !== "on") return;
+// Only these local labels are displayed. Neither prompts nor filenames are
+// included in system notifications, even if a project has a custom title.
+const categories = {
+  reply: ["Preparando resposta", "Resposta pronta"],
+  image: ["Preparando sua imagem", "Imagem pronta"],
+  video: ["Preparando seu vídeo", "Vídeo pronto"],
+  site: ["Criando seu site", "Site pronto"],
+  project: ["Montando o projeto", "Projeto pronto"],
+};
+export async function notifyReply(scope, thread, stillAway, type = "reply", working = false) {
+  const permitted = () => db.scope === scope && stillAway() && notificationState(scope) === "on";
+  if (!permitted()) return;
+  const kind = Object.hasOwn(categories, type) ? type : "reply";
   if (window.RxAndroid) {
-    window.RxAndroid.send("replyAlert", { thread });
+    window.RxAndroid.send("replyAlert", { thread, kind, working });
     return;
   }
   const reg = await navigator.serviceWorker.getRegistration("./");
-  if (!reg?.active || !stillAway() || notificationState(scope) !== "on") return;
-  await reg.showNotification("Revolutx", {
-    body: "Sua resposta está pronta. Toque para abrir a conversa.",
-    tag: "rx-reply-" + thread,
-    data: { thread },
+  if (!reg?.active || !permitted()) return;
+  const tag = "rx-reply-" + (working ? "working-" : "") + thread;
+  await reg.showNotification("Revolutx · " + categories[kind][working ? 0 : 1], {
+    body: working ? "Toque para acompanhar a conversa." : "Toque para ver o resultado.",
+    tag, silent: working, data: { thread },
     icon: new URL("icon-192.png", reg.scope).href,
     badge: new URL("art/notification-badge.png", reg.scope).href,
   });
+  if (working && !permitted()) await clearProgress(thread);
+}
+export async function clearProgress(thread) {
+  if (window.RxAndroid) return window.RxAndroid.send("dismissProgress", { thread });
+  const reg = await navigator.serviceWorker?.getRegistration("./");
+  const tag = "rx-reply-working-" + thread;
+  for (const n of (await reg?.getNotifications?.({tag})) || []) if (n.tag === tag) n.close();
 }

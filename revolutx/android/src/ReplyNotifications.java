@@ -89,14 +89,29 @@ final class ReplyNotifications {
   void clearReplies() {
     if (manager == null) return;
     for (android.service.notification.StatusBarNotification n : manager.getActiveNotifications())
-      if (CHANNEL.equals(n.getNotification().getChannelId())) manager.cancel(n.getTag(), n.getId());
+      if (CHANNEL.equals(n.getNotification().getChannelId()) || "working".equals(n.getNotification().getChannelId())) manager.cancel(n.getTag(), n.getId());
   }
 
   void clear() {
     if (manager != null) manager.cancelAll();
   }
 
-  void post(String id, boolean test) {
+  void dismissProgress(String id) {
+    if (manager != null && id.matches(THREAD)) manager.cancel(id, 2);
+  }
+
+  // Only fixed descriptions leave the WebView. Never use the prompt or a chat title.
+  private static String label(String kind, boolean working) {
+    switch (kind) {
+      case "site": return working ? "Criando seu site" : "Site pronto";
+      case "project": return working ? "Montando o projeto" : "Projeto pronto";
+      case "image": return working ? "Preparando sua imagem" : "Imagem pronta";
+      case "video": return working ? "Preparando seu vídeo" : "Vídeo pronto";
+      default: return working ? "Preparando resposta" : "Resposta pronta";
+    }
+  }
+
+  void post(String id, boolean test, String kind, boolean working) {
     if (!test && !id.matches(THREAD)) return;
     if (!"allowed".equals(state())) {
       status(false);
@@ -105,7 +120,7 @@ final class ReplyNotifications {
     try {
       NotificationChannel ch = new NotificationChannel(CHANNEL, "Respostas",
           NotificationManager.IMPORTANCE_DEFAULT);
-      ch.setDescription("Avisa quando uma resposta fica pronta enquanto o aplicativo continua aberto.");
+      ch.setDescription("Acompanha pedidos e avisa quando o resultado fica pronto.");
       ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
       manager.createNotificationChannel(ch);
       Intent tap = new Intent(activity, StudioActivity.class)
@@ -114,17 +129,30 @@ final class ReplyNotifications {
       if (!test) tap.putExtra("thread", id);
       PendingIntent open = PendingIntent.getActivity(activity, test ? 0 : id.hashCode(), tap,
          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-      Notification n = new Notification.Builder(activity, CHANNEL)
-        .setSmallIcon(R.drawable.chat)
-        .setContentTitle("Revolutx")
-        .setContentText(test ? "Notificações ativadas neste aparelho." : "Sua resposta está pronta. Toque para abrir a conversa.")
+      if (working) {
+        NotificationChannel progress = new NotificationChannel("working", "Em andamento",
+            NotificationManager.IMPORTANCE_LOW);
+        progress.setSound(null, null);
+        progress.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        manager.createNotificationChannel(progress);
+      }
+      Notification n = new Notification.Builder(activity, working ? "working" : CHANNEL)
+        .setSmallIcon(R.drawable.notification)
+        .setColor(0xff5546c9)
+        .setContentTitle(test ? "Revolutx" : label(kind, working))
+        .setContentText(test ? "Notificações ativadas neste aparelho." :
+            working ? "Toque para acompanhar a conversa." : "Toque para ver o resultado.")
+        .setProgress(0, 0, working)
+        .setOnlyAlertOnce(true)
+        .setGroup("revolutx.replies")
         .setCategory(Notification.CATEGORY_STATUS)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .setTimeoutAfter(86400000L)
+        .setTimeoutAfter(working ? 120000L : 86400000L)
         .build();
-      manager.notify(test ? "test" : id, 1, n);
+      if (!working && !test) dismissProgress(id);
+      manager.notify(test ? "test" : id, working ? 2 : 1, n);
     } catch (RuntimeException e) {
       if (test) activity.toast("Confira as permissões de notificação do Android.");
       status(false);

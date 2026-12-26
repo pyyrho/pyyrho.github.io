@@ -62,14 +62,14 @@
 .pet-fox .pet-figure{background-position:0% 100%}
 .pet-bunny .pet-figure{background-position:50% 100%}
 .pet-penguin .pet-figure{background-position:100% 100%}
-.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=12.9")}
-.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=12.9")}
-.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=12.9")}
-.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=12.9")}
-.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=12.9")}
-.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=12.9")}
-.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=12.9")}
-.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=12.9")}
+.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.0")}
+.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.0")}
+.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.0")}
+.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.0")}
+.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.0")}
+.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.0")}
+.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.0")}
+.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.0")}
 .move-still .pet-body{animation:none}
 @media (prefers-reduced-motion:no-preference){
  body:not(.still) .move-float .pet-figure{animation:pet-hover 3.2s ease-in-out infinite}
@@ -101,11 +101,18 @@
  .pc-host .pc-shortcuts {mask-image:linear-gradient(90deg,#000 92%,transparent)}
 }
 
-/* Avoid decoding six HD animations for one selection. */
+/* Only transforms change from frame to frame. Keep the poster until
+   the stylesheet and the transparent layers are both available. */
+.pet-figure i {display:none}
 @media (prefers-reduced-motion:no-preference) {
- body:not(.still) :is(#pet-preview,.pet-choice[aria-pressed=true],.live-companion,#typing-pet) .pet-figure{
-   background-image:var(--pet-motion);background-position:center;background-size:100% 100%;
+ body:not(.still) .pet-figure[data-ready]{background-image:none}
+ body:not(.still) .pet-figure[data-ready] i {
+   display:block;position:absolute;pointer-events:none;background-image:var(--atlas);
+   background-repeat:no-repeat;animation-duration:var(--cycle);
+   animation-iteration-count:infinite;animation-timing-function:linear;
  }
+ body:not(.still) .creature .pet-figure:not([data-in-view]),
+ body:not(.still) .pet-figure:not([data-in-view]) i{animation-play-state:paused}
  body:not(.still) .pet-orbit .pet-visor{animation:rx-look 3.8s ease-in-out infinite}
  body:not(.still) .pet-lynx .pet-ear{transform-origin:50% 94%;animation:rx-listen 2.8s ease-in-out infinite}
  body:not(.still) .pet-lynx .pet-ear.right{animation-delay:-.26s}
@@ -131,10 +138,17 @@
 #live-activity:not(:empty) {flex-wrap:wrap}
 .live-companion .pet-stage {width:58px;height:58px}
 .compose-row {position:relative}
-#typing-pet {position:absolute;right:6px;top:0;pointer-events:none;display:none}
-#typing-pet .pet-stage {width:42px;height:42px}
-#prompt:is(:focus,:not(:placeholder-shown)) + #typing-pet:not(:empty) {display:block}
-.compact-compose textarea#prompt:has(+ #typing-pet:not(:empty)):is(:focus,:not(:placeholder-shown)) {padding-right:56px}
 @media(min-width:741px) and (max-width:1000px) {
  .pet-studio {grid-template-columns:1fr}
+}
+
+.rx-gesture[popover]{inset:auto;margin:0;border:0;padding:0;background:transparent;overflow:visible}
+.rx-celebrate :is(.badge,.shackle,.sparkles){transform-origin:50px 50px}
+.rx-celebrate .trace{fill:none;stroke:#293147;stroke-dasharray:45;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.rx-celebrate .trace[stroke]{stroke:#ffe3b2}
+@media (prefers-reduced-motion:no-preference){
+ body:not(.still) #auth-form > :is(label,button){animation:rx-signin .28s cubic-bezier(.2,.85,.3,1) backwards}
+ body:not(.still) #auth-form label:nth-child(2){animation-delay:45ms}
+ body:not(.still) #auth-form #auth-button{animation-delay:85ms}
+ @keyframes rx-signin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 }

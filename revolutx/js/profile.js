@@ -1,3 +1,4 @@
+import { discard } from "./gestures.js";
 import {petModel,petPanel,bindPets,companionName} from "./pets.js";
 import { esc, icon } from "./icons.js";
 import {
@@ -65,12 +66,15 @@ export function applyTier(value) {
   tier = value;
   window.dispatchEvent(new Event("rx-profile"));
 }
-export function typingPet() {
+function selectedPet() {
   return isPaid(tier) ? petModel(info.pet, info.finish, info.petMove) : "";
+}
+export function welcomePet() {
+  return selectedPet() || '<span class="mark"></span>';
 }
 export function livePet(request) {
   if (request?.model && request.model !== plans[tier]?.name) return "";
-  const model = typingPet();
+  const model = selectedPet();
   if (!model) return "";
   return '<div class="live-companion">' + model +
     '<span class="pet-caption" dir="auto">' +
@@ -224,7 +228,7 @@ export async function editProfile(show, dismiss, notice) {
       options(portraits, draft.portrait) +
       "</select></label>" +
       '<p class="profile-note">Os mascotes ficam em Personalização → Mascotes.</p>' +
-      '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot"><button class="textlink" data-act="security">Conta e segurança</button><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
+      '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot account-links"><button class="textlink" data-act="security">Conta e segurança</button><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
   );
   const form = document.querySelector("#rx-profile"),
     f = form.elements,
@@ -292,6 +296,7 @@ export async function editProfile(show, dismiss, notice) {
     if (save.disabled || id !== owner) return;
     save.disabled = true;
     try {
+      const removed = !!info.photo && !draft.photo;
       const data = await profileRequest({
         ...draft,
         name: f.name.value,
@@ -303,6 +308,7 @@ export async function editProfile(show, dismiss, notice) {
       if (form.isConnected && id === owner) {
         dismiss();
         notice("Perfil salvo.");
+        if (removed && !info.photo) discard();
       }
     } catch (err) {
       result.textContent = err.message;

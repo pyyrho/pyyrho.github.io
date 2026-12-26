@@ -361,3 +361,8 @@
     }
   }
 }
+
+.plan-support{margin:16px auto;max-width:1040px;border-block:1px solid var(--line);padding:14px 0}
+.plan-support summary{cursor:pointer;font-weight:600}
+.plan-assistance{font-size:.91rem;line-height:1.55;overflow-wrap:anywhere}
+.plan-assistance a{color:var(--text);text-decoration:underline;text-underline-offset:.2em}

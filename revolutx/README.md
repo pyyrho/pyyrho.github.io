@@ -2,9 +2,17 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 12.9
+## Novidades da versão 13.0
 
-A abertura mostra o símbolo em rotação com um arco dourado. No Android, a animação usa os vetores do aplicativo enquanto a tela carrega. Para rever a abertura no estúdio, use a prévia em Configurações. As opções de pular e reduzir movimento continuam disponíveis.
+O início abre direto no campo de conversa. O menu lateral mantém as 18 conversas mais recentes e o histórico completo continua em **Conversas**. Novos títulos são extraídos localmente do primeiro assunto, sem gasto de mensagens. Uma saudação isolada espera pela próxima pergunta. Títulos alterados à mão têm prioridade.
+
+Em **Ajustes**, escolha um assunto por vez. Os três temas adicionais são gratuitos. O site móvel e o aplicativo Android têm uma barra de navegação inferior. A tela de planos usa ícones vetoriais e o histórico reutiliza a ordenação até que uma mensagem ou uma conversa mude.
+
+Em **Ajustes → Notificações**, os avisos de respostas podem mostrar o tipo de tarefa em andamento e a conclusão quando a conversa estiver em segundo plano. O texto do pedido fica fora do aviso. A entrega depende da permissão do aparelho e da execução do estúdio. O aviso de versão usa uma configuração separada.
+
+### Alterações da versão 12.9
+
+A abertura mostra o símbolo em rotação com um arco que na versão 13.0 ganhou a cor índigo. No Android, a animação usa os vetores do aplicativo enquanto a tela carrega. Para rever a abertura no estúdio, use a prévia em Configurações. As opções de pular e reduzir movimento continuam disponíveis.
 
 O estúdio agrupa gravações de rascunho enquanto você digita e grava o texto pendente ao trocar de conversa ou sair. Em respostas longas, o intervalo entre atualizações acompanha o tempo de renderização. O medidor de voz usa transformações e o processamento de gravações mono reutiliza os dados decodificados.
 
@@ -16,32 +24,32 @@ Abra **Personalização → Mascotes** nos planos Prisma e Ápice. Brasa bate as
 
 Os identificadores dos perfis antigos continuam válidos. O cachorro passa a ser Brasa, o gato vira Granito, o papagaio vira Nimbo, a raposa vira Lume, o coelho vira Broto e o pinguim vira Gota. Os apelidos, as cores, os movimentos e a escolha de deixar o mascote desativado permanecem salvos. O retrato de perfil é independente do mascote.
 
-O mascote aparece também no campo de digitação. A opção **Só gestos** mantém a animação de cada personagem. Para usar imagens estáticas, pause as animações do estúdio ou ative movimento reduzido no aparelho.
+O mascote aparece na tela inicial e, durante a geração, em uma área própria acima da resposta. A opção **Só gestos** mantém a animação de cada personagem. Para usar imagens estáticas, pause as animações do estúdio ou ative movimento reduzido no aparelho.
 
 ### Gerar os modelos
 
-A partir da pasta do estúdio, com Blender 4.3 e ImageMagick 7, execute os comandos abaixo. Mantenha as pastas temporárias fora do conteúdo publicado.
+A partir da pasta do estúdio, com Blender 4.3, Pillow e ImageMagick 7, execute os comandos abaixo. Mantenha as pastas temporárias fora do conteúdo publicado.
 
 ```sh
-FRAMES=24 SAMPLES=23 blender -b -t 8 --python-exit-code 1 -P tools/companions.py -- ../frames all 352
+SAMPLES=23 blender -b -t 8 --python-exit-code 1 -P tools/companions.py -- ../frames all 384
 python3 tools/pack_motion.py ../frames
 ```
 
-A grade compartilha uma imagem estática por acabamento. A criatura selecionada tem uma animação WebP individual de 352 × 352 pixels, com 24 quadros em 2,4 segundos. As poses são renderizadas no Blender antes da publicação. O site baixa os arquivos conforme a escolha e o APK inclui as oito cores para uso local.
+Cada acabamento tem uma prévia estática e uma imagem de partes articuladas. O navegador interpola as transformações das partes e pausa as que saem da área visível. As animações antigas em WebP continuam no repositório para versões anteriores e ficam fora do APK 13.0.
 
-## Atualizar para a versão 12.9
+## Atualizar para a versão 13.0
 
 No Android, abra a [página de atualização](https://pyyrho.github.io/revolutx/baixar.html). Se o aplicativo anterior abrir uma aba vazia, use esta página diretamente. Toque em **Baixar e verificar APK**, depois em **Salvar**. Abra o arquivo em **Meus Arquivos → Downloads** e toque em **Atualizar**. A instalação pode ir direto de uma versão anterior para a atual se o Android reconhecer o mesmo pacote e a mesma assinatura. Se houver uma incompatibilidade, preserve a instalação anterior e procure o suporte.
 
-A partir da versão 12.6, você também pode baixar atualizações em **Configurações → Verificar atualizações** no Android. A transferência tem progresso, cancelamento e uma segunda origem fixa no repositório oficial. O app confere o tamanho, o SHA-256, o pacote, a versão e o certificado antes de liberar o arquivo. No Android 10 e superiores, o download verificado é salvo em Downloads. No Android 8 e 9, escolha o local ao salvar. A confirmação da instalação continua com o usuário.
+A partir da versão 12.6, você também pode baixar atualizações em **Ajustes → Aplicativo e versão → Verificar atualizações** no Android. A transferência tem progresso, cancelamento e uma segunda origem fixa no repositório oficial. O app confere o tamanho, o SHA-256, o pacote, a versão e o certificado antes de liberar o arquivo. No Android 10 e superiores, o download verificado é salvo em Downloads. No Android 8 e 9, escolha o local ao salvar. A confirmação da instalação continua com o usuário.
 
 Para cada lançamento, atualize a versão em `baixar.html`, inclusive no link alternativo. Confira o arquivo nos dois endereços após a publicação, valide o certificado anterior e teste o download com conexão interrompida. No primeiro teste em aparelho real, confira também abertura, destino do arquivo e confirmação no instalador.
 
 ## Novidades da versão 12.5
 
-O site e o APK completo compartilham os mesmos módulos. Abra **Personalização → Mascotes** para escolher um dos seis animais originais ou um dos três robôs. Personalize o nome, a cor e o movimento. O modo de movimento reduzido do aparelho prevalece.
+O site e o APK completo compartilham os mesmos módulos. Abra **Personalização → Mascotes** para escolher um dos seis criaturas originais ou um dos três robôs. Personalize o nome, a cor e o movimento. O modo de movimento reduzido do aparelho prevalece.
 
-Em **Configurações → Avisos de atualização**, ative os avisos e autorize o aparelho. A consulta aparece também na abertura e no menu. A sincronização da conta guarda a escolha. Permissões, rascunhos locais e arquivos temporários pertencem ao dispositivo. Se estiver offline, espere o fim da sincronização antes de desinstalar.
+Em **Ajustes → Notificações → Avisos de atualização**, ative os avisos e autorize o aparelho. A consulta aparece também na abertura e no menu. A sincronização da conta guarda a escolha. Permissões, rascunhos locais e arquivos temporários pertencem ao dispositivo. Se estiver offline, espere o fim da sincronização antes de desinstalar.
 
 No Android, o JobScheduler usa rede e bateria disponível para uma verificação periódica de 12 horas, sujeita ao agendamento do sistema. No Safari do iPhone, instale pela Tela de Início e abra o ícone. Navegadores compatíveis podem oferecer **Ativar com o app fechado** em uma conta conectada. O servidor mantém uma inscrição por sessão, consulta a versão pública em intervalos de 12 horas e envia um sinal Web Push sem conteúdo de conversa. A ação de abrir o aviso nunca instala silenciosamente. A revogação da sessão exclui a inscrição. Após sair da conta, ative novamente se desejar.
 
@@ -104,7 +112,7 @@ Para conferir uma versão pronta sem modificar arquivos, execute `python3 androi
 
 ### Acesso e privacidade
 
-Em **Configurações → Gerenciar acessos**, a conta exibe a quantidade de sessões e permite revogar os demais acessos com nova confirmação. O limite é de 12 sessões por conta, com validade individual de 30 dias. Abrir o site e abrir o APK criam sessões independentes. A sincronização usa a identidade da conta verificada no servidor e mantém os projetos locais separados. A interface em primeiro plano tenta buscar alterações a cada minuto e ao voltar ao app. Em **Minhas escolhas**, o usuário pode desligar o envio de memórias e a busca externa.
+Em **Ajustes → Conta → Gerenciar acessos**, a conta exibe a quantidade de sessões e permite revogar os demais acessos com nova confirmação. O limite é de 12 sessões por conta, com validade individual de 30 dias. Abrir o site e abrir o APK criam sessões independentes. A sincronização usa a identidade da conta verificada no servidor e mantém os projetos locais separados. A interface em primeiro plano tenta buscar alterações a cada minuto e ao voltar ao app. Em **Minhas escolhas**, o usuário pode desligar o envio de memórias e a busca externa.
 
 ### Desenvolvimento
 
@@ -250,7 +258,7 @@ O manifesto inclui ícones e atalhos. No Android e no computador, use a opção 
 
 ## Personalização
 
-Em Personalização, a área Aparência reúne os temas claro, escuro e automático, o acabamento, a tipografia, o espaçamento e a largura da conversa. Conversa permite escolher tom, nível de detalhe, nome preferido, instruções e modo inicial. Comportamento controla página inicial, abertura 3D, animações, tecla de envio, rolagem e títulos recentes. As preferências pertencem ao perfil ativo. A configuração de movimento reduzido do sistema tem prioridade.
+Em Personalização, a área Aparência reúne os temas Claro, Escuro, Sistema, Galáxia, Ciano e Oceano, o acabamento, a tipografia, o espaçamento e a largura da conversa. Conversa permite escolher tom, nível de detalhe, nome preferido, instruções e modo inicial. Comportamento controla página inicial, abertura 3D, animações, tecla de envio, rolagem e títulos recentes. As preferências pertencem ao perfil ativo. A configuração de movimento reduzido do sistema tem prioridade.
 
 ## Ativar os planos Revolutx
 

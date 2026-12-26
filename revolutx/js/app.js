@@ -1,6 +1,6 @@
 import {quizInChat} from "./project-intent.js";
 import {listenForRelease,refreshRelease} from "./release-banner.js";
-import { eclipse, discard, revealThread } from "./gestures.js";
+import { eclipse, discard, revealThread, celebrate } from "./gestures.js";
 import { labSample } from "./workspace.js";
 import {
   forgot,
@@ -10,7 +10,7 @@ import {
   recoveryCard,
 } from "./account-security.js";
 import { eraseAccountImages, copyAccountImages } from "./studio-tools.js";
-import { updateSculpture } from "./sculpture.js";
+import { threadTitle, nextTitle } from "./thread-title.js";
 import { platform, androidRelease, androidName, packageControls, mountPackage, buildCode, watchAndroidRelease } from "./distribution.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { homeGreeting, instantGreeting } from "./greeting.js";
@@ -29,7 +29,7 @@ import {
   notificationState, restoreAlerts, wantsAlerts, pushActive, pushCapable, enableClosed, unsubscribeUpdates,
   notificationHelp,
   toggleNotifications,
-  notifyReply,
+  notifyReply, clearProgress,
 } from "./mobile.js";
 import { updateRegion } from "./regions.js";
 import { googleClient, selectOwnerPlan } from "./hosting.js";
@@ -39,7 +39,7 @@ import {
   bindProfile,
   refreshProfile,
   editProfile,
-  livePet, typingPet,
+  livePet, welcomePet,
   mascotPanel, mountMascots,
   currentTier,
   applyTier,
@@ -158,14 +158,14 @@ import {
   projectGallery,
   projectBar,
 } from "./workbench.js";
-import { updatePlanArt } from "./plan-art.js";
-import { planContents } from "./plans.js";
+
+import { planContents, billingHelp } from "./plans.js";
 
 const $ = (s) => document.querySelector(s),
   main = $("#main"),
   modal = $("#dialog");
 const pages = {
-  inicio: ["Visão geral", "home"],
+  inicio: ["Início", "home"],
   conversas: ["Conversas", "chat"],
   projetos: ["Projetos", "folder"],
   biblioteca: ["Biblioteca", "library"],
@@ -193,14 +193,18 @@ const msgs = (cid) =>
     .filter((m) => m.thread === cid)
     .sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
 // Compute recency once per message, even with hundreds of conversations.
+let threadIndex;
 const threads = () => {
+  if (threadIndex?.revision === db.threadRevision) return threadIndex.list;
   const last = new Map();
   for (const m of db.all("msg"))
     last.set(m.thread, Math.max(m.time, last.get(m.thread) || 0));
-  return db
+  const list = db
     .all("thread")
     .map((t) => ({ ...t, last: last.get(t.id) || t.time }))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.last - a.last);
+  threadIndex = { revision: db.threadRevision, list };
+  return list;
 };
 const smallButton = (action, label, ico, arg = "") =>
   '<button class="icon" data-act="' +
@@ -370,11 +374,15 @@ window.addEventListener("pagehide", commitDraft);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) commitDraft();
 });
+let lastRoute = "";
 function readRoute(restore = false) {
   if (restore !== true && document.body.classList.contains("menu-open"))
     openMenu(false);
   const previousPage = page, previousChat = cid;
-  const [raw, arg] = location.hash.slice(1).split("/");
+  const previousSection = lastRoute;
+  const nextSection = location.hash.slice(1);
+  lastRoute = nextSection;
+  const [raw, arg] = nextSection.split("/");
   page = Object.hasOwn(pages, raw)
     ? raw
     : !raw
@@ -393,10 +401,18 @@ function readRoute(restore = false) {
   if (page === "nova" || page === "inicio" || page === "chat")
     changeDraft(cid || "new");
   if (cid) mode = db.own("thread", cid)?.mode || "geral";
-  render();
+  const subsection = !destinationChanged && restore !== true &&
+    ["personalizacao", "ajustes"].includes(page) && main.dataset.screen;
+  if (previousSection !== nextSection) {
+    const sections = ["inicio","conversas","projetos","ajustes"];
+    const returning = (page === "ajustes" && !arg && previousSection.includes("/")) ||
+      (sections.includes(page) && sections.indexOf(previousPage) > sections.indexOf(page));
+    main.style.setProperty("--arrival-x", returning ? "-9px" : "9px");
+  }
+  render(!!subsection);
   if (destinationChanged && page === "chat" && restore !== true && moves()) revealThread();
-  void checkUsage();
-  if (restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
+  if (destinationChanged) { void checkUsage(); syncProgress(); }
+  if ((destinationChanged || page === "ajustes") && restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
 function side() {
   const last = settingValue("recent") === "yes" ? threads() : [];
@@ -430,7 +446,7 @@ function side() {
       (last.length
         ? '<div class="side-hint"><p>Recentes</p>' +
           '<div class="recent-scroll">' +
-          last
+          last.slice(0, 18)
             .map(
               (t) =>
                 '<div class="recent-item"><button class="mini-thread" data-act="thread" data-id="' +
@@ -480,6 +496,21 @@ function side() {
       icon("down", 14) +
       "</button></div>",
   );
+}
+function updateDock() {
+  const dock = $("#mobile-dock");
+  if (!dock || window.RxAndroid) return;
+  if (!dock.childElementCount) {
+    dock.innerHTML = [
+      ["inicio", "Início", "home"], ["conversas", "Conversas", "chat"],
+      ["create", "Criar", "plus"], ["projetos", "Projetos", "folder"], ["ajustes", "Ajustes", "settings"]
+    ].map(([key,label,glyph]) => button(key === "create" ? "create" : "go", label, glyph, "dock-tab", key)).join("");
+  }
+  const current = ["personalizacao","planos","sobre","memoria"].includes(page) ? "ajustes" : page;
+  for (const tab of dock.children) {
+    if (tab.dataset.id === current) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
 }
 function header() {
   if (page === "chat" || page === "nova") {
@@ -651,8 +682,8 @@ function premiumAccess(feature="Projetos") {
   if (user && isPaid(currentTier())) return true;
   show(feature + " · Prisma e Ápice",
     '<p class="help">' + (feature === "Mascotes"
-      ? "Personalize o animal, o nome, a cor e os movimentos na sua conta."
-      : "Crie sites, arquivos e apresentações na conversa e use o computador do projeto. Seus trabalhos anteriores continuam disponíveis para leitura e download.") +
+      ? "Personalize o companheiro, o nome, a cor e os movimentos na sua conta."
+      : "A partir do Prisma (R$ 20 por mês), crie sites, arquivos e apresentações e use o computador local do projeto. Seus trabalhos anteriores continuam disponíveis para leitura e download.") +
     '</p><div class="dialog-foot">' +
     (!user ? button("login", "Entrar na conta") : button("close", "Voltar")) +
     button("go","Ver planos","layers","primary","planos") + "</div>");
@@ -768,7 +799,6 @@ function composer() {
     '">' +
     esc(draft) +
     "</textarea>" +
-    (isJob ? "" : '<span id="typing-pet" aria-hidden="true">' + typingPet() + "</span>") +
     '<button type="button" class="toolbutton" data-act="studio-tools" title="Ferramentas" aria-label="Ferramentas">' +
     icon("plus") +
     "</button>" +
@@ -830,37 +860,14 @@ function refreshHomeGreeting() {
   greetingTimer = setTimeout(refreshHomeGreeting, next - now);
 }
 function home() {
-  const active = moves();
   return (
-    '<section class="hero"><div class="hero-copy"><div class="eyebrow">Revolutx Studio</div><h1>' +
-    homeGreeting() +
-    '</h1><p>A IA que nasceu no Discord, agora no seu espaço de criação.</p></div><div class="sculpt" aria-hidden="true"><div class="orbit"></div><div class="metal-preview"></div></div><span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span><span class="hero-mark" aria-hidden="true"></span><button class="icon hero-toggle" data-act="motion" aria-label="' +
-    (active ? "Pausar animação" : "Ativar animação") +
-    '" title="' +
-    (active ? "Pausar animação" : "Ativar animação") +
-    '">' +
-    icon(active ? "pause" : "play", 12) +
-    "</button></section>" +
-    composer() +
-    '<section class="section"><div class="section-header"><h2>Pontos de partida</h2>' +
-    button("library", "Ver biblioteca", "library", "textlink") +
-    "</div>" +
-    cards() +
-    "</section>" +
-    '<section class="section"><div class="section-header"><h2>Conversas recentes</h2>' +
-    button("history", "Ver histórico", "clock", "textlink") +
-    '</div><div class="list">' +
-    (threads().length
-      ? threads()
-          .slice(0, 3)
-          .map((t) => threadRow(t, false))
-          .join("")
-      : empty(
-          "chat",
-          "Seu histórico começa aqui",
-          "As conversas que você iniciar aparecerão neste espaço.",
-        )) +
-    "</div></section>"
+    '<section class="start-chat"><div class="welcome"><div id="welcome-pet" aria-hidden="true">' +
+    welcomePet() + '</div><div class="hero-copy"><h1>' + homeGreeting() +
+    '</h1></div></div>' + composer() +
+    '<nav class="quick-start" aria-label="Começar com">' +
+    button("file", "Anexar", "clip") + button("image-mode", "Criar imagem", "image") +
+    button("library", "Ideias", "spark") +
+    '</nav></section>'
   );
 }
 function threadRow(t, actions = true) {
@@ -1032,12 +1039,8 @@ function memoryPage() {
   const list = memory();
   const nested = page === "ajustes";
   return (
-    (nested ? settingsTabs(true) : "") +
-    layoutTitle(
-      "Contexto pessoal",
-      "Memória",
-      "Diga “Salve na sua memória que prefiro exemplos curtos” ou adicione uma lembrança aqui. Você pode editar, desativar ou excluir cada uma.",
-    ) +
+    (nested ? sectionHeading("Memória") : layoutTitle("Contexto pessoal","Memória","Gerencie suas lembranças.")) +
+    '<p class="help">Peça ao Revolutx para lembrar algo ou adicione uma lembrança aqui.</p>' +
     '<p class="memory-storage">' +
     icon("memory", 17) +
     "<span>" +
@@ -1120,14 +1123,30 @@ function about() {
     '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta Revolutx. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
   );
 }
-function settingsTabs(active) {
-  return (
-    '<nav class="prefs-nav settings-tabs" aria-label="Configurações"><a href="#ajustes" ' +
-    (active ? "" : 'aria-current="page"') +
-    '>Geral</a><a href="#ajustes/memoria" ' +
-    (active ? 'aria-current="page"' : "") +
-    ">Memória</a></nav>"
-  );
+function sectionHeading(title) {
+  return '<div class="section-heading"><a class="section-back" href="#ajustes" aria-label="Voltar aos ajustes">' +
+    icon("back") + '</a><h1>' + esc(title) + '</h1></div>';
+}
+function settingsHub() {
+  const link = (route, glyph, label, value = "") =>
+    '<a href="#' + route + '">' + icon(glyph, 20) + '<span>' + label + '</span>' +
+    (value ? '<small>' + esc(value) + '</small>' : '') + icon("chevron", 17) + '</a>';
+  return '<section class="settings-hub" id="settings-main"><h1>Ajustes</h1>' +
+    '<div class="settings-section">' +
+    link("ajustes/conta","user","Conta",user ? displayName() : "Entrar") +
+    link("planos","layers","Planos e uso", plans[currentTier()].name) +
+    '</div><h2>Preferências</h2><div class="settings-section">' +
+    link("personalizacao/aparencia","sliders","Aparência") +
+    link("personalizacao/conversa","chat","Respostas") +
+    link("personalizacao/mascotes","spark","Mascotes") +
+    link("personalizacao/comportamento","settings","Comportamento") +
+    link("ajustes/avisos","bell","Notificações") +
+    '</div><h2>Ferramentas e dados</h2><div class="settings-section">' +
+    link("ajustes/recursos","globe","Recursos e conexões") +
+    link("ajustes/memoria","memory","Memória") +
+    link("ajustes/dados","lock","Dados e privacidade") +
+    link("ajustes/app","smartphone","Aplicativo e versão") +
+    '</div>' + (user ? button("logout","Sair da conta","logout","signout") : "") + '</section>';
 }
 function alertsSetting() {
   const make=(kind,title)=>{
@@ -1155,95 +1174,40 @@ function alertsSetting() {
       button("app-settings","Gerenciar","settings")) : "");
 }
 function settings() {
-  if (location.hash === "#ajustes/memoria") return memoryPage();
-  return (
-    settingsTabs(false) +
-    layoutTitle(
-      "Seu estúdio",
-      "Configurações",
-      "Gerencie sua conta, o motor de IA e os dados do estúdio.",
-    ) +
-    '<h2 class="group-title">Inteligência e interface</h2><div class="list settings-list">' +
-    setting(
-      "Plano e consumo",
-      "Consulte as mensagens disponíveis e gerencie sua assinatura.",
-      button("go", "Ver planos", "layers", "outline", "planos"),
-    ) +
-    alertsSetting() +
-    setting(
-      "Aparência e comportamento",
-      "Ajuste tema, leitura, animações e estilo das respostas.",
-      button("go", "Personalizar", "sliders", "outline", "personalizacao"),
-    ) +
-    "</div>" +
-    '<h2 class="group-title">Conta e dados</h2><div class="list settings-list">' +
-    setting(
-      "Perfil",
-      user
-        ? "Conectado · " + esc(displayName())
-        : "As conversas locais ficam neste navegador.",
-      button(
-        user ? "account" : "login",
-        user ? "Minha conta" : "Entrar",
-        "user",
-      ),
-    ) +
-    (user
-      ? setting(
-          "Conta e segurança",
-          "Gerencie seus acessos, senha, recuperação e exclusão da conta.",
-          button("security", "Gerenciar acessos", "user", "outline"),
-        )
-      : "") +
-    setting(
-      "Controles de dados",
-      "Defina quando usar memórias e consultar fontes externas.",
-      button("privacy-settings", "Minhas escolhas", "settings", "outline"),
-    ) +
-    setting(
-      "Privacidade e termos",
-      "Como usamos seus dados, como cancelar e onde pedir ajuda.",
-      '<div class="rx-links"><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="./termos.html" target="_blank" rel="noopener">Termos</a><a href="./excluir-conta.html" target="_blank" rel="noopener">Exclusão</a></div>',
-    ) +
-    (user
-      ? setting(
-          "Sincronização",
-          syncState === "ok"
-            ? "Conversas, memórias, preferências e favoritos acompanham sua conta no site e no Android."
-            : "Há alterações aguardando conexão.",
-          button("sync", "Sincronizar", "refresh"),
-        )
-      : "") +
-    setting(
-      "Memória",
-      "Veja, edite ou exclua as lembranças salvas.",
-      button("go", "Gerenciar", "memory", "outline", "ajustes/memoria"),
-    ) +
-    setting(
-      "Versão do aplicativo",
-      "Revolutx " +
-        release +
-        '<span id="update-available" hidden> · Atualização disponível</span>',
-      button(
-        "update-app",
-        "Verificar atualizações",
-        "refresh",
-      ),
-    ) +
-    setting(
-      "Exportar dados",
-      "Baixe suas conversas e memórias em um arquivo JSON.",
-      button("export", "Exportar", "install"),
-    ) +
-    '<div class="install-setting">' +
-    setting(
-      "Aplicativo",
-      offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra o estúdio pela tela inicial ou pelo menu de aplicativos.",
-      button("install", offerApk ? "Baixar APK" : "Instalar", "smartphone"),
-    ) +
-    "</div>" +
-    "</div>"
-  );
+  const tab = location.hash.split("/")[1];
+  const panel = (name, html) => '<section class="settings-detail" id="settings-' + tab + '">' +
+    sectionHeading(name) + '<div class="list settings-list">' + html + '</div></section>';
+  switch (tab) {
+    case "memoria": return memoryPage();
+    case "avisos": return panel("Notificações", alertsSetting());
+    case "conta": return panel("Conta",
+      setting("Perfil", user ? esc(displayName()) : "Suas conversas ficam neste dispositivo.",
+        button(user ? "account" : "login", user ? "Editar perfil" : "Entrar", "user")) +
+      (user ? setting("Segurança", "Senha, acessos, recuperação e exclusão da conta.",button("security","Gerenciar acessos","lock")) +
+        setting("Sincronização", syncState === "ok" ? "Histórico e preferências sincronizados." : "Há alterações aguardando conexão.",button("sync","Sincronizar","refresh")) : "") +
+      setting("Assinatura", "Consumo, planos, cancelamento e reembolso.",button("go","Ver planos","layers","outline","planos")) +
+      (user ? button("logout","Sair da conta","logout","signout") : ""));
+    case "dados": return panel("Dados e privacidade",
+      setting("Controles de dados","Escolha quando usar memórias e consultar fontes externas.", button("privacy-settings","Minhas escolhas","settings")) +
+      setting("Exportar dados","Baixe conversas e memórias em formato JSON.", button("export","Exportar","install")) +
+      setting("Privacidade e termos","Consulte as políticas e saiba como excluir sua conta.",
+        '<div class="rx-links"><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="./termos.html" target="_blank" rel="noopener">Termos</a><a href="./excluir-conta.html" target="_blank" rel="noopener">Exclusão</a></div>'));
+    case "recursos": return panel("Recursos e conexões",
+      setting("Pesquisa na web",esc(searchModes[db.pref("search-mode", "auto")]),button("search-settings","Configurar","globe")) +
+      setting("Bases de pesquisa","Consulte fontes públicas e especializadas.",button("go","Explorar","library","outline","pesquisa")) +
+      setting("Projetos","Sites, documentos, código e terminal a partir do Prisma.",button("go","Abrir projetos","folder","outline","projetos")) +
+      setting("Voz e arquivos","Use o microfone ou o botão + na conversa para gravar e anexar arquivos.",button("new","Nova conversa","compose")) +
+      setting("Google",user ? "Gerencie o vínculo com sua conta." : "Entre para sincronizar entre dispositivos.",
+        user ? button("security","Segurança","lock") : button("login","Entrar","user")));
+    case "app": return panel("Aplicativo e versão",
+      setting("Versão do aplicativo", "Revolutx " + release + '<span id="update-available" hidden> · Atualização disponível</span>',
+        button("update-app","Verificar atualizações","refresh")) +
+      '<div class="install-setting">' +
+      setting("Aplicativo",offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra pela tela inicial ou pelo menu de aplicativos.",
+        button("install",offerApk ? "Baixar APK" : "Instalar","smartphone")) + '</div>' +
+      setting("Sobre o Revolutx","Conheça o estúdio.",button("go","Sobre","spark","outline","sobre")));
+    default: return settingsHub();
+  }
 }
 function threadActions(key) {
   const t = db.own("thread", key);
@@ -1319,6 +1283,14 @@ function responseActions(message, sources) {
     "</div>"
   );
 }
+// Records are replaced on edit and sync. Tie parsed Markdown to the
+// record itself so navigating back to a conversation does not reparse it.
+const messageHTML = new WeakMap();
+function savedReply(m, sources) {
+  if (m.memoryId || m.memoryEvent) return renderReply(m.text, sources);
+  if (!messageHTML.has(m)) messageHTML.set(m, renderReply(m.text, sources));
+  return messageHTML.get(m);
+}
 function msgView(m, canResume = false, recover = "") {
   const mine = m.role === "user";
   const sources = answerSources(m);
@@ -1352,10 +1324,8 @@ function msgView(m, canResume = false, recover = "") {
         ? projectMessage(m)
         : mine
           ? renderQuestion(m.text)
-          : renderReply(
-              m.memoryId && !saved ? "Lembrança removida." : m.text,
-              sources,
-            )) +
+          : m.memoryId && !saved ? renderReply("Lembrança removida.", sources)
+            : savedReply(m, sources)) +
     "</div>" +
     imageMarkup(m) +
     videoMarkup(m) +
@@ -1368,14 +1338,41 @@ function msgView(m, canResume = false, recover = "") {
     "</article>"
   );
 }
+function away(scope, thread) {
+  return db.scope === scope && !!db.own("thread", thread) && (document.hidden || cid !== thread);
+}
+function announceResult(scope, thread, kind) {
+  void notifyReply(scope, thread, () => away(scope, thread), kind).catch(() => {
+    if (!document.hidden) notice("Não foi possível enviar a notificação.");
+  });
+}
+function syncProgress() {
+  const current = job;
+  if (!current) return;
+  const active = () => job === current && current.canNotify && !current.controller.signal.aborted &&
+    away(current.scope, current.cid);
+  if (active() && !current.notified) {
+    current.notified = true;
+    void notifyReply(current.scope, current.cid, active, current.kind, true).catch(() => {});
+  } else if (!active() && current.notified) {
+    current.notified = false;
+    void clearProgress(current.cid).catch(() => {});
+  }
+}
+function progressText(request) {
+  return request.progress === "Pensando…" && isPaid(request.activity?.tier)
+    ? "" : request.progress;
+}
 function liveActivity(request) {
   return request.activity && isPaid(request.activity.tier)
-    ? livePet(request) + thinking(request, true)
+    ? thinking(request, true)
     : "";
 }
 function refreshActivity(request, kind, event) {
   if (!request.activity) return;
   if (kind) stage(request, kind, event);
+  const companion = $("#working-pet");
+  if (companion && cid === request.cid) updateRegion(companion, livePet(request));
   const target = $("#live-activity");
   if (target && cid === request.cid)
     updateRegion(target, liveActivity(request));
@@ -1386,6 +1383,8 @@ function refreshActivity(request, kind, event) {
 function liveView() {
   if (!job || cid !== job.cid) return "";
   return (
+    '<aside id="working-pet" aria-label="Companheiro em atividade">' +
+    livePet(job) + "</aside>" +
     '<article class="msg assistant" id="live" aria-busy="true">' +
     '<div id="live-activity">' +
     liveActivity(job) +
@@ -1395,7 +1394,7 @@ function liveView() {
       ? liveDesk(job.creation)
       : renderReply(job.visible, job.sources, true)) +
     '</div><div class="live-status" id="live-status" role="status">' +
-    esc(job.progress) +
+    esc(progressText(job)) +
     "</div></article>"
   );
 }
@@ -1410,8 +1409,8 @@ function chat() {
     '<div class="chat-frame"><div class="messages" tabindex="0" role="region" aria-label="Conversa">' +
     (list.length
       ? list.map((m) => msgView(m, pending === m, m === pending ? recover : "")).join("")
-      : '<div class="empty-start">' +
-        mark +
+      : '<div class="empty-start"><div id="welcome-pet" aria-hidden="true">' +
+        welcomePet() + '</div>' +
         "<h2>Por onde começamos?</h2><p>Escreva uma pergunta ou abra um roteiro da biblioteca.</p>" +
         button("library", "Explorar roteiros", "library", "textlink") +
         "</div>") +
@@ -1463,8 +1462,6 @@ async function refreshPlan() {
       }
       updateQuota(data);
       updateRegion(region, planContents(owner, data));
-      updateSculpture($(".sculpt"), moves());
-      updatePlanArt(moves());
       usageTimer = setTimeout(
         refreshPlan,
         Number.isFinite(data.resetsAt) && data.resetsAt > Date.now()
@@ -1475,8 +1472,6 @@ async function refreshPlan() {
   } catch (e) {
     if (region.isConnected && user === owner) {
       updateRegion(region, planContents(owner, null, e.message));
-      updateSculpture($(".sculpt"), moves());
-      updatePlanArt(moves());
     }
   }
 }
@@ -1488,7 +1483,7 @@ document.addEventListener("visibilitychange", () => {
   refreshHomeGreeting();
   if (!document.hidden && page === "planos") void refreshPlan();
 });
-function render() {
+function render(panelOnly = false) {
   guardEditor(db.scope, (thread) => db.own("thread", thread));
   const previous = $(".messages"),
     oldId = main.dataset.chat;
@@ -1501,10 +1496,13 @@ function render() {
     ["nova", "chat"].includes(page),
   );
   main.dataset.chat = cid;
-  applyPreferences();
-  side();
-  header();
-  menuAccess();
+  if (panelOnly !== true) {
+    applyPreferences();
+    side();
+    header();
+    updateDock();
+    menuAccess();
+  }
   document.body.classList.toggle("still", !moves());
   const views = {
     inicio: home,
@@ -1550,7 +1548,7 @@ function render() {
   const viewKey = JSON.stringify([
     db.scope,
     ["chat", "nova"].includes(page) ? "chat" : page,
-    page === "personalizacao" || page === "ajustes" ? location.hash : "",
+    // The navigation strip survives changes of the active panel.
   ]);
   const changed = main.dataset.screen !== viewKey;
   main.dataset.screen = viewKey;
@@ -1562,7 +1560,7 @@ function render() {
     if (changed && moves())
       arrivalTimer = setTimeout(
         () => main.removeAttribute("data-arriving"),
-        550,
+        155,
       );
   }
   updateRegion(
@@ -1578,6 +1576,7 @@ function render() {
     changed,
   );
   if (page==="personalizacao") mountMascots($("#pet-studio"));
+  if (panelOnly === true) return;
   attachPreviews(main, (key) => db.own("msg", key));
   if (
     job?.creation &&
@@ -1592,8 +1591,6 @@ function render() {
   document.title = pages[page][0] + " · Revolutx";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
-  updateSculpture($(".sculpt"), moves());
-  updatePlanArt(moves());
   resizePrompt();
   if (page === "chat") {
     void loadArt(db.scope, async (url) => {
@@ -1724,6 +1721,7 @@ async function signin(method, credentials) {
     window.RxAndroid?.send("loginDone");
     await switchUser(current);
     dismiss();
+    celebrate("login");
     if (wanted) {
       if (oldThread) {
         notice(
@@ -1777,8 +1775,8 @@ function account() {
   void editProfile(show, dismiss, notice);
 }
 window.addEventListener("rx-profile", () => {
-  const slot = $("#typing-pet");
-  if (slot) updateRegion(slot, typingPet());
+  const slot = $("#welcome-pet");
+  if (slot) updateRegion(slot, welcomePet());
   side();
   header();
   refreshSelector();
@@ -1817,6 +1815,7 @@ async function erasedAccount(result) {
       ? "Conta excluída. Limpe os dados deste site para remover cópias locais pendentes."
       : "Conta excluída. Suas sessões foram encerradas.",
   );
+  if (!failed) discard();
 }
 async function logout() {
   if (job) {
@@ -1975,7 +1974,7 @@ async function createVideo(form) {
   try {
     if (!cid)
       await db.write("thread", thread, {
-        title: prompt.slice(0, 66),
+        title: threadTitle(prompt),
         mode,
         time: now,
         pinned: false,
@@ -2030,6 +2029,7 @@ function scheduleVideo(message, delay = 1000) {
             : "Seu vídeo está em produção.",
           video: { ...video, submitted: true, url: result.url },
         });
+        if (result.url) announceResult(scope, current.thread, "video");
         if (cid === current.thread) render();
       }
     } catch (err) {
@@ -2330,6 +2330,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         )
       : "";
   const request = {
+    kind: wantsImage ? "image" : creation === "site" ? "site" : creation ? "project" : "reply",
     creation,
     cid: cid || id(),
     session: id(),
@@ -2361,13 +2362,16 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     if (!cid) {
       cid = request.cid;
       await db.write("thread", cid, {
-        title: (question || attached?.name || "Conversa")
-          .replace(/\s+/g, " ")
-          .slice(0, 66),
+        title: hello ? "Nova conversa" : threadTitle(question, entries(attached)[0]?.name),
         mode,
         time: Date.now(),
         pinned: false,
       });
+    } else if (!retry && !repeatResume && !hello) {
+      const thread = db.own("thread", cid);
+      const title = thread && nextTitle(thread, question, entries(attached)[0]?.name);
+      if (title && title !== thread.title)
+        await db.write("thread", cid, { ...thread, title });
     }
     if (repeatResume) {
       setDraft("");
@@ -2416,6 +2420,10 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     const turns = msgs(cid).filter((turn) => !turn.interrupted && !turn.manual);
     const turnId = turns.at(-1)?.id;
     request.turnId = turnId;
+    request.progressTimer = setTimeout(() => {
+      request.canNotify = true;
+      syncProgress();
+    }, 1800);
     if (wantsImage) {
       request.progress =
         payload.length || priorArt ? "Editando imagem…" : "Criando imagem…";
@@ -2438,6 +2446,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
           thread: request.cid,
           time: Date.now(),
         });
+      announceResult(request.scope, request.cid, "image");
       return;
     }
     const messages = context(
@@ -2514,7 +2523,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       const label = $("#live-status");
       if (label)
         label.textContent =
-          request.visible && !request.creation ? "" : request.progress;
+          request.visible && !request.creation ? "" : progressText(request);
       if (stick) box.scrollTop = box.scrollHeight;
     };
     const reveal = (request.reveal = createReveal(request, refreshLive, moves));
@@ -2630,14 +2639,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       );
       return;
     }
-    void notifyReply(
-      request.scope,
-      request.cid,
-      () =>
-        request.scope === db.scope && (document.hidden || cid !== request.cid),
-    ).catch(() => {
-      if (!document.hidden) notice("Não foi possível enviar a notificação.");
-    });
+    announceResult(request.scope, request.cid, source ? request.kind : "reply");
   } catch (e) {
     refreshActivity(
       request,
@@ -2688,6 +2690,9 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     }
   } finally {
     clearTimeout(request.paintTimer);
+    clearTimeout(request.progressTimer);
+    request.canNotify = false;
+    syncProgress();
     await request.flushDraft?.();
     request.reveal?.close();
     job = null;
@@ -3184,6 +3189,12 @@ async function dispatch(act, key = "", target) {
       }
       if (key) await submit(false, key, act === "project-batch" ? 2 : 0);
       break;
+    case "create":
+      show("Criar", '<div class="settings-section">' +
+        button("new","Nova conversa","compose","create-option") +
+        button("project-new",isPaid(currentTier()) ? "Site ou projeto" : "Site ou projeto · Prisma e Ápice","folder","create-option") +
+        button("library","Explorar roteiros","library","create-option") + "</div>");
+      break;
     case "project-new":
       if (premiumAccess()) show("Criar no chat", projectMenu());
       break;
@@ -3390,8 +3401,10 @@ async function dispatch(act, key = "", target) {
     case "undo-memory": {
       const rec = db.own("msg", key);
       const saved = rec?.memoryId && db.own("memory", rec.memoryId);
-      if (saved && saved.time === rec.savedAt)
+      if (saved && saved.time === rec.savedAt) {
         await db.write("memory", rec.memoryId, null);
+        discard();
+      }
       render();
       break;
     }
@@ -3536,9 +3549,12 @@ async function dispatch(act, key = "", target) {
     case "finish-quick":
       finishQuick();
       break;
-    case "cancel-quick":
+    case "cancel-quick": {
+      const recorded = quick?.start || quick?.retry;
       endQuick();
+      if (recorded) discard();
       break;
+    }
     case "voice-tools":
       voiceDialog();
       break;
@@ -3602,7 +3618,7 @@ async function dispatch(act, key = "", target) {
         plans[key].name,
         '<div class="rx-security"><div class="rx-identity"><strong>' +
           esc(amount) +
-          ' por mês</strong><p class="help">Renovação mensal automática até o cancelamento. Você vai conferir o valor e confirmar a compra na Stripe.</p></div><p class="help">Para interromper a renovação, abra Planos e uso e escolha Gerenciar assinatura. Desinstalar o aplicativo mantém a assinatura.</p><a href="./termos.html#cancelamento" target="_blank" rel="noopener">Cancelamento, reembolso e atendimento</a>' +
+          ' por mês</strong><p class="help">Renovação mensal automática até o cancelamento. Você vai conferir o valor e confirmar a compra na Stripe.</p></div><p class="help">Para interromper a renovação, abra Gerenciar assinatura ou fale com o atendimento em ph5652115@gmail.com. Desinstalar o aplicativo mantém a assinatura.</p><a href="./termos.html#cancelamento" target="_blank" rel="noopener">Cancelamento, reembolso e atendimento</a>' +
           button(
             "continue-payment",
             "Continuar para a Stripe",
@@ -3642,7 +3658,9 @@ async function dispatch(act, key = "", target) {
         const destination = await billingLink(act, key);
         if (user === owner && page === "planos") location.assign(destination);
       } catch (e) {
-        notice(e.message);
+        if (act === "portal" && user === owner && page === "planos") {
+          show("Atendimento da assinatura", billingHelp() + button("close", "Fechar", "close", "outline"));
+        } else notice(e.message);
         await refreshPlan();
       } finally {
         openingPayment = false;
@@ -3700,7 +3718,7 @@ async function dispatch(act, key = "", target) {
       openMenu(!document.body.classList.contains("menu-open"));
       break;
     case "go":
-      route(key);
+      route(...key.split("/"));
       break;
     case "library":
       category = "all";
@@ -3744,14 +3762,18 @@ async function dispatch(act, key = "", target) {
     case "template":
       templateDialog(key);
       break;
-    case "favorite":
+    case "favorite": {
+      const removing = !!db.own("favorite", key);
       await db.write(
         "favorite",
         key,
-        db.own("favorite", key) ? null : { saved: true },
+        removing ? null : { saved: true },
       );
       updateRegion($("#template-list"), templateCards());
+      if (removing) discard();
+      else celebrate("star");
       break;
+    }
     case "modes":
       chooser();
       break;
@@ -3780,9 +3802,11 @@ async function dispatch(act, key = "", target) {
       break;
     }
     case "unfile": {
+      if (!entries(attachment)[Number(key)]) break;
       const items = entries(attachment).filter((item, i) => i !== Number(key));
       attachment = items.length ? { items, name: fileNames({ items }) } : null;
       render();
+      discard();
       break;
     }
     case "stop":
@@ -3801,8 +3825,6 @@ async function dispatch(act, key = "", target) {
       main.removeAttribute("data-arriving");
       document.body.classList.toggle("still", !moves());
       const motionButton = $('[data-act="motion"]');
-      updateSculpture($(".sculpt"), moves());
-  updatePlanArt(moves());
       if (motionButton?.classList.contains("hero-toggle")) {
         const label = moves() ? "Pausar animação" : "Ativar animação";
         motionButton.title = label;
@@ -3905,8 +3927,10 @@ async function dispatch(act, key = "", target) {
     case "pin": {
       dismiss();
       const t = db.own("thread", key);
+      if (!t) break;
       await db.write("thread", key, { ...t, pinned: !t.pinned });
       render();
+      if (!t.pinned) celebrate("pin");
       break;
     }
     case "rename": {
@@ -3977,10 +4001,14 @@ async function dispatch(act, key = "", target) {
       confirmDelete("memory", key);
       break;
     case "confirm-memory":
-      await db.write("memory", key, null);
+      if (target?.disabled || !db.own("memory", key)) break;
+      if (target) target.disabled = true;
+      try { await db.write("memory", key, null); }
+      finally { if (target?.isConnected) target.disabled = false; }
       dismiss();
       render();
       notice("Lembrança excluída.");
+      discard();
       break;
     case "toggle-memory": {
       const m = db.own("memory", key);
@@ -4133,6 +4161,12 @@ document.addEventListener("click", (e) => {
         () => notice("Código copiado."),
         () => notice("Selecione o código e use a opção de copiar."),
       );
+    return;
+  }
+  const tab = e.target.closest('.prefs-nav a[href^="#"],.settings-hub a[href^="#"],.section-back[href^="#"]');
+  if (tab && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.button) {
+    e.preventDefault();
+    if (tab.hash !== location.hash) route(...tab.hash.slice(1).split("/"));
     return;
   }
   const target = e.target.closest("[data-act]");
@@ -4359,7 +4393,7 @@ modal.addEventListener("close", () => {
 $("#scrim").onclick = () => openMenu(false);
 installSwipe(openMenu, cancelHold);
 function refreshPermission() {
-  if (!document.hidden && page === "ajustes" && location.hash === "#ajustes")
+  if (!document.hidden && page === "ajustes" && location.hash === "#ajustes/avisos")
     render();
 }
 navigator.permissions
@@ -4443,6 +4477,7 @@ window.addEventListener("rx-sync", (e) => {
   side();
 });
 document.addEventListener("visibilitychange", () => {
+  syncProgress();
   if (!document.hidden) void checkUsage();
   if (!document.hidden) pullUpdates();
 });
@@ -4452,7 +4487,12 @@ window.addEventListener("rx-session-ended", () => {
   location.reload();
 });
 window.addEventListener("storage", (e) => {
-  if (e.key === "rx-native-account" || e.key === null) location.reload();
+  if (e.storageArea !== localStorage || (e.key !== "rx-native-account" && e.key !== null)) return;
+  // A token refresh in another tab for the same account must not restart a chat.
+  const next = savedSession()?.user;
+  if ((user?.uuid || user?.username || "") === (next?.uuid || next?.username || "")) return;
+  commitDraft();
+  location.reload();
 });
 function viewportHeight() {
   const vp = window.visualViewport;
@@ -4486,7 +4526,11 @@ async function init() {
     }
     if (m.type === "openReply") return openReply(m.thread);
     if (m.type === "back") {
-      if (page === "inicio") window.RxAndroid.send("exit");
+      if (modal.open) dismiss();
+      else if (document.body.classList.contains("menu-open")) openMenu(false);
+      else if (page === "personalizacao" || (page === "ajustes" && location.hash.includes("/")) ||
+               page === "planos" || page === "sobre") route("ajustes");
+      else if (page === "inicio") window.RxAndroid.send("exit");
       else if (page === "chat" && location.hash.startsWith("#chat/"))
         route("conversas");
       else route("inicio");

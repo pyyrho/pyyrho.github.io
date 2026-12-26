@@ -8,7 +8,8 @@
         ? matchMedia("(prefers-color-scheme: light)").matches
           ? "light"
           : "dark"
-        : theme;
+        : ["light", "cyan"].includes(theme) ? "light" : "dark";
+    root.dataset.palette = theme;
     if (saved.accent) root.dataset.accent = saved.accent;
     if (saved.font) root.dataset.font = saved.font;
   } catch {}

@@ -57,7 +57,8 @@ public final class UpdateJob extends JobService {
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
       PendingIntent open = PendingIntent.getActivity(c,ID,tap,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
       Notification notification = new Notification.Builder(c,CHANNEL)
-        .setSmallIcon(R.drawable.chat)
+        .setSmallIcon(R.drawable.notification)
+        .setColor(0xff5546c9)
         .setContentTitle("Revolutx · Atualização disponível")
         .setContentText("A versão " + version + " está disponível. Toque para conferir.")
         .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build();

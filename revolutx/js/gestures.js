@@ -21,7 +21,7 @@ function play(node, frames, duration, delay = 0) {
 function stage(anchor, size, life, html) {
   clear();
   if (
-    !document.body.animate ||
+    !document.body.animate || document.body.classList.contains("still") ||
     document.hidden ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   )
@@ -45,7 +45,13 @@ function stage(anchor, size, life, html) {
     top +
     "px";
   el.innerHTML = html;
-  document.body.append(el);
+  const modal = document.querySelector("dialog[open]");
+  (modal || document.body).append(el);
+  // A modal is in the browser's top layer. Keep the visual above it, inert.
+  if (modal && el.showPopover) {
+    el.popover = "manual";
+    try { el.showPopover(); } catch { el.removeAttribute("popover"); }
+  }
   current = el;
   const end = () => {
     el.remove();
@@ -107,19 +113,22 @@ export function eclipse(target, dark) {
     { transform: "rotate(140deg) rotateY(180deg)" },
   ]);
 }
-export function discard() {
+export function discard(anchor) {
+  const toast = document.querySelector("#toast.show");
   const el = stage(
-    document.querySelector("#toast"),
+    anchor?.isConnected ? anchor : toast,
     96,
-    1450,
+    1220,
     `<div class="rx-can">
  <div class="rx-sheet"></div>
  <div class="rx-lid"></div><div class="rx-bin"></div></div>`,
   );
   if (!el) return;
-  const toast = document.querySelector("#toast").getBoundingClientRect();
-  el.style.top =
-    (toast.top < innerHeight / 2 ? toast.bottom + 12 : toast.top - 120) + "px";
+  if (toast && !anchor?.isConnected) {
+    const rect = toast.getBoundingClientRect();
+    const top = rect.top < innerHeight / 2 ? rect.bottom + 12 : rect.top - 100;
+    el.style.top = Math.max(8, Math.min(top, innerHeight - 92)) + "px";
+  }
   const sheet = el.querySelector(".rx-sheet"),
     lid = el.querySelector(".rx-lid");
   play(
@@ -186,5 +195,30 @@ export function revealThread() {
   ).onfinish = (event) => event.target.cancel();
 }
 for (const ev of ["resize", "pagehide", "scroll", "pointerdown"])
-  addEventListener(ev, clear, { passive: true });
-document.addEventListener("visibilitychange", clear);
+  globalThis.addEventListener?.(ev, clear, { passive: true });
+globalThis.document?.addEventListener("visibilitychange", clear);
+
+const symbols = {
+  login: '<path class="shackle" fill="none" stroke="#ffe7b1" stroke-width="7" d="M36 48V35a14 14 0 0 1 28 0v13"/><rect fill="#f7b957" x="26" y="43" width="48" height="36" rx="10"/><path class="trace" d="m40 60 7 7 14-15"/>',
+  saved: '<path fill="#ccdaff" d="M29 20h31l12 13v44H29z"/><path fill="#7998ee" d="M60 20v13h12z"/><path class="trace" d="m37 53 9 9 16-18"/>',
+  pin: '<path fill="#ffc775" d="m53 16 30 30-8 3-13-4-11 16-2 12-23-23 12-2 16-12-4-12z"/><path class="trace" stroke="#ffe3b2" d="M40 60 21 79"/>',
+  star: '<path fill="#ffcc69" d="m50 18 10 20 23 4-17 16 4 23-20-11-20 11 4-23-17-16 23-4z"/>',
+};
+export function celebrate(kind, anchor) {
+  if (!Object.hasOwn(symbols, kind)) return;
+  const el = stage(anchor?.isConnected ? anchor : null, 74, 1030,
+    '<svg class="rx-celebrate" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#222837"/><circle class="sparkles" cx="50" cy="50" r="46" stroke="#ffce86" fill="none" stroke-width="5" stroke-dasharray="3 21.1"/><g class="badge">' + symbols[kind] + '</g></svg>');
+  if (!el) return;
+  play(el.querySelector(".badge"), [
+    {transform:kind === "pin" ? "translate(18px,-18px)" : "rotate(-24deg) scale(.45)"},
+    {transform:"rotate(5deg) scale(1.08)",offset:.64},
+    {transform:"none"},
+  ], 520, 75);
+  play(el.querySelector(".sparkles"), [
+    {transform:"scale(.6)",opacity:0}, {opacity:1,offset:.45},
+    {transform:"scale(1.28) rotate(20deg)",opacity:0},
+  ], 500, 290);
+  const lock = el.querySelector(".shackle"), trace = el.querySelector(".trace");
+  if (lock) play(lock, [{transform:"translateY(-9px) rotate(-14deg)"},{transform:"none"}],360,210);
+  if (trace) play(trace,[{strokeDashoffset:45},{strokeDashoffset:0}],295,472);
+}

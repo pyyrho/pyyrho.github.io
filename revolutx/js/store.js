@@ -18,6 +18,13 @@ function run(db, mode, job) {
 }
 export let scope = "guest",
   records = new Map();
+// Invalidate the recency index only for changes affecting conversation rows.
+export let threadRevision = 0;
+function putRecord(key, row) {
+  if ((row.kind === "thread" || row.kind === "msg") && records.get(key)?.version !== row.version)
+    threadRevision++;
+  records.set(key, row);
+}
 let generation = 0,
   ongoing = null,
   again = false;
@@ -31,11 +38,12 @@ export async function useScope(value) {
   const cycle = ++generation;
   scope = value;
   records = new Map();
+  threadRevision++;
   const list = await run(await database, "readonly", (s) =>
     s.getAll(IDBKeyRange.bound(value + "/", value + "/\uffff")),
   );
   if (cycle === generation)
-    for (const row of list) records.set(row.kind + "/" + row.id, row);
+    for (const row of list) putRecord(row.kind + "/" + row.id, row);
 }
 export async function write(kind, id, data, checkpoint = false) {
   const version =
@@ -54,7 +62,7 @@ export async function write(kind, id, data, checkpoint = false) {
   if (cycle !== generation) return;
   await run(db, "readwrite", (s) => s.put(row));
   if (scope !== g || cycle !== generation) return;
-  records.set(kind + "/" + id, row);
+  putRecord(kind + "/" + id, row);
   if (!checkpoint && scope !== "guest")
     queueMicrotask(() => sync().catch(() => {}));
 }
@@ -82,7 +90,7 @@ export async function deleteThread(id, ids) {
     return req;
   });
   if (cycle !== generation) return;
-  for (const row of rows) records.set(row.kind + "/" + row.id, row);
+  for (const row of rows) putRecord(row.kind + "/" + row.id, row);
   if (active !== "guest") queueMicrotask(() => sync().catch(() => {}));
 }
 export function savePref(id, value) {
@@ -131,7 +139,7 @@ async function transfer() {
         key: active + "/" + name,
         dirty: false,
       });
-      if (current()) records.set(name, winner);
+      if (current()) putRecord(name, winner);
     }
   }
   while (current()) {
@@ -146,7 +154,7 @@ async function transfer() {
       });
       if (current()) {
         if (records.get(key)?.version !== winner.version) changed = true;
-        records.set(key, winner);
+        putRecord(key, winner);
       }
     }
     if (!current()) return;
@@ -206,6 +214,7 @@ export async function eraseScope(id) {
   if (scope === value) {
     generation++;
     records = new Map();
+    threadRevision++;
     scope = "guest";
   }
   await run(await database, "readwrite", (s) =>

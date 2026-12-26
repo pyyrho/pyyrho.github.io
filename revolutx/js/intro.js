@@ -59,7 +59,7 @@ export function playIntro() {
   panel
     .querySelector(".launch-line")
     .addEventListener("animationiteration", finish, { once: true });
-  const timer = setTimeout(finish, 1440);
+  const timer = setTimeout(finish, 980);
   root.setAttribute("data-launch", "");
   document.body.append(panel);
   skip.focus({ preventScroll: true });

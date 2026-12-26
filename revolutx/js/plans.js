@@ -39,12 +39,8 @@ function card(tier, description, features, action, active) {
     '"><header><span class="plan-symbol" aria-hidden="true" data-plan-symbol="' +
     tier +
     '">' +
-    (tier === "essential"
-      ? '<span class="sculpt" aria-hidden="true"><span class="orbit"></span><span class="metal-preview"></span></span>'
-      : '<canvas width="288" height="288" data-plan="' +
-        tier +
-        '"></canvas>' +
-        icon(tier === "apex" ? "spark" : "layers", 27)) +
+    (tier === "essential" ? '<span class="mark"></span>' :
+      icon(tier === "apex" ? "spark" : "layers", 30)) +
     "</span>" +
     (active
       ? '<small class="plan-current">' + icon("check", 14) + "Seu plano</small>"
@@ -64,6 +60,10 @@ function card(tier, description, features, action, active) {
     action +
     "</footer></article>"
   );
+}
+export function billingHelp() {
+  return '<div class="plan-assistance"><p>Se o portal não abrir, peça o cancelamento ou o reembolso pelo atendimento. Informe o e-mail da conta e a data da compra. Nunca envie senhas, códigos ou números de cartão.</p>' +
+    '<a href="mailto:ph5652115@gmail.com?subject=Atendimento%20de%20assinatura">ph5652115@gmail.com</a> · <a href="./termos.html#cancelamento" target="_blank" rel="noopener">Prazos e condições</a></div>';
 }
 export function planContents(user, data = null, error = "") {
   const ready = hasHostedEngine(),
@@ -171,7 +171,7 @@ export function planContents(user, data = null, error = "") {
     card(
       "essential",
       "Respostas rápidas para estudar, escrever e resolver as perguntas do dia.",
-      ["Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia"],
+      ["Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia", "Leitura e download de projetos anteriores"],
       freeAction,
       data?.tier === "essential",
     ) +
@@ -182,7 +182,8 @@ export function planContents(user, data = null, error = "") {
         "Pesquisa com até 8 fontes",
         "5 imagens e 20 transcrições por dia",
         "Modelo de maior capacidade",
-        "Sites, projetos e terminal no chat",
+        "Criação e edição de sites e projetos",
+        "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",
       ],
       subscribe("prisma"),
@@ -196,7 +197,8 @@ export function planContents(user, data = null, error = "") {
         "Respostas mais longas",
         "Pesquisa com até 8 fontes",
         "5 imagens e 20 transcrições por dia",
-        "Sites, projetos e terminal no chat",
+        "Criação e edição de sites e projetos",
+        "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",
       ],
       subscribe("apex"),
@@ -204,6 +206,6 @@ export function planContents(user, data = null, error = "") {
     ) +
     '</div><section class="plan-usage" aria-label="Estado da conta">' +
     status +
-    '</section><p class="plan-fine">A cota vale para a nuvem do estúdio e acompanha sua conta em todos os aparelhos. Ao atingir o limite, você pode aguardar a renovação. A assinatura mensal pode ser gerenciada pelo portal de pagamento. <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>'
+    '</section><details class="plan-support"><summary>Cancelamento, reembolso e suporte</summary>' + billingHelp() + '</details><p class="plan-fine">A cota vale para a nuvem do estúdio e acompanha sua conta em todos os aparelhos. Ao atingir o limite, você pode aguardar a renovação. Para gerenciar a assinatura, abra o portal ou use o atendimento acima. <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>'
   );
 }

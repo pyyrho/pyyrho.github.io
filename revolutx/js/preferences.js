@@ -4,7 +4,7 @@ import { esc, icon } from "./icons.js";
 
 export const defaults = {
   theme: "system",
-  accent: "titanium",
+  accent: "indigo",
   font: "normal",
   density: "comfortable",
   width: "standard",
@@ -21,8 +21,9 @@ export const defaults = {
   instructions: "",
 };
 const choices = {
-  theme: { system: "Sistema", light: "Claro", dark: "Escuro" },
+  theme: { system: "Sistema", light: "Claro", dark: "Escuro", galaxy: "Galáxia", cyan: "Ciano", navy: "Oceano" },
   accent: {
+    indigo: "Índigo",
     titanium: "Titânio",
     amber: "Âmbar",
     sage: "Sálvia",
@@ -61,8 +62,10 @@ export const validChoice = (key, value) =>
 const system = matchMedia("(prefers-color-scheme: light)");
 export function applyPreferences() {
   const root = document.documentElement;
-  const theme = settingValue("theme");
-  const value = theme === "system" ? (system.matches ? "light" : "dark") : theme;
+  const selected = settingValue("theme");
+  const theme = validChoice("theme", selected) ? selected : "system";
+  const value = theme === "system" ? (system.matches ? "light" : "dark") : ["cyan","light"].includes(theme) ? "light" : "dark";
+  if (root.dataset.palette !== theme) root.dataset.palette = theme;
   if (root.dataset.theme !== value) root.dataset.theme = value;
   for (const key of ["accent", "density", "width", "font"]) {
     const next = settingValue(key);
@@ -70,7 +73,7 @@ export function applyPreferences() {
   }
   const opening = settingValue("opening");
   if (root.dataset.opening !== opening) root.dataset.opening = opening;
-  const color = value === "light" ? "#f5f4f1" : "#000000";
+  const color = ({galaxy:"#100f24",cyan:"#effcfd",navy:"#071528"})[theme] || (value === "light" ? "#ffffff" : "#000000");
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta.content !== color) meta.content = color;
   try {
@@ -113,7 +116,7 @@ const tabs = {
     "Uma voz mais sua.",
     "Ajuste como o Revolutx se dirige a você e desenvolve suas respostas.",
   ],
-  mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você enquanto digita e espera a resposta."],
+  mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você na abertura e durante as respostas."],
   comportamento: [
     "Comportamento",
     "No seu ritmo.",
@@ -279,13 +282,10 @@ export function preferencesPage(section, motion, mascots) {
           ),
       );
   return (
-    '<div class="page-head"><div class="eyebrow">Personalização</div><h1>' +
-    title +
-    "</h1><p>" +
-    hint +
-    '</p></div><nav class="prefs-nav" aria-label="Áreas de personalização">' +
+    '<div class="section-heading"><a class="section-back" href="#ajustes" aria-label="Voltar aos ajustes">' +
+    icon("back") + '</a><h1>Personalização</h1></div><nav class="prefs-nav" aria-label="Áreas de personalização">' +
     nav +
-    '</nav><div class="pref-panels" aria-label="' +
+    '</nav><div class="pref-panels" id="prefs-' + key + '" aria-label="' +
     label +
     '">' +
     panels +

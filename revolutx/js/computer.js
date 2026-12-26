@@ -1,3 +1,4 @@
+import { discard } from "./gestures.js";
 import {esc,icon} from "./icons.js";
 import {fileText,parseFiles,previewPage,maxWorkspace,fileLimit} from "./workspace.js";
 import {terminal,systemStats,workspaceDiff,checkProject} from "./terminal.js";
@@ -176,7 +177,11 @@ export function mountComputer(root,{kind,read,initial,replace,report}){
       }
       if(r.confirm&&!confirm(r.confirm))return output("Cancelado.");
       if(r.cwd!==undefined){cwd=r.cwd;syncMeta()}
-      if(r.next)apply(r.next,r.entry);
+      if(r.next){
+        const removed = r.next.length < files.length;
+        apply(r.next,r.entry);
+        if(removed) discard(cmd);
+      }
       if(r.open){if(/\.html$/i.test(r.open))navigate(r.open);else codeFor(r.open);output("Aberto · "+r.open)}
       if(r.text)output(r.text);
       if(r.program)program(r.program);

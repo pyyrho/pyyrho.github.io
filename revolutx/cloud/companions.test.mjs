@@ -105,32 +105,31 @@ test("apelido não é escrito nos olhos do visor", () => {
   }
 });
 
-test("cada criatura tem seu próprio loop HD em oito acabamentos", async () => {
+test("criaturas compartilham peças HD e interpolam os gestos sem vídeo ou GIF", async () => {
   const service = await read("sw.js");
   const css = await read("interactions.css");
-  assert.ok(css.includes("background-image:var(--pet-motion)"));
-  assert.ok(!css.includes("-motion.webp"));
+  const rig = await read("companion-rig.css");
+  assert.match(css, /animation-play-state:paused/);
+  assert.doesNotMatch(css, /--pet-motion/);
+  assert.ok(service.includes('"-rig"') && service.includes("companion-rig.css"));
   for (const finish of Object.keys(finishes)) {
+    const bytes = await read("art/companions/" + finish + "-rig.webp", null);
+    assert.equal(bytes.toString("ascii",8,16),"WEBPVP8X");
+    assert.ok(bytes[20] & 0x10);
+    assert.equal(bytes[20] & 2,0);
+    assert.equal(bytes.readUIntLE(24,3)+1,1024);
+    assert.ok(bytes.length < 180000);
     for (const type of creatures) {
-      const suffix = "-" + companions[type].toLowerCase();
-      const path = "art/companions/" + finish + suffix + ".webp";
-      assert.ok(service.includes(suffix));
-      assert.ok(petModel(type, finish).includes(path));
-      const bytes = await read(path, null);
-      let count = 0;
-      for (let pos = 12; pos + 8 <= bytes.length;) {
-        if (bytes.toString("ascii",pos,pos + 4) === "ANMF") {
-          count++;
-          assert.equal(bytes.readUIntLE(pos + 20, 3), 100);
-        }
-        const size = bytes.readUInt32LE(pos + 4);
-        pos += 8 + size + (size % 2);
-      }
-      assert.equal(count, 24);
-      assert.equal(bytes.readUIntLE(24, 3) + 1, 352);
-      assert.equal(bytes.readUIntLE(27, 3) + 1, 352);
-      assert.ok(bytes[20] & 0x10);
+      const html = petModel(type, finish);
+      assert.ok(html.includes('data-color="' + finish + '"'));
+      assert.equal(html.match(/<i>/g).length, rig.split(".pet-"+type+" .pet-figure i:").length-1);
+      assert.ok(rig.includes("@keyframes rx-" + companions[type].toLowerCase() + "-"));
     }
+  }
+  for (const [,keys] of rig.matchAll(/@keyframes [\w-]+\{\n([\s\S]+?)\n\}/g)) {
+    const steps = keys.split("\n");
+    assert.equal(steps[0].split("{")[1], steps.at(-1).split("{")[1]);
+    assert.ok(steps.every(s => s.includes("{transform:")));
   }
 });
 
@@ -155,5 +154,7 @@ test("os robôs têm gestos próprios e o campo de digitação exibe o mascote",
     assert.ok(css.split("\n").some(line => line.includes(".pet-"+kind) && line.includes("animation:"+action)));
   assert.ok(css.includes("prefers-reduced-motion:no-preference"));
   assert.ok(css.includes("body:not(.still)"));
-  assert.ok((await read("js/app.js")).includes('id="typing-pet"'));
+  const app = await read("js/app.js");
+  assert.doesNotMatch(app, /typing-pet/);
+  assert.match(app, /id="working-pet"[^]*livePet\(job\)[^]*<\/aside>[^]*id="live"/);
 });

@@ -1,3 +1,4 @@
+import { discard } from "./gestures.js";
 import { esc, icon } from "./icons.js";
 import {
   parseFiles,
@@ -106,6 +107,7 @@ export function mountFiles(dialog, source, report) {
     } else return;
     update();
     edit();
+    if (a === "remove") discard(select);
     field.focus();
   };
   name.onkeydown = (e) => {

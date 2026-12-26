@@ -1,35 +1,88 @@
-"""Pack Blender frames (352px cells) as posters and independent WebP loops.
-Run python tools/pack_motion.py frames [finish ...] with ImageMagick 7.
+"""Pack Blender's neutral poses into one WebP atlas per finish. Bake motion
+as transform keyframes for the compositor, without any GIF or frame timer.
+Run python tools/pack_motion.py ../layers with ImageMagick 7 and Pillow.
 """
+import json
 import os
 import sys
 from pathlib import Path
 from subprocess import run
-from tempfile import TemporaryDirectory
+from PIL import Image
 
-out = Path(__file__).resolve().parents[1] / 'art/companions'
-out.mkdir(parents=True, exist_ok=True)
-names = ('brasa','granito','nimbo','lume','broto','gota')
-colors = ('silver','caramel','mint','sky','violet','rose','bronze','graphite')
-frames = Path(sys.argv[1])
-os.environ.setdefault('MAGICK_THREAD_LIMIT','2')
+os.environ.setdefault("MAGICK_THREAD_LIMIT", "2")
+base = Path(__file__).resolve().parents[1]
+folder = Path(sys.argv[1])
+parts = json.loads((folder / "rig.json").read_text())
+colors = ("silver","mint","caramel","sky","rose","bronze","graphite","violet")
+types = ("dog","cat","parrot","fox","bunny","penguin")
+names = ("Brasa","Granito","Nimbo","Lume","Broto","Gota")
+durations = (3.15,3.75,3.1,3.55,3.4,2.85)
+cell = 384
+width = 1024
+pieces = []
 
-def magick(*args):
-    run(['magick', *args], check=True)
+def pct(x):
+    return f"{100*x:.3f}%"
 
-# Keep sharp silhouettes and transparent edges. Decode only the selected loop.
+for j, group in enumerate(parts):
+    for i, obj in enumerate(group):
+        ax, ay = j%3*cell, j//3*cell
+        with Image.open(folder / f"silver-{i:02}.png") as im:
+            box = im.getchannel("A").crop((ax,ay,ax+cell,ay+cell)).getbbox()
+        assert box and min(box[:2]) > 0 and max(box[2:]) < cell, (obj["name"],box)
+        x,y,right,bottom = box
+        w,h = right-x+4, bottom-y+4
+        obj.update(i=i,j=j,x=x-2,y=y-2,w=w,h=h,ax=x-2+ax,ay=y-2+ay)
+        pieces.append(obj)
+
+left=top=row=4
+for obj in sorted(pieces,key=lambda x:-x["h"]):
+    w,h = obj["w"],obj["h"]
+    if left+w+4 > width:
+        left=4
+        top+=row+8
+        row=0
+    obj.update(u=left,v=top)
+    left+=w+8
+    row=max(row,h)
+height=top+row+4
+
+css=["/* Generated from tools/companions.py by tools/pack_motion.py. */"]
+for j, group in enumerate(parts):
+    css.append(f".pet-{types[j]} .pet-figure{{--cycle:{durations[j]}s}}")
+    for i,p in enumerate(group):
+        w,h=p["w"],p["h"]
+        x,y=p["x"],p["y"]
+        xo,yo=p["origin"]
+        seq=[]
+        for step,(tx,ty,ang,sx,sy) in enumerate(p["keys"]):
+            # Percentage translation keeps the original rig aligned at any zoom.
+            value=(f"translate({pct((tx-xo)/w)},{pct((ty-yo)/h)}) "
+                   f"rotate({ang:.2f}deg) scale({sx:.4f},{sy:.4f})")
+            seq.append(value)
+        animated = len(set(seq))>1
+        label=f"rx-{names[j].lower()}-{i}"
+        selector=f".pet-{types[j]} .pet-figure i:nth-child({i+1})"
+        css.append(f"{selector}{{left:{pct(x/cell)};top:{pct(y/cell)};width:{pct(w/cell)};height:{pct(h/cell)};"
+                   f"background-size:{pct(width/w)} {pct(height/h)};background-position:{pct(p['u']/(width-w))} {pct(p['v']/(height-h))};"
+                   f"transform-origin:{pct((xo-x)/w)} {pct((yo-y)/h)};"
+                   + (f"animation-name:{label}" if animated else "") + "}")
+        if animated:
+            css.append(f"@keyframes {label}{{")
+            for k,value in enumerate(seq):
+                if 0<k<48 and seq[k-1]==value==seq[k+1]: continue
+                css.append(f" {pct(k/48)}{{transform:{value if k<48 else seq[0]}}}")
+            css.append("}")
+(base/"companion-rig.css").write_text("\n".join(css)+"\n")
+print(width,height,len(pieces),flush=True)
 for color in sys.argv[2:] or colors:
-    if color not in colors:
-        raise ValueError(color)
-    with TemporaryDirectory() as tmp:
-        for i in range(24):
-            poster = ['(', '+clone', '-quality', '90', '-write', out/f'{color}.webp', '+delete', ')'] if i == 0 else []
-            magick(frames/f'{color}-{i:02}.png', '-channel','RGB',
-                   '-selective-blur','3x1.3+12%', '-unsharp','0x1+0.5+0.04',
-                   '+channel','-strip', *poster, '-crop','352x352','+repage',
-                   '-define','png:compression-level=1',Path(tmp)/f'{i:02}-%d.png')
-        for tile, name in enumerate(names):
-            paths = [Path(tmp)/f'{i:02}-{tile}.png' for i in range(24)]
-            magick('-delay','10','-loop','0', *paths, '-strip', '-quality','85' if color=='silver' else '82',
-                   '-define','webp:method=5', out/f'{color}-{name}.webp')
-    print(color, flush=True)
+    assert color in colors
+    cmd=["magick","-size",f"{width}x{height}","xc:none"]
+    for p in pieces:
+        source=folder / f"{color}-{p['i']:02}.png"
+        cmd += ["(",source,"-crop",f"{p['w']}x{p['h']}+{p['ax']}+{p['ay']}","+repage",
+                "-channel","RGB","-selective-blur","3x1.2+10%","+channel",")",
+                "-geometry",f"+{p['u']}+{p['v']}","-composite"]
+    cmd+=["-strip","-quality","93","-define","webp:method=5",base/f"art/companions/{color}-rig.webp"]
+    run(cmd,check=True)
+    print(color,flush=True)

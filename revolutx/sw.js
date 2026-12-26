@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "12.9";
+const release = "13.0";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -34,6 +34,8 @@ const core = [
   "workspace.css",
   "computer.css",
   "interactions.css",
+  "studio.css",
+  "companion-rig.css",
   "preferences.css",
   "chat.css",
   "plans.css",
@@ -45,14 +47,14 @@ const core = [
   ..."AMS-Regular Caligraphic-Bold Caligraphic-Regular Fraktur-Bold Fraktur-Regular Main-Bold Main-BoldItalic Main-Italic Main-Regular Math-BoldItalic Math-Italic SansSerif-Bold SansSerif-Italic SansSerif-Regular Script-Regular Size1-Regular Size2-Regular Size3-Regular Size4-Regular Typewriter-Regular"
     .split(" ")
     .map((face) => "vendor/katex/fonts/KaTeX_" + face + ".woff2"),
-  ..."app catalog adaptive computer terminal pets project-intent release-banner workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
+  ..."app catalog thread-title adaptive computer terminal pets project-intent release-banner workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];
 // Mascot finishes are cached only when first displayed. Other accounts
-// and the launch screen never have to fetch all 48 loops.
+// and the launch screen never need to load unused finishes.
 const companionSheets = new Set(["silver","caramel","mint","sky","violet","rose","bronze","graphite"]
-  .flatMap(name => ["","-brasa","-granito","-nimbo","-lume","-broto","-gota"]
+  .flatMap(name => ["","-rig"]
     .map(id => "art/companions/"+name+id+".webp")));
 const known = new Set([...core, ...optional]);
 async function precache() {

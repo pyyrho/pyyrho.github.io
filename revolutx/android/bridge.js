@@ -29,6 +29,7 @@
       page,
       hidden,
       light: root.dataset.theme === "light",
+      palette: root.dataset.palette || "system",
       opening: root.dataset.opening || "always",
       motion,
     };
@@ -55,7 +56,7 @@
     const observer = new MutationObserver(onChange);
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-launch", "data-opening"],
+      attributeFilter: ["data-theme", "data-palette", "data-launch", "data-opening"],
     });
     observer.observe(document.body, {
       childList: true,

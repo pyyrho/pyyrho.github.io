@@ -702,3 +702,5 @@
 .rx-download [hidden], .rx-download [data-status]:empty { display:none!important }
 .rx-download progress { width:100%;height:8px;accent-color:var(--ink) }
 .rx-download [data-save] { overflow-wrap:anywhere }
+
+.rx-google-loading{display:grid;place-items:center;min-height:44px;width:100%;font-size:.85rem;color:var(--muted)}

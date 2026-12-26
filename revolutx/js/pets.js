@@ -1,12 +1,89 @@
 import { esc } from "./icons.js";
 import { companions, finishes, petMoves } from "./profile-options.js";
 
-// The picker shares a poster. Only the active character needs its own loop.
+// Share one decoded atlas across the grid, preview and conversation. Let
+// the compositor interpolate the individual poses on the screen clock.
 const release = globalThis.document?.querySelector('meta[name="rx-release"]')?.content;
 const suffix = /^\d+\.\d+$/.test(release) ? "?rx=" + release : "";
-const loop = (type, palette) =>
-  "url(./art/companions/" + palette + "-" + companions[type].toLowerCase() + ".webp" + suffix + ")";
-const creatures = new Set(["dog", "cat", "parrot", "fox", "bunny", "penguin"]);
+const layers = {dog:11, cat:9, parrot:8, fox:8, bunny:10, penguin:6};
+const creatures = new Set(Object.keys(layers));
+const atlases = new Map();
+let sheet;
+function motionRules() {
+  if (!sheet) sheet = new Promise((resolve, reject) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "./companion-rig.css" + suffix;
+    link.onload = resolve;
+    link.onerror = () => { link.remove(); sheet = null; reject(); };
+    document.head.append(link);
+  });
+  return sheet;
+}
+function atlas(color) {
+  if (!atlases.has(color)) {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = "./art/companions/" + color + "-rig.webp" + suffix;
+    const prepared = Promise.all([motionRules(), image.decode()]).then(() => image);
+    prepared.catch(() => {
+      if (atlases.get(color) === prepared) atlases.delete(color);
+    });
+    if (atlases.size >= 2) atlases.delete(atlases.keys().next().value);
+    atlases.set(color, prepared);
+  }
+  return atlases.get(color);
+}
+if (globalThis.customElements && !customElements.get("rx-pose")) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const watcher = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!target.isConnected) continue;
+      target.toggleAttribute("data-in-view", isIntersecting);
+      if (isIntersecting) target.prepare();
+    }
+  });
+  customElements.define("rx-pose", class extends HTMLElement {
+    static get observedAttributes() { return ["data-color"]; }
+    connectedCallback() {
+      if (watcher) watcher.observe(this);
+      else {
+        this.setAttribute("data-in-view", "");
+        this.prepare();
+      }
+    }
+    disconnectedCallback() {
+      watcher?.unobserve(this);
+      this.removeAttribute("data-in-view");
+    }
+    attributeChangedCallback() {
+      this.removeAttribute("data-ready");
+      this.style.removeProperty("--atlas");
+      this.prepare();
+    }
+    async prepare() {
+      const color = this.dataset.color;
+      if (!this.isConnected || !this.hasAttribute("data-in-view") ||
+          this.hasAttribute("data-ready") || !Object.hasOwn(finishes,color) ||
+          reduced.matches || document.body.classList.contains("still")) return;
+      try {
+        const image = await atlas(color);
+        if (!this.isConnected || color !== this.dataset.color) return;
+        this.style.setProperty("--atlas", 'url("' + image.src + '")');
+        this.setAttribute("data-ready", "");
+      } catch { /* Keep the static 3D pose offline. */ }
+    }
+  });
+  const resume = () => {
+    for (const pose of document.querySelectorAll("rx-pose[data-in-view]:not([data-ready])"))
+      pose.prepare();
+  };
+  reduced.addEventListener?.("change", resume);
+  window.addEventListener("online", resume);
+  if (document.body) new MutationObserver(resume).observe(document.body, {
+    attributes:true, attributeFilter:["class"],
+  });
+}
 const traits = Object.freeze({
   dog: "Um dragão atrevido que bate as asas e solta faíscas.",
   cat: "Um golem de pedra gentil que ergue o punho para dar um oi.",
@@ -30,7 +107,8 @@ export function petModel(type, finish = "silver", move = "float") {
   const action = Object.hasOwn(petMoves, move) ? move : "float";
   const creature = creatures.has(type);
   const inner = creature
-    ? '<span class="pet-figure" style="--pet-motion:' + loop(type, palette) + '"></span>'
+    ? '<rx-pose class="pet-figure" data-rx-view="creature/' + type + '/' + palette +
+      '" data-color="' + palette + '">' + '<i></i>'.repeat(layers[type]) + '</rx-pose>'
     : '<span class="pet-body"><i class="pet-ear left"></i><i class="pet-ear right"></i><i class="pet-visor"><b></b><b></b></i><i class="pet-collar"></i></span>';
   return (
     '<span class="pet-stage pet-' +
@@ -140,8 +218,10 @@ export function bindPets(root, save) {
         if (!token.startsWith("alloy-") || token === "alloy-" + color) continue;
         el.classList.replace(token, "alloy-" + color);
         const figure = el.querySelector(".pet-figure");
-        if (figure)
-          figure.style.setProperty("--pet-motion", loop(el.parentElement.dataset.kind, color));
+        if (figure) {
+          figure.dataset.rxView = "creature/" + el.parentElement.dataset.kind + "/" + color;
+          figure.dataset.color = color;
+        }
       }
     }
   }

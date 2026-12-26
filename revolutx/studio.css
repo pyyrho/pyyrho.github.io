@@ -1,0 +1,201 @@
+/* The palette is independent from the tone and text-size controls. */
+:root {
+  --brand:#6254da; --halo:#8881ff; --brand-ink:#c5bfff;
+  --glass:color-mix(in srgb,var(--bg) 86%,transparent);
+}
+:root[data-accent="indigo"] {--accent-dark:var(--brand-ink);--accent-light:#5342bc}
+:root[data-theme="light"] {
+  --bg:#fff;--side:#f6f6fb;--surface:#fff;--field:#f5f5fb;--line:#e0dfeb;
+  --text:#191929;--soft:#545468;--muted:#66677c;--brand-ink:#5443bd;
+}
+:root[data-palette="galaxy"]{
+  --bg:#100f24;--side:#17152f;--surface:#1c1a36;--field:#242144;--line:#39345d;
+  --text:#faf9ff;--soft:#c1beda;--muted:#aaa5cb;--halo:#9183ff;
+}
+:root[data-palette="navy"]{
+  --bg:#071528;--side:#0c1c32;--surface:#12243d;--field:#19304d;--line:#304663;
+  --soft:#bbcadf;--muted:#9ab0c9;--text:#f3f9ff;--brand:#315fb9;--halo:#77a9ff;--brand-ink:#a9ccff;
+}
+:root[data-palette="cyan"]{
+  --bg:#effcfd;--side:#e2f6f8;--field:#e2f6f8;--line:#b7dade;--text:#08232d;
+  --soft:#375c65;--muted:#476975;--brand:#07748b;--halo:#48b3c7;--brand-ink:#006478;
+}
+:root[data-palette="cyan"][data-accent="indigo"] {--accent-light:#006478}
+.sample.galaxy {--paper:#16132f;--rail-color:#423775;--sample-ink:#b9b4ff}
+.sample.navy {--paper:#0c1c32;--rail-color:#253d61;--sample-ink:#91bdff}
+.sample.cyan {--paper:#effcfd;--rail-color:#b3e7ea;--sample-ink:#177485}
+.swatch.indigo {background:#7769ee}
+::selection {color:#fff;background:#5247ba}
+:root[data-theme] .navitem[aria-current="page"] {background:var(--tint);color:var(--amber)}
+:root[data-theme] #topbar {background:var(--bg);border-bottom:0}
+:root[data-theme] .shell:has([data-page="inicio"]) {display:flex;flex-direction:column;min-height:var(--chat-height,100dvh)}
+.shell:has([data-page="inicio"]) #topbar {flex:none}
+#main:has([data-page="inicio"]) {width:100%;max-width:834px;flex:1;display:flex;flex-direction:column;padding-block:0 max(16px,env(safe-area-inset-bottom))}
+.view[data-page="inicio"] {display:flex;flex-direction:column;flex:1;min-height:0}
+.start-chat {display:flex;flex:1;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding-block:16px 8vh}
+.welcome {display:grid;justify-items:center;text-align:center;gap:16px;padding-bottom:18px}
+.welcome .hero-copy {width:auto;padding:0}
+.welcome .hero-copy h1 {margin:0;font:640 clamp(1.7rem,4.1vw,2.6rem)/1.21 var(--sans);letter-spacing:-.047em}
+.welcome .hero-copy h1 em {font:inherit;font-weight:540;color:var(--soft)}
+#welcome-pet {display:grid;place-items:center;position:relative;isolation:isolate}
+#welcome-pet::before {content:"";position:absolute;z-index:-1;width:min(320px,84vw);height:184px;
+ background:radial-gradient(closest-side,color-mix(in srgb,var(--halo) 19%,transparent),transparent);pointer-events:none}
+#welcome-pet .mark {width:57px;height:60px;color:var(--brand-ink)}
+#welcome-pet .pet-stage {width:100px;height:100px}
+.quick-start {display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.quick-start .outline {font:480 .825rem/1.3 var(--reading);padding:10px 14px;gap:7px;border-radius:26px;background:var(--surface);color:var(--soft);min-height:40px}
+.quick-start .outline svg {color:var(--brand-ink)}
+.quick-start .outline:hover {background:var(--tint);border-color:var(--amber)}
+/* The purple rim and tiny highlights are static. Nothing repaints on idle. */
+:root[data-theme] #composer.compact-compose {
+  --ink:color-mix(in srgb,var(--halo) 7%,var(--surface));
+  border:1px solid transparent; width:100%;margin:0;position:relative;bottom:auto;
+  background:radial-gradient(ellipse at 90% 0%,color-mix(in srgb,var(--halo) 11%,transparent),transparent 65%) padding-box,
+    linear-gradient(120deg,var(--surface),var(--ink)) padding-box,
+    linear-gradient(117deg,color-mix(in srgb,var(--halo) 55%,var(--line)),var(--line) 40%,var(--line) 66%,var(--halo)) border-box;
+  box-shadow:0 5px 21px -12px color-mix(in srgb,var(--halo) 28%,transparent);
+  border-radius:26px;padding:6px 7px 7px;transition:none;
+}
+:root[data-theme] #composer:focus-within {outline:2px solid color-mix(in srgb,var(--halo) 34%,transparent);outline-offset:1px}
+#composer.compact-compose textarea#prompt {padding-inline:11px;background:transparent;color:var(--text);border:none;font-size:1rem;resize:none}
+#composer #effort {padding-inline:8px;min-height:38px;border-radius:20px}
+#composer #effort:hover {background:var(--field)}
+#composer .toolbutton {border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 76%,transparent)}
+#composer [data-act="quick-voice"] {color:var(--brand-ink);margin-right:3px}
+:root[data-theme] #composer .send {
+ color:white;border:0;background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 87%,#fff),var(--brand) 53%,color-mix(in srgb,var(--brand) 72%,#161344));
+}
+#composer .send[data-act="stop"] {background:var(--text);color:var(--bg)}
+#composer #quick-voice {min-height:52px;gap:9px;padding:2px}
+#quick-voice .quick-bars b {background:var(--brand)}
+#quick-voice time {font-variant-numeric:tabular-nums}
+#composer .filechip {background:var(--tint);border:1px solid var(--line);border-radius:14px}
+#dialog .attachment-choices .outline {background:var(--tint);color:var(--text);padding:14px;border-radius:16px;min-height:62px}
+#dialog :is(.attachment-choices,.tool-rows) .ico:first-child {color:var(--brand-ink)}
+/* Keeping the toolbar in its own layer lets text scroll underneath. */
+:root[data-theme] .chat-screen #topbar {
+ position:relative;z-index:2;pointer-events:none;
+ background:linear-gradient(to bottom,var(--bg) 0%,var(--glass) 64%,transparent 100%);
+}
+.chat-screen #topbar > * {pointer-events:auto}
+:root[data-theme] .chat-screen :is(.topmenu,.chat-utilities) {background:var(--field);border-color:var(--line)}
+:root[data-theme] .chat-screen #main {margin-top:calc(-62px - env(safe-area-inset-top))}
+.chat-screen .messages {padding-top:calc(76px + env(safe-area-inset-top));scroll-padding-top:calc(76px + env(safe-area-inset-top));gap:20px}
+.chat-screen .chat-frame {max-width:810px}
+:root[data-width="wide"] .chat-frame {max-width:1250px}
+:root[data-theme] .chat-frame .msg.user {background:var(--tint);color:var(--text);font-size:.9625rem}
+.chat-screen .msg.assistant .msg-text {font-size:1rem;line-height:1.63;min-width:0;overflow-wrap:anywhere;max-width:100%}
+.msg-text :is(table,.katex-display,pre) {max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.msg-text :is(pre,table) {overflow-wrap:normal}
+.msg-text :is(h1,h2,h3,h4) {line-height:1.33;letter-spacing:-.025em;margin-block:1.12em .44em}
+.msg-text > :first-child {margin-top:0}
+#working-pet:empty {display:none}
+#working-pet:not(:empty) {align-self:flex-start;margin-bottom:-15px;max-width:100%}
+#working-pet .live-companion {margin:0;gap:8px;color:var(--soft)}
+#working-pet .pet-caption {font-weight:640}
+#working-pet .pet-stage {width:62px;height:62px;flex:none}
+/* Category list with a separate destination for each set of controls. */
+:is(.view[data-page="ajustes"],.view[data-page="personalizacao"]) {max-width:900px;margin-inline:auto}
+.settings-hub,.settings-detail {max-width:760px;margin:auto}
+.settings-hub h1,.section-heading h1 {font-size:clamp(1.45rem,4vw,2rem);line-height:1.25;letter-spacing:-.04em;margin:0}
+.settings-hub h2 {font-size:.82rem;font-weight:650;color:var(--soft);margin:24px 0 9px 9px}
+.settings-hub h1 + .settings-section {margin-top:20px}
+.settings-section {border-radius:20px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
+.settings-section a,.account-links button.textlink,.signout {
+ display:flex;align-items:center;min-height:56px;gap:14px;width:100%;padding:12px 17px;
+ font:510 .952rem/1.4 var(--reading);text-align:left;color:var(--text)
+}
+.settings-section a:not(:last-child),.account-links button.textlink:not(:last-child){border-bottom:1px solid var(--line)}
+.settings-section a span {flex:1}
+.settings-section a:hover,.settings-section a:active,.account-links button.textlink:hover {background:var(--tint)}
+.settings-section a .ico:first-child {color:var(--brand-ink)}
+.settings-section a .ico:last-child,.settings-section small {color:var(--muted)}
+.settings-section small {max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signout,.account-links [data-act="logout"].textlink {color:color-mix(in srgb,#eb4a52 75%,var(--text))}
+.settings-hub .signout {margin-block:12px}
+.dialog-foot.account-links {display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:18px}
+.section-heading {display:flex;gap:12px;align-items:center;margin-bottom:18px}
+.section-back {width:42px;height:42px;border-radius:50%;background:var(--field);display:grid;place-items:center;flex:none}
+.view .prefs-nav {margin-top:0;border-radius:16px;display:flex;gap:3px;overflow:auto;scrollbar-width:none}
+.view .prefs-nav a {flex:1;white-space:nowrap;padding-inline:12px;min-height:40px;border-radius:12px}
+.view .prefs-nav a[aria-current] {background:var(--tint);color:var(--amber);box-shadow:none}
+.pref-panels .prefs-group {border-radius:20px}
+.plan-card .plan-symbol {width:53px;margin:0;background:var(--tint);color:var(--amber);border-radius:17px}
+.plan-symbol .mark {width:30px;height:30px}
+@media(max-width:735px){
+  #sidebar {transition-duration:.18s}
+  #scrim {transition-duration:.14s}
+  body:not(.still) #dialog::backdrop,body:not(.still) .release-banner {backdrop-filter:none;-webkit-backdrop-filter:none}
+  #main:has([data-page="inicio"]) {padding-inline:12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .start-chat {padding:0;gap:12px}
+  .start-chat .welcome {flex:1;align-content:center;padding-block:16px;gap:13px}
+  .start-chat .quick-start {order:1;gap:6px}
+  .start-chat #composer {order:2}
+  .quick-start .outline {font-size:.78rem;padding:8px 10px}
+  .chat-screen .msg.assistant .msg-text {font-size:.96rem;line-height:1.58}
+  :root[data-theme] .chat-frame .msg.user {font-size:.94rem}
+  .chat-screen .messages {padding-inline:5px}
+  .view .prefs-nav:has(a[href$="/mascotes"]) {display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%}
+  .view .prefs-nav a {padding-inline:5px;font-size:.86rem}
+  .pref-row:has([data-id="accent/indigo"]) .pref-options {display:flex;flex-wrap:wrap}
+  .themes .pref-choice {padding:5px;font-size:.8rem}
+  .themes .pref-options {gap:6px}
+}
+@media(max-height:520px){
+  .start-chat .welcome,.start-chat .quick-start {display:none}
+  .start-chat {justify-content:flex-end;padding:8px 0}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) #main[data-arriving] .view {animation:studio-in .14s cubic-bezier(.22,.7,.2,1)}
+  body:not(.still) #main .view :is(.prefs-group,.mode-card,.template) {animation:none}
+  body:not(.still) :is(.pref-panels,.settings-detail,.settings-hub,#working-pet:not(:empty)) {animation:studio-in .135s ease-out}
+  body:not(.still) #welcome-pet .mark {animation:welcome-rise 4.3s ease-in-out infinite}
+  body:not(.still) #dialog[open] {animation:studio-in .14s ease-out}
+  @keyframes studio-in {from {transform:translate3d(var(--arrival-x,7px),0,0)}}
+  @keyframes welcome-rise {50% {transform:translateY(-4px) rotate(4deg)}}
+}
+body.still #main .view,body.still #main .view * {animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce) {
+  #main .view,#main .view * {animation:none!important;transition:none!important}
+}
+#mobile-dock {display:none}
+.create-option {display:flex;align-items:center;gap:14px;min-height:56px;width:100%;padding:14px;text-align:start}
+.create-option:not(:last-child) {border-bottom:1px solid var(--line)}
+.create-option .ico {color:var(--amber)}
+@media(max-width:735px){
+  :root:not([data-android]) body:not(.chat-screen) .shell {
+    --dock-height:calc(65px + env(safe-area-inset-bottom));
+    padding-bottom:var(--dock-height);
+  }
+  :root:not([data-android]) body:not(.chat-screen) #mobile-dock:not(:empty){
+    position:fixed;bottom:0;inset-inline:0;display:grid;grid-template-columns:repeat(5,1fr);
+    height:var(--dock-height);padding:4px 4px env(safe-area-inset-bottom);
+    z-index:14;background:var(--bg);border-top:1px solid var(--line)
+  }
+  :root:not([data-android]) body:not(.chat-screen) .shell:has(:is(input,textarea):focus) {padding-bottom:0}
+  :root:not([data-android]) body:not(.chat-screen) .shell:has(:is(input,textarea):focus) #mobile-dock:not(:empty){display:none}
+  .dock-tab {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+    color:var(--soft);padding:2px;font-size:clamp(.64rem,2.9vw,.76rem);font-weight:610;border-radius:15px}
+  .dock-tab[aria-current] {color:var(--brand-ink);background:var(--tint)}
+  .dock-tab .ico {height:23px;width:23px}
+  .dock-tab[data-act="create"] {color:var(--text);gap:1px}
+  .dock-tab[data-act="create"] .ico {width:33px;height:33px;border-radius:50%;padding:5px;color:white;background:var(--brand)}
+  body:not(.still) .shell #main {transition:translate .18s cubic-bezier(.22,.72,.18,1)}
+  body.menu-open:not(.still) .shell #main {translate:20px 0}
+  body.dragging-menu:not(.still) .shell #main {translate:calc(20px * var(--drawer-progress,0)) 0;transition:none}
+}
+@media(prefers-reduced-motion:reduce) {
+  body .shell #main,body.menu-open .shell #main,body.dragging-menu .shell #main {translate:none!important;transition:none!important}
+}
+/* Keep the swipe response local to the content panel. */
+html[data-android] #mobile-dock {display:none}
+#main[data-arriving] .view :is(.settings-detail,.settings-hub,.pref-panels){animation:none}
+.chat-screen .empty-start #welcome-pet {justify-self:center;margin:0 auto 14px}
+.chat-screen .empty-start #welcome-pet .mark {margin:0}
+body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {animation-play-state:paused}
+@media(max-width:735px){
+  .chat-screen .messages {touch-action:pan-y pinch-zoom}
+  .chat-screen .messages:has(pre,table,.katex-display) {touch-action:auto}
+  .shell:has(#mobile-dock:not(:empty)) #main {max-width:100%}
+  :root:not([data-android]) body:not(.chat-screen) #toast {bottom:calc(76px + env(safe-area-inset-bottom))}
+}
