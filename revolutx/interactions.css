@@ -62,14 +62,14 @@
 .pet-fox .pet-figure{background-position:0% 100%}
 .pet-bunny .pet-figure{background-position:50% 100%}
 .pet-penguin .pet-figure{background-position:100% 100%}
-.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.1")}
-.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.1")}
-.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.1")}
-.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.1")}
-.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.1")}
-.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.1")}
-.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.1")}
-.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.1")}
+.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.2")}
+.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.2")}
+.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.2")}
+.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.2")}
+.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.2")}
+.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.2")}
+.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.2")}
+.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.2")}
 .move-still .pet-body{animation:none}
 @media (prefers-reduced-motion:no-preference){
  body:not(.still) .move-float .pet-figure{animation:pet-hover 3.2s ease-in-out infinite}

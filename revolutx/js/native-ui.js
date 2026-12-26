@@ -2,27 +2,44 @@ import { esc } from "./icons.js";
 import { googleClient, resetRequest } from "./hosting.js";
 let gis, unmountGoogle, startingAndroid = false, lastLaunch = -Infinity;
 export function authForm(register) {
-  return (
-    '<form id="auth-form" class="native-form" data-method="' +
-    (register ? "register" : "login") +
-    '"><label>E-mail<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label><label>Senha<span class="rx-secret"><input name="password" type="password" autocomplete="' +
-    (register ? "new-password" : "current-password") +
-    '" minlength="' +
-    (register ? 10 : 1) +
-    '" maxlength="256" required><button type="button" data-act="show-pass" aria-pressed="false">Mostrar</button></span></label>' +
-    (register ? "<small>Use pelo menos 10 caracteres.</small>" : "") +
-    '<button class="primary" id="auth-button">' +
-    (register ? "Criar conta" : "Entrar") +
-    "</button></form>" +
-    (!register
-      ? '<button type="button" class="textlink rx-forgot" data-act="forgot">Esqueci minha senha</button>'
-      : "") +
-    '<p id="auth-result" role="status" class="error"></p><div id="google-entry"></div><button class="textlink" data-act="' +
-    (register ? "auth-login" : "auth-register") +
-    '">' +
-    (register ? "Já tenho conta" : "Criar uma conta") +
-    '</button><p class="rx-legal">Ao continuar, você aceita os <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> e pode consultar a <a href="./privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p>'
-  );
+  return `<form id="auth-form" class="native-form" data-method="${register ? "register" : "login"}">
+    <input name="email" aria-label="E-mail" placeholder="E-mail" type="email" autocomplete="email" inputmode="email" enterkeyhint="next" maxlength="254" required>
+    <div class="rx-secret" hidden>
+      <input name="password" type="password" aria-label="Senha" placeholder="${register ? "Mínimo de 10 caracteres" : "Senha"}"
+        autocomplete="${register ? "new-password" : "current-password"}" minlength="${register ? 10 : 1}" maxlength="256" required disabled>
+      <button type="button" data-act="show-pass" aria-pressed="false">Mostrar</button>
+    </div>
+    <button class="primary" id="auth-button">Continuar</button>
+  </form>
+  <p id="auth-result" role="status" class="error"></p>
+  <div class="login-options">
+    <div class="login-rule">ou</div>
+    <div id="google-entry"></div>
+    <button type="button" class="textlink" data-act="${register ? "auth-login" : "auth-register"}">${register ? "Já tenho conta" : "Criar conta"}</button>
+  </div>
+  <div class="password-options" hidden>
+    <button type="button" class="textlink" data-act="auth-back">Voltar</button>
+    ${register ? "" : '<button type="button" class="textlink" data-act="forgot">Esqueci minha senha</button>'}
+  </div>
+  <p class="rx-legal"><a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a>
+    <span aria-hidden="true"> · </span><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>`;
+}
+export function loginStep(form, second) {
+  const panel = form.parentElement;
+  const input = form.elements.password;
+  input.disabled = !second;
+  input.value = "";
+  input.type = "password";
+  const reveal = form.querySelector('[data-act="show-pass"]');
+  reveal.setAttribute("aria-pressed","false");
+  reveal.textContent = "Mostrar";
+  panel.querySelector("#auth-result").textContent = "";
+  form.querySelector(".rx-secret").hidden = !second;
+  form.querySelector("#auth-button").textContent = !second ? "Continuar" :
+    (form.dataset.method === "register" ? "Criar conta" : "Entrar");
+  panel.querySelector(".login-options").hidden = second;
+  panel.querySelector(".password-options").hidden = !second;
+  (second ? input : form.elements.email).focus();
 }
 let activeGoogle, configuredId, returning;
 const hex = (bytes) =>
@@ -38,10 +55,16 @@ export async function androidGoogle(onCredential, report, valid = () => true, re
     const credential = await window.RxAndroid.chooseGoogle();
     if (nativeAttempt !== attempt || !valid()) return;
     if (credential) await onCredential(credential);
-    else report("Seleção cancelada.", true);
-  } catch {
-    if (nativeAttempt === attempt && valid())
-      report("O seletor do Google não está disponível. Use o navegador ou entre com e-mail.", true);
+    else report("", true);
+  } catch (error) {
+    if (nativeAttempt === attempt && valid()) {
+      // A provider cancellation can also mean a missing Android OAuth client.
+      // Never guess the user's intent or reopen a picker automatically.
+      const message = error?.code === "incomplete" ? "" :
+        error?.code === "timeout" ? "O Google não respondeu a tempo." :
+        "O Google não conseguiu confirmar a conta neste aparelho.";
+      report(message, true);
+    }
   } finally {
     if (nativeAttempt === attempt) nativeAttempt = null;
   }
@@ -231,8 +254,9 @@ export async function mountGoogle(
     alternate.type = "button";
     alternate.className = "textlink";
     alternate.hidden = true;
-    alternate.textContent = "Usar o Google no navegador";
-    const valid = () => target.isConnected && !!target.closest("dialog")?.open;
+    alternate.textContent = "Continuar em aba segura";
+    const valid = () => target.isConnected && !!target.closest("dialog")?.open &&
+      !target.closest(".login-options")?.hidden;
     const report = (text, recover) => {
       status.textContent = text;
       if (recover) alternate.hidden = false;
@@ -242,7 +266,8 @@ export async function mountGoogle(
       void androidGoogle(onCredential, report, valid);
     };
     alternate.onclick = () => void androidBrowserGoogle(onCredential, report, valid);
-    slot.append(button, alternate);
+    slot.append(button);
+    target.append(alternate);
     return;
   }
   if (fallback && target.closest("dialog")) {
@@ -250,6 +275,7 @@ export async function mountGoogle(
       summary = document.createElement("summary"),
       link = googleAccessLink();
     help.className = "google-recovery";
+    help.hidden = true;
     summary.textContent = "Problemas com o Google?";
     link.textContent = "Acessar em tela inteira";
     help.append(summary, link);
@@ -283,7 +309,8 @@ export async function mountGoogle(
   };
   const attempt = {
     async complete(credential) {
-      if (busy || stopped || !credential || !target.isConnected || (dialog && !dialog.open)) return;
+      if (busy || stopped || !credential || !target.isConnected || (dialog && !dialog.open) ||
+          target.closest(".login-options")?.hidden) return;
       busy = true;
       choosing = false;
       slot.inert = true;
@@ -345,7 +372,7 @@ export async function mountGoogle(
           document.documentElement.dataset.theme === "dark"
             ? "filled_black"
             : "outline",
-        shape: "rectangular",
+        shape: "pill",
         size: "large",
         width: available,
         text: "continue_with",
@@ -357,9 +384,11 @@ export async function mountGoogle(
           clearTimeout(timer);
           timer = setTimeout(() => {
             choosing = false;
-            if (target.isConnected)
-              status.textContent =
-                "A entrada ainda não voltou do Google. Toque novamente no botão ou entre com e-mail.";
+            if (target.isConnected) {
+              status.textContent = "Tente de novo ou entre com e-mail.";
+              const help = target.querySelector(".google-recovery");
+              if (help) help.hidden = false;
+            }
           }, 20000);
         },
       });
@@ -402,6 +431,8 @@ export async function mountGoogle(
     reset();
     slot.replaceChildren();
     // Full-page login is available only via the explicit recovery link.
+    const help = target.querySelector(".google-recovery");
+    if (help) help.hidden = false;
     status.textContent = "Não foi possível carregar o Google. ";
     const again = document.createElement("button");
     again.className = "textlink";

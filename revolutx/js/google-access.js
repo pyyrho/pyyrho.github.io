@@ -27,9 +27,9 @@ const status = document.querySelector("#login-status");
 const discovery = discoverWorker();
 if (!googleClient()) await discovery;
 if (android) {
-  document.querySelector("h1").textContent = "Voltar ao aplicativo";
+  document.querySelector("h1").textContent = "Entrar no Revolutx";
   document.querySelector("main > p").textContent =
-    "Escolha uma conta Google. Sua sessão do site permanece separada.";
+    "Escolha uma conta para voltar ao aplicativo.";
   document.querySelector("#go-back").hidden = true;
 }
 if (android && !challenge)

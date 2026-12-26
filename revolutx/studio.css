@@ -179,12 +179,13 @@ body.still #main .view,body.still #main .view * {animation:none!important;transi
   .dock-tab .ico {height:23px;width:23px}
   .dock-tab[data-act="create"] {color:var(--text);gap:1px}
   .dock-tab[data-act="create"] .ico {width:33px;height:33px;border-radius:50%;padding:5px;color:white;background:var(--brand)}
-  body:not(.still) .shell #main {transition:translate .18s cubic-bezier(.22,.72,.18,1)}
-  body.menu-open:not(.still) .shell #main {translate:20px 0}
-  body.dragging-menu:not(.still) .shell #main {translate:calc(20px * var(--drawer-progress,0)) 0;transition:none}
+  #sidebar,.shell,.chat-screen .messages {touch-action:pan-y pinch-zoom}
+  #sidebar {contain:layout paint;transform:translate3d(-100%,0,0)}
+  #scrim {will-change:opacity}
+  body.still #sidebar,body.still #scrim {transition:none}
 }
 @media(prefers-reduced-motion:reduce) {
-  body .shell #main,body.menu-open .shell #main,body.dragging-menu .shell #main {translate:none!important;transition:none!important}
+  #sidebar,#scrim {transition:none}
 }
 /* Keep the swipe response local to the content panel. */
 html[data-android] #mobile-dock {display:none}
@@ -194,7 +195,7 @@ html[data-android] #mobile-dock {display:none}
 body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {animation-play-state:paused}
 @media(max-width:735px){
   .chat-screen .messages {touch-action:pan-y pinch-zoom}
-  .chat-screen .messages:has(pre,table,.katex-display) {touch-action:auto}
+  .msg-text :is(pre,table,.katex-display),.prefs-nav {touch-action:pan-x pan-y pinch-zoom}
   .shell:has(#mobile-dock:not(:empty)) #main {max-width:100%}
   :root:not([data-android]) body:not(.chat-screen) #toast {bottom:calc(76px + env(safe-area-inset-bottom))}
 }
@@ -247,3 +248,24 @@ body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {a
 @keyframes rx-glint {0%,55%,100%{transform:scale(.55);opacity:.45}72%{transform:scale(1.15) rotate(90deg);opacity:1}}
 @keyframes rx-gem {0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
 @keyframes rx-orbit-gem {0%{transform:translate(0,0)}38%{transform:translate(25px,-4px)}72%{transform:translate(48px,-16px)}100%{transform:translate(59px,-27px)}}
+
+/* Keep the account sheet short and reserve password controls for step two. */
+#dialog:has(#auth-form) .dialog-head {margin-bottom:18px}
+#dialog:has(#auth-form) .dialog-head h2 {letter-spacing:-.032em;font-size:1.32rem}
+#dialog:has(#auth-form) .login-rule {display:flex;align-items:center;gap:12px;color:var(--soft);font-size:.83rem;margin:15px auto 12px}
+.login-rule:before,.login-rule:after {content:"";height:1px;flex:1;background:var(--line)}
+#dialog #auth-form {gap:11px}
+#dialog #auth-form .primary {background:var(--text);color:var(--bg);border-radius:16px}
+#dialog:has(#auth-form) :is(.rx-secret,.login-options,.password-options,[data-act="auth-register"],[data-act="auth-login"])[hidden] {display:none!important}
+#dialog:has(#auth-form) :is([data-act="auth-register"],[data-act="auth-login"]) {
+  color:var(--amber);font-weight:650;border:none;margin:0 auto;padding:4px 10px;min-height:44px
+}
+#dialog .password-options {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+#dialog:has(#auth-form) .rx-legal {font-size:.78rem;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:0;border:0;min-height:42px}
+#dialog:has(#auth-form) .rx-legal a {padding-block:10px;text-decoration:none}
+#dialog:has(#auth-form) .rx-legal a:hover {text-decoration:underline}
+#dialog:has(#auth-form) #google-entry {margin:4px auto}
+#dialog:has(#auth-form) #google-entry:has(.google-feedback:not(:empty)) .rx-gsi-slot:empty {display:none}
+#dialog:has(#auth-form) .google-feedback,#dialog:has(#auth-form) .google-recovery {text-align:center}
+#dialog:has(#auth-form) .google-direct {border-radius:24px}
+#dialog:has(#auth-form) #google-entry [hidden] {display:none}

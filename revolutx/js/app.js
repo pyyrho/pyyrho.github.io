@@ -77,6 +77,7 @@ import {
 } from "./studio-tools.js";
 import {
   authForm,
+  loginStep,
   androidGoogle,
   androidBrowserGoogle,
   returnGoogle,
@@ -320,10 +321,12 @@ function show(title, body, focus = "") {
 function menuAccess() {
   const phone = matchMedia("(max-width:735px)").matches;
   const open = document.body.classList.contains("menu-open");
-  $("#sidebar").inert = phone && !open;
-  $(".shell").inert = phone && open;
+  const sidebar = $("#sidebar"), shell = $(".shell");
+  if (sidebar.inert !== (phone && !open)) sidebar.inert = phone && !open;
+  if (shell.inert !== (phone && open)) shell.inert = phone && open;
 }
 function openMenu(on) {
+  if (document.body.classList.contains("menu-open") === on) return;
   document.body.classList.toggle("menu-open", on);
   menuAccess();
   $(".topmenu")?.setAttribute("aria-expanded", String(on));
@@ -415,8 +418,26 @@ function readRoute(restore = false) {
   if (destinationChanged) { void checkUsage(); syncProgress(); }
   if ((destinationChanged || page === "ajustes") && restore !== true) window.scrollTo({ top: 0, behavior: "instant" });
 }
+let sidebarInputs;
 function side() {
-  const last = settingValue("recent") === "yes" ? threads() : [];
+  const last = settingValue("recent") === "yes" ? threads() : null;
+  const aside = $("#sidebar");
+  const inputs = [last, user, user && avatar(), user && displayName(), syncState,
+    offerApk, document.documentElement.hasAttribute("data-new-release"), db.scope];
+  // Tab changes only move the active marker. Do not parse 18 recent rows and
+  // their icons (or replace a focused control) on every route or sync event.
+  if (sidebarInputs && inputs.every((value,i) => value === sidebarInputs[i])) {
+    const current = page === "chat" ? "conversas" : page;
+    const old = aside.querySelector(".navitem.active");
+    if (old?.dataset.id === current) return;
+    old?.classList.remove("active");
+    old?.removeAttribute("aria-current");
+    const next = aside.querySelector('.navitem[data-act="go"][data-id="' + current + '"]');
+    next?.classList.add("active");
+    next?.setAttribute("aria-current", "page");
+    return;
+  }
+  sidebarInputs = inputs;
   updateRegion(
     $("#sidebar"),
     '<a class="brand" href="#inicio" aria-label="Revolutx, início">' +
@@ -444,7 +465,7 @@ function side() {
         )
         .join("") +
       "</nav>" +
-      (last.length
+      (last?.length
         ? '<div class="side-hint"><p>Recentes</p>' +
           '<div class="recent-scroll">' +
           last.slice(0, 18)
@@ -509,8 +530,9 @@ function updateDock() {
   }
   const current = ["personalizacao","planos","sobre","memoria"].includes(page) ? "ajustes" : page;
   for (const tab of dock.children) {
-    if (tab.dataset.id === current) tab.setAttribute("aria-current", "page");
-    else tab.removeAttribute("aria-current");
+    if (tab.dataset.id === current) {
+      if (!tab.hasAttribute("aria-current")) tab.setAttribute("aria-current", "page");
+    } else if (tab.hasAttribute("aria-current")) tab.removeAttribute("aria-current");
   }
 }
 function header() {
@@ -1554,7 +1576,7 @@ function render(panelOnly = false) {
     // The navigation strip survives changes of the active panel.
   ]);
   const changed = main.dataset.screen !== viewKey;
-  main.dataset.screen = viewKey;
+  if (changed) main.dataset.screen = viewKey;
   // Only navigation can trigger a page entrance. Reenabling motion on a
   // mounted page or refreshing data should not replay it.
   if (changed || !moves()) {
@@ -1663,12 +1685,16 @@ let authBusy = false;
 let discovering;
 async function login(purpose = "", register = false) {
   if (user) return account();
+  if (authBusy) return;
+  openMenu(false);
+  const previousEmail = modal.open ? $("#auth-form [name=email]")?.value : "";
   authPurpose = purpose;
   if (window.RxAndroid?.ready && !modal.open) {
     window.RxAndroid.send("login", { register, google: !!googleClient() });
     return;
   }
   show(register ? "Criar sua conta" : "Entrar no Revolutx", authForm(register));
+  if (previousEmail) $("#auth-form [name=email]").value = previousEmail;
   const target = $("#google-entry");
   if (!googleClient()) await discovering;
   await mountGoogle(target, (credential) => signin("google", { credential }));
@@ -1708,6 +1734,8 @@ async function signin(method, credentials) {
   const wanted = authPurpose === "send",
     repeat = authPurpose === "retry",
     pending = { draft, attachment, mode, imageMode, projectMode },
+    carryDraft = !user && db.scope === "guest" && draftKey === "new" &&
+      ["inicio", "nova"].includes(page) && (draft || attachment),
     oldThread = cid;
   try {
     if (user && method === "google" && credentials.linkPassword) {
@@ -1751,6 +1779,15 @@ async function signin(method, credentials) {
         "Conta conectada. As conversas de visitante continuam no espaço local.",
       );
     } else {
+      // Preserve an unsent guest draft without overwriting a saved account draft.
+      // Never import another account's chat or submit anything on a login tap.
+      if (carryDraft && !draft) {
+        setDraft(pending.draft);
+        attachment = pending.attachment;
+        mode = pending.mode;
+        imageMode = pending.imageMode;
+        projectMode = pending.projectMode;
+      }
       readRoute();
       notice("Conta conectada.");
     }
@@ -3882,6 +3919,9 @@ async function dispatch(act, key = "", target) {
       if (planSnapshot?.owner === user && planSnapshot?.data?.owner)
         await stripePanel(show, planSnapshot.data.sandbox);
       break;
+    case "auth-back":
+      if (!authBusy) loginStep($("#auth-form"), false);
+      break;
     case "show-pass": {
       const input = $('#auth-form [name="password"]'),
         button = $('#auth-form [data-act="show-pass"]');
@@ -4104,13 +4144,6 @@ document.addEventListener("contextmenu", (e) => {
     optionsFor(item);
   }
 });
-document.addEventListener(
-  "touchend",
-  (event) => {
-    if (suppressTap && event.cancelable) event.preventDefault();
-  },
-  { capture: true, passive: false },
-);
 document.addEventListener("pointerdown", (e) => {
   suppressTap = null;
   cancelHold();
@@ -4192,6 +4225,12 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     if (e.target.id === "auth-form") {
+      if (authBusy) return;
+      if (e.target.elements.password.disabled) {
+        cancelGoogle();
+        loginStep(e.target, true);
+        return;
+      }
       await signin(
         e.target.dataset.method,
         Object.fromEntries(new FormData(e.target)),
@@ -4506,13 +4545,14 @@ window.addEventListener("storage", (e) => {
   commitDraft();
   location.reload();
 });
+let lastHeight = 0;
 function viewportHeight() {
   const vp = window.visualViewport;
-  if (!vp || vp.scale === 1)
-    document.documentElement.style.setProperty(
-      "--chat-height",
-      (vp?.height || innerHeight) + "px",
-    );
+  if (vp && vp.scale !== 1) return;
+  const height = Math.round(vp?.height || innerHeight);
+  if (height <= 0 || height === lastHeight) return;
+  lastHeight = height;
+  document.documentElement.style.setProperty("--chat-height", height + "px");
 }
 window.visualViewport?.addEventListener("resize", viewportHeight);
 window.addEventListener("resize", viewportHeight);
@@ -4569,6 +4609,7 @@ async function init() {
     if (m.type === "auth" && ["register", "login"].includes(m.method))
       await signin(m.method, { email: m.email, password: m.password });
     if (["beginGoogle", "browserGoogle"].includes(m.type) && !authBusy) {
+      commitDraft();
       const choose = m.type === "beginGoogle" ? androidGoogle : androidBrowserGoogle;
       await choose(
         (credential) => signin("google", { credential }),
@@ -4577,11 +4618,15 @@ async function init() {
         true,
       );
     }
+    if (m.type === "cancelGoogleFlow") cancelGoogle();
     if (m.type === "cancelLogin") {
       cancelGoogle();
       if (!authBusy) authPurpose = "";
     }
-    if (m.type === "forgot") forgot(show, m.email || "");
+    if (m.type === "forgot") {
+      cancelGoogle();
+      forgot(show, m.email || "");
+    }
     if (m.type === "returnGoogle")
       await returnGoogle(m.code, {
         valid: () => !user && !authBusy,

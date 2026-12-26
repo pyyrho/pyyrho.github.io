@@ -2,7 +2,15 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 13.1
+## Novidades da versão 13.2
+
+Na tela de entrada, escolha Google ou avance com seu e-mail para ver o campo de senha. O formulário do Revolutx aceita capturas de tela. Evite mostrar senhas durante uma gravação. O Android ou o Google podem ocultar janelas sob controle próprio.
+
+Se o seletor do Android fechar sem confirmar a conta, a opção **Continuar em aba segura** abre uma aba do navegador após um toque. O retorno usa o mesmo código temporário de uso único. Verifique em **Google Auth Platform → Clientes** se o projeto do cliente Web contém o aplicativo Android `app.revolutx.android` com o SHA-1 `98:DD:CA:A8:B6:74:F3:D4:2B:C1:6A:76:BF:73:E8:A8:AD:31:C9:EB` do APK distribuído neste repositório. Não confunda o certificado de assinatura de distribuição com o de depuração.
+
+O menu lateral agora move apenas o painel e sua sombra. O Android preserva a altura do conteúdo durante o gesto. A lista de conversas recentes permanece montada durante as trocas de aba.
+
+### Alterações da versão 13.1
 
 A saudação acompanha a largura da tela. Em **Anexar**, escolha **Fotos** para abrir o seletor de imagens ou **Arquivos** para documentos. No Android, o Photo Picker aceita até quatro fotos por vez em aparelhos compatíveis. Em outros aparelhos, o sistema pode abrir o seletor de documentos.
 

@@ -19,8 +19,7 @@
     const hidden =
       !page ||
       ["chat", "nova"].includes(page) ||
-      document.body.matches(".menu-open") ||
-      !!document.querySelector("dialog[open],.brand-intro") ||
+      !!document.querySelector(".brand-intro") ||
       root.hasAttribute("data-launch");
     const motion =
       !document.body.classList.contains("still") &&
@@ -28,6 +27,7 @@
     const config = {
       page,
       hidden,
+      overlay: document.body.classList.contains("menu-open") || !!document.querySelector("dialog[open]"),
       light: root.dataset.theme === "light",
       palette: root.dataset.palette || "system",
       opening: root.dataset.opening || "always",
@@ -124,7 +124,7 @@
           identity = null;
           if (state === "cancel") resolve(null);
           else if (state === "ok" && credential) resolve(credential);
-          else reject(Error("Seletor indisponível."));
+          else reject(Object.assign(Error("A conta não foi confirmada."), {code: state}));
         },
       };
       send("chooseGoogle", { id });

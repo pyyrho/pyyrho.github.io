@@ -13,6 +13,7 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import android.window.OnBackInvokedDispatcher;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia;
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia;
@@ -232,6 +233,21 @@ public final class StudioActivity extends Activity {
       startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
     } catch (ActivityNotFoundException e) {
       toast("Instale um navegador para abrir o link.");
+    }
+  }
+
+  // An explicit recovery tap keeps the studio, login and draft underneath.
+  // No token or e-mail goes into the URL, only the short-lived challenge.
+  private void googleTab(String challenge) {
+    if (!challenge.matches("[a-f0-9]{64}")) return;
+    String target = START + "google-access.html?rx=13.2&app=android#android=" + challenge;
+    try {
+      int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
+      new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)
+          .setToolbarCornerRadiusDp(24).setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+          .build().launchUrl(this, Uri.parse(target));
+    } catch (ActivityNotFoundException | SecurityException e) {
+      controls.error("Não foi possível abrir a aba segura. Tente outro navegador ou entre por e-mail.");
     }
   }
 
@@ -614,8 +630,8 @@ public final class StudioActivity extends Activity {
         controls.dismissLogin();
         break;
       case "loginError":
-        controls.error(msg.optString("message"));
-        if (msg.optBoolean("browser")) controls.googleFallback();
+        if (msg.optBoolean("browser")) controls.googleFallback(msg.optString("message"));
+        else controls.error(msg.optString("message"));
         break;
       case "chooseGoogle":
         chooseGoogle(msg.optString("id"));
@@ -624,9 +640,7 @@ public final class StudioActivity extends Activity {
         cancelIdentity();
         break;
       case "google":
-        String challenge = msg.optString("challenge");
-        if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=13.1&app=android#android=" + challenge);
+        googleTab(msg.optString("challenge"));
         break;
       case "downloadApk":
         downloadRelease(msg.optString("version"));

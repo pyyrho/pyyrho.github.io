@@ -1,107 +1,89 @@
 import {releaseAlerts} from "./hosting.js";
 import * as db from "./store.js";
-// Lock direction only after a clear horizontal movement. Native scrolling,
-// text selection, browser zoom and scrollable code/table regions keep priority.
+// The browser owns vertical scrolling and pinch zoom. Only the drawer and
+// its shade change during a drag, without inherited styles on the whole chat.
 export function installSwipe(openMenu, cancelHold) {
   const media = matchMedia("(max-width:735px)");
   const body = document.body;
   const sidebar = document.getElementById("sidebar");
   const scrim = document.getElementById("scrim");
-  const content = document.querySelector(".shell");
-  let drag;
+  const dialog = document.getElementById("dialog");
+  const excluded = "input,select,video,audio,textarea,[contenteditable=true],[data-no-swipe],pre,table,.katex-display,.prefs-nav,.rx-screen,.pc-host";
+  let drag = null, skipTap = false;
+
   function finish(event) {
     const d = drag;
+    if (!d || (event?.pointerId != null && event.pointerId !== d.id)) return;
     drag = null;
-    if (!d) return;
-    cancelAnimationFrame(d.frame);
     if (!d.active) return;
-    const completed =
-      event?.type === "touchend" &&
-      media.matches &&
-      !document.querySelector("dialog[open]");
-    if (completed && event.cancelable) event.preventDefault();
-    const distance = d.distance;
-    const enough =
-      distance >= Math.min(62, d.width * 0.21) ||
-      (distance > 30 &&
-        distance / Math.max(1, performance.now() - d.time) > 0.42);
+    skipTap = true;
+    const commit = event?.type === "pointerup" && media.matches && !dialog.open;
+    const delta = d.position - d.start;
+    const recent = commit && event.timeStamp - d.time < 85;
+    const flick = recent && Math.abs(d.speed) > .43 && Math.abs(delta) > 14;
+    const threshold = Math.min(62, d.width * .21);
+    const next = flick ? d.speed > 0 : d.open ? delta > -threshold : delta > threshold;
     body.classList.remove("dragging-menu");
-    sidebar.style.removeProperty("--drawer-x");
-    scrim.style.removeProperty("--drawer-opacity");
-    content?.style.removeProperty("--drawer-progress");
-    if (completed && enough) openMenu(!d.open);
+    sidebar.style.removeProperty("transform");
+    scrim.style.removeProperty("opacity");
+    if (commit && next !== d.open) openMenu(next);
   }
+
   function move(event) {
-    if (
-      !drag ||
-      event.touches.length !== 1 ||
-      !media.matches ||
-      document.querySelector("dialog[open]")
-    )
-      return finish();
-    const { clientX, clientY } = event.touches[0];
-    const dx = (clientX - drag.x) * (drag.open ? -1 : 1);
-    const dy = Math.abs(clientY - drag.y);
-    if (!drag.active) {
-      if (Math.max(Math.abs(dx), dy) < 7) return;
-      if (
-        dx < 1.18 * dy ||
-        dx <= 0 ||
-        window.getSelection()?.isCollapsed === false
-      )
-        return finish();
-      drag.active = true;
+    const d = drag;
+    if (!d || event.pointerId !== d.id) return;
+    const dx = event.clientX - d.x;
+    if (!d.active) {
+      const dy = Math.abs(event.clientY - d.y);
+      if (Math.max(Math.abs(dx), dy) < 6) return;
+      if ((d.open ? -dx : dx) <= dy * 1.14 || dialog.open ||
+          window.getSelection()?.isCollapsed === false) return finish();
+      d.width = sidebar.offsetWidth;
+      if (!d.width) return finish();
+      d.start = d.open ? d.width : 0;
+      // Reverse an unfinished slide at its actual position, even on fast swipes.
+      if (sidebar.getAnimations?.().length && window.DOMMatrixReadOnly) {
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(sidebar).transform);
+        d.start = Math.max(0, Math.min(d.width, d.width + matrix.m41));
+      }
+      d.active = true;
       cancelHold();
+      if (d.target.hasPointerCapture?.(d.id) === false) {
+        try { d.target.setPointerCapture(d.id); } catch {}
+      }
       body.classList.add("dragging-menu");
     }
-    if (event.cancelable) event.preventDefault();
-    drag.distance = Math.max(0, Math.min(dx, drag.width));
-    if (!drag.frame) drag.frame = requestAnimationFrame(() => {
-      if (!drag) return;
-      drag.frame = 0;
-      const amount = drag.open ? drag.width - drag.distance : drag.distance;
-      sidebar.style.setProperty("--drawer-x", amount - drag.width + "px");
-      scrim.style.setProperty("--drawer-opacity", amount / drag.width);
-      content?.style.setProperty("--drawer-progress", amount / drag.width);
-    });
+    const elapsed = event.timeStamp - d.time;
+    if (elapsed > 0) d.speed = (event.clientX - d.lastX) / elapsed;
+    d.time = event.timeStamp;
+    d.lastX = event.clientX;
+    const position = Math.max(0, Math.min(d.width, d.start + dx));
+    if (position === d.position) return;
+    d.position = position;
+    sidebar.style.transform = "translate3d(" + (position - d.width) + "px,0,0)";
+    scrim.style.opacity = String(position / d.width);
   }
-  // Register before touchstart. WebViews can commit to scrolling before
-  // a lazily registered listener receives its first cancelable move.
-  document.addEventListener("touchmove", move, {passive:false});
-  document.addEventListener(
-    "touchstart",
-    (event) => {
-      if (drag) finish();
-      if (
-        !media.matches ||
-        event.touches.length !== 1 ||
-        document.querySelector("dialog[open]") ||
-        event.target.closest("input:not([type=text]),select,video,audio,[contenteditable=true],[data-no-swipe]") ||
-        (event.target.matches("input,textarea") &&
-          (event.target.value || event.target === document.activeElement))
-      )
-        return;
-      for (let p = event.target; p && p !== body; p = p.parentElement)
-        if (
-          p.scrollWidth > p.clientWidth + 2 &&
-          (p.scrollLeft > 0 || p.matches("pre, table, .katex-display, .prefs-nav")) &&
-          /auto|scroll/.test(getComputedStyle(p).overflowX)
-        )
-          return;
-      const { clientX: x, clientY: y } = event.touches[0];
-      drag = {
-        x,
-        y,
-        time: performance.now(),
-        width: sidebar.offsetWidth,
-        open: body.classList.contains("menu-open"),
-      };
 
-    },
-    { passive: true },
-  );
-  document.addEventListener("touchend", finish, { passive: false });
-  document.addEventListener("touchcancel", finish, { passive: true });
+  document.addEventListener("pointerdown", (event) => {
+    skipTap = false;
+    if (drag) finish();
+    if (!media.matches || !event.isPrimary || event.pointerType === "mouse" ||
+        event.button !== 0 || dialog.open || event.target.closest(excluded)) return;
+    drag = {
+      id: event.pointerId, target: event.target, open: body.classList.contains("menu-open"),
+      x: event.clientX, lastX: event.clientX, y: event.clientY, time: event.timeStamp, speed: 0,
+    };
+  }, {passive:true});
+  document.addEventListener("pointermove", move, {passive:true});
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
+    document.addEventListener(name, finish, {passive:true});
+  document.addEventListener("click", event => {
+    if (skipTap && event.detail) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    skipTap = false;
+  }, true);
   window.addEventListener("blur", finish);
   media.addEventListener("change", finish);
 }

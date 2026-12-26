@@ -949,12 +949,7 @@ body:has(.compact-compose) #toast {
   }
 }
 @media (max-width: 735px) {
-  body.dragging-menu #sidebar {
-    transform: translate3d(var(--drawer-x), 0, 0);
-    transition: none;
-  }
-  body.dragging-menu #scrim {
-    opacity: var(--drawer-opacity);
+  body.dragging-menu #sidebar, body.dragging-menu #scrim {
     transition: none;
   }
 }

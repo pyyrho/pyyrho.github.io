@@ -24,13 +24,13 @@ final class StudioControls {
   private final int[] drawables = {
     R.drawable.home, R.drawable.chat, R.drawable.add, R.drawable.folder, R.drawable.settings
   };
-  private boolean light, hidden = true, typing, motion;
+  private boolean light, hidden = true, overlay, typing, motion;
   private int bg, ink, dim, fill, line, accent;
   private String page = "";
   private Dialog auth, sheet;
   private TextView error;
   private Button submit, oauth, browser;
-  private boolean busy;
+  private boolean busy, passThroughGoogle;
   private final SharedPreferences prefs;
 
   StudioControls(StudioActivity activity, LinearLayout parent) {
@@ -133,7 +133,8 @@ final class StudioControls {
   }
 
   void visibility() {
-    int next = hidden || typing ? View.GONE : View.VISIBLE;
+    // A transient overlay must never resize WebView while the drawer slides.
+    int next = hidden ? View.GONE : overlay ? View.INVISIBLE : typing ? View.GONE : View.VISIBLE;
     if (dock.getVisibility() != next) dock.setVisibility(next);
   }
 
@@ -144,6 +145,7 @@ final class StudioControls {
     light = msg.optBoolean("light");
     motion = msg.optBoolean("motion") && ValueAnimator.areAnimatorsEnabled();
     hidden = msg.optBoolean("hidden");
+    overlay = msg.optBoolean("overlay");
     final int oldBg = bg;
     String palette = msg.optString("palette");
     bg = light ? ("cyan".equals(palette) ? 0xffeffcfd : 0xffffffff)
@@ -158,7 +160,7 @@ final class StudioControls {
     if ("galaxy".equals(palette)) fill = 0xff292449;
     if ("navy".equals(palette)) { fill = 0xff182f4d; accent = 0xff9bcaff; }
     if (before.isEmpty() || oldBg != bg || oldLight != light) a.colors(light, bg);
-    dock.setBackgroundColor(bg);
+    if (before.isEmpty() || oldBg != bg) dock.setBackgroundColor(bg);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = tabs[i];
       boolean selected = routes[i].equals(page);
@@ -285,7 +287,9 @@ final class StudioControls {
     close.setContentDescription("Fechar");
     close.setBackground(ripple(fill, 0, 24));
     close.setPadding(dp(12), dp(12), dp(12), dp(12));
-    close.setOnClickListener(v -> dialog.cancel());
+    close.setOnClickListener(v -> {
+      if (dialog != auth || !busy || (oauth != null && passThroughGoogle)) dialog.cancel();
+    });
     row.addView(close, dp(44), dp(44));
     row(card, row, 0);
     return titleText;
@@ -408,150 +412,186 @@ final class StudioControls {
     bar.gravity = Gravity.CENTER_HORIZONTAL;
     card.addView(handle, bar);
     auth = panel(card);
-    auth.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    auth.setOnCancelListener(
-        d -> {
-          a.send("cancelLogin");
-          busy = false;
-        });
+    // Only the system account chooser controls capture of its own window.
+    // The studio is recordable. Passwords are masked and never saved in view state.
+    final Dialog panel = auth;
+    auth.setOnCancelListener(d -> {
+      if (auth != panel) return;
+      a.send("cancelLogin");
+      dismissLogin();
+    });
     final boolean[] signup = {register};
-    TextView badge = label("REVOLUTX", 12, accent, true);
-    badge.setLetterSpacing(.17f);
-    row(card, badge, 8);
-    TextView title = heading(card, auth, "");
-    EditText email =
-        field(
-            "seu@email.com",
-            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+    TextView title = heading(card, auth, register ? "Criar conta" : "Entrar no Revolutx");
+    EditText email = field("E-mail",
+        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
     email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
-    row(card, label("E-mail", 14, dim, true), 14);
-    row(card, email, 5);
-    EditText password =
-        field("Sua senha", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-    password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
-    row(card, label("Senha", 14, dim, true), 12);
+    email.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+    row(card, email, 15);
     LinearLayout pass = linear(false);
     pass.setGravity(Gravity.CENTER_VERTICAL);
+    EditText password = field("Senha", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+    password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
     pass.addView(password, new LinearLayout.LayoutParams(0, -2, 1));
     Button reveal = button("Mostrar", Color.TRANSPARENT, dim, 0);
-    reveal.setOnClickListener(
-        v -> {
-          boolean show = password.getTransformationMethod() != null;
-          password.setTransformationMethod(
-              show ? null : PasswordTransformationMethod.getInstance());
-          password.setSelection(password.length());
-          reveal.setText(show ? "Ocultar" : "Mostrar");
-        });
+    Runnable mask = () -> {
+      password.setTransformationMethod(PasswordTransformationMethod.getInstance());
+      password.setSelection(password.length());
+      reveal.setText("Mostrar");
+    };
+    reveal.setOnClickListener(v -> {
+      if (password.getTransformationMethod() == null) mask.run();
+      else {
+        password.setTransformationMethod(null);
+        password.setSelection(password.length());
+        reveal.setText("Ocultar");
+      }
+    });
     pass.addView(reveal);
-    row(card, pass, 5);
-    Button forgot = button("Esqueci minha senha", Color.TRANSPARENT, dim, 0);
-    forgot.setOnClickListener(
-        v -> {
-          if (!busy) {
-            dismissLogin();
-            a.send("forgot", "email", email.getText().toString().trim());
-          }
-        });
-    row(card, forgot, 1);
+    row(card, pass, 10);
     error = label("", 14, light ? 0xffa22b20 : 0xffffa398, false);
+    error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     error.setVisibility(View.GONE);
-    row(card, error, 5);
-    submit = button("", ink, bg, 0);
-    submit.setOnClickListener(
-        v -> {
-          if (busy) return;
-          String address = email.getText().toString().trim(), pw = password.getText().toString();
-          if (!Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
-            email.setError("Confira o e-mail.");
-            email.requestFocus();
-            return;
-          }
-          if (pw.length() < (signup[0] ? 10 : 1)) {
-            password.setError(signup[0] ? "Use pelo menos 10 caracteres." : "Digite sua senha.");
-            password.requestFocus();
-            return;
-          }
-          tap(v);
-          busy = true;
-          error.setVisibility(View.GONE);
-          submit.setEnabled(false);
-          submit.setText("Conectando…");
-          auth.setCancelable(false);
-          if (oauth != null) oauth.setEnabled(false);
-          a.send(
-              "auth", "method", signup[0] ? "register" : "login", "email", address, "password", pw);
-        });
-    row(card, submit, 6);
-    password.setOnEditorActionListener(
-        (v, id, event) -> {
-          submit.performClick();
-          return true;
-        });
+    row(card, error, 6);
+    submit = button("Continuar", ink, bg, 0);
+    row(card, submit, 12);
+    Button forgot = button("Esqueci minha senha", Color.TRANSPARENT, dim, 0);
+    forgot.setOnClickListener(v -> {
+      if (busy) return;
+      dismissLogin();
+      a.send("forgot", "email", email.getText().toString().trim());
+    });
+    row(card, forgot, 2);
+    LinearLayout providers = linear(true);
     if (google) {
-      oauth = button("Continuar com o Google", Color.WHITE, 0xff1f1f1f, 0xff747775);
+      LinearLayout separator = linear(false);
+      separator.setGravity(Gravity.CENTER_VERTICAL);
+      for (int i = 0; i < 2; i++) {
+        if (i == 1) separator.addView(label("    ou    ", 13, dim, false));
+        View rule = new View(a);
+        rule.setBackgroundColor(line);
+        separator.addView(rule, new LinearLayout.LayoutParams(0, dp(1), 1));
+      }
+      row(providers, separator, 16);
+      oauth = button("Continuar com o Google", light ? Color.WHITE : 0xff131314, ink, line);
       oauth.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.google, 0, 0, 0);
       oauth.setCompoundDrawablePadding(dp(6));
-      oauth.setOnClickListener(
-          v -> {
-            tap(v);
-            if (busy) return;
-            oauth.setEnabled(false);
-            browser.setVisibility(View.GONE);
-            a.send("beginGoogle");
-          });
-      row(card, oauth, 10);
-      browser = button("Usar o Google no navegador", Color.TRANSPARENT, ink, 0);
+      oauth.setOnClickListener(v -> {
+        if (busy || auth != panel) return;
+        tap(v);
+        android.view.inputmethod.InputMethodManager keyboard =
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        keyboard.hideSoftInputFromWindow(email.getWindowToken(), 0);
+        email.clearFocus();
+        passThroughGoogle = true;
+        busy = true;
+        submit.setEnabled(false);
+        oauth.setEnabled(false);
+        error.setVisibility(View.GONE);
+        a.send("beginGoogle");
+      });
+      row(providers, oauth, 14);
+      browser = button("Continuar em aba segura", fill, ink, 0);
       browser.setVisibility(View.GONE);
-      browser.setOnClickListener(v -> { if (!busy) a.send("browserGoogle"); });
-      row(card, browser, 2);
+      browser.setOnClickListener(v -> {
+        if (busy || auth != panel) return;
+        tap(v);
+        a.send("browserGoogle");
+      });
+      row(providers, browser, 6);
+      row(card, providers, 0);
     }
-    Button change = button("", Color.TRANSPARENT, ink, 0);
-    row(card, change, 3);
-    Runnable refresh =
-        () -> {
-          title.setText(signup[0] ? "Criar uma conta" : "Boas-vindas");
-          submit.setText(signup[0] ? "Criar conta" : "Entrar");
-          submit.setTag(submit.getText());
-          change.setText(signup[0] ? "Já tenho conta" : "Criar uma conta");
-          forgot.setVisibility(signup[0] ? View.GONE : View.VISIBLE);
-          password.setHint(signup[0] ? "Mínimo de 10 caracteres" : "Sua senha");
-          error.setVisibility(View.GONE);
-        };
-    change.setOnClickListener(
-        v -> {
-          if (!busy) {
-            signup[0] = !signup[0];
-            password.setText("");
-            refresh.run();
-          }
-        });
-    refresh.run();
-    TextView legal = label("Ao continuar, você aceita os termos de uso.", 12, dim, false);
-    legal.setGravity(Gravity.CENTER);
-    row(card, legal, 0);
+    Button change = button("", Color.TRANSPARENT, accent, 0);
+    row(card, change, 4);
+    Runnable step = () -> {
+      boolean second = pass.getVisibility() == View.VISIBLE;
+      title.setText(signup[0] ? "Criar conta" : "Entrar no Revolutx");
+      submit.setText(second ? (signup[0] ? "Criar conta" : "Entrar") : "Continuar");
+      submit.setTag(submit.getText());
+      change.setText(second ? "Voltar" : signup[0] ? "Já tenho conta" : "Criar conta");
+      providers.setVisibility(second ? View.GONE : View.VISIBLE);
+      forgot.setVisibility(second && !signup[0] ? View.VISIBLE : View.GONE);
+      password.setHint(signup[0] ? "Mínimo de 10 caracteres" : "Senha");
+      error.setVisibility(View.GONE);
+      mask.run();
+    };
+    pass.setVisibility(View.GONE);
+    step.run();
+    change.setOnClickListener(v -> {
+      if (busy || auth != panel) return;
+      if (pass.getVisibility() == View.VISIBLE) {
+        password.setText("");
+        pass.setVisibility(View.GONE);
+        email.requestFocus();
+      } else signup[0] = !signup[0];
+      step.run();
+    });
+    submit.setOnClickListener(v -> {
+      if (busy || auth != panel) return;
+      String address = email.getText().toString().trim();
+      if (!Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+        email.setError("Confira o e-mail.");
+        email.requestFocus();
+        return;
+      }
+      if (pass.getVisibility() != View.VISIBLE) {
+        a.send("cancelGoogleFlow");
+        pass.setVisibility(View.VISIBLE);
+        step.run();
+        password.requestFocus();
+        android.view.inputmethod.InputMethodManager keyboard =
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        password.post(() -> keyboard.showSoftInput(password, 0));
+        return;
+      }
+      String pw = password.getText().toString();
+      if (pw.length() < (signup[0] ? 10 : 1)) {
+        password.setError(signup[0] ? "Use pelo menos 10 caracteres." : "Digite sua senha.");
+        password.requestFocus();
+        return;
+      }
+      mask.run();
+      busy = true;
+      error.setVisibility(View.GONE);
+      submit.setEnabled(false);
+      submit.setText("Conectando…");
+      auth.setCancelable(false);
+      if (oauth != null) oauth.setEnabled(false);
+      a.send("auth", "method", signup[0] ? "register" : "login", "email", address, "password", pw);
+    });
+    email.setOnEditorActionListener((v, id, event) -> {
+      if (pass.getVisibility() == View.VISIBLE) password.requestFocus();
+      else submit.performClick();
+      return true;
+    });
+    password.setOnEditorActionListener((v, id, event) -> {
+      if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) submit.performClick();
+      return true;
+    });
     LinearLayout links = linear(false);
+    links.setGravity(Gravity.CENTER);
     for (String link : new String[] {"Termos", "Privacidade"}) {
-      Button l = button(link, Color.TRANSPARENT, dim, 0);
-      l.setOnClickListener(
-          v ->
-              a.browse(
-                  "https://pyyrho.github.io/revolutx/"
-                      + link.toLowerCase(java.util.Locale.ROOT)
-                      + ".html"));
-      links.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+      Button item = button(link, Color.TRANSPARENT, dim, 0);
+      item.setTextSize(12);
+      item.setOnClickListener(v -> a.browse("https://pyyrho.github.io/revolutx/"
+          + link.toLowerCase(java.util.Locale.ROOT) + ".html"));
+      links.addView(item);
     }
     row(card, links, 0);
     auth.show();
   }
 
-  void googleFallback() {
-    if (browser != null) browser.setVisibility(View.VISIBLE);
+  void googleFallback(String message) {
+    if (auth == null || !auth.isShowing() || browser == null) return;
+    error(message);
+    browser.setVisibility(View.VISIBLE);
   }
 
   void error(String message) {
     busy = false;
+    passThroughGoogle = false;
     if (auth == null || !auth.isShowing()) {
-      a.toast(message);
+      if (!message.isEmpty()) a.toast(message);
       return;
     }
     submit.setEnabled(true);
@@ -559,12 +599,15 @@ final class StudioControls {
     auth.setCancelable(true);
     if (oauth != null) oauth.setEnabled(true);
     error.setText(message);
-    error.setVisibility(View.VISIBLE);
+    error.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
   }
 
   void dismissLogin() {
     if (auth != null) auth.dismiss();
     auth = null;
+    passThroughGoogle = false;
+    error = null;
+    submit = null;
     busy = false;
     oauth = null;
     browser = null;

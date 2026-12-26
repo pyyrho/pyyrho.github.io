@@ -37,8 +37,10 @@ final class GoogleAccounts {
             @Override
             public void onResult(GetCredentialResponse result) {
               Credential value = result.getCredential();
+              String type = value.getType();
               if (value instanceof CustomCredential
-                  && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(value.getType())) {
+                  && (GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(type)
+                      || GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL.equals(type))) {
                 try {
                   String token = GoogleIdTokenCredential.createFrom(value.getData()).getIdToken();
                   if (nonce.equals(tokenNonce(token))) {
@@ -54,7 +56,10 @@ final class GoogleAccounts {
 
             @Override
             public void onError(GetCredentialException e) {
-              reply.finish(e instanceof GetCredentialCancellationException ? "cancel" : "unavailable", "");
+              // Google also returns cancellation for some unapproved requests.
+              // Only our own signal establishes that the caller left the flow.
+              if (signal.isCanceled()) return;
+              reply.finish(e instanceof GetCredentialCancellationException ? "incomplete" : "unavailable", "");
             }
           });
     } catch (RuntimeException unavailable) {
