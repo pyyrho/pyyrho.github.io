@@ -102,7 +102,37 @@
       });
     });
   }
+  // Keep an identity result private to the initiating document and attempt.
+  let identity;
+  function cancelGoogle() {
+    if (!identity) return;
+    send("cancelGoogle");
+    identity.finish({ state: "cancel" });
+  }
+  function chooseGoogle() {
+    if (identity || !port || !ready) return Promise.reject(Error("Seletor ocupado."));
+    const id = String(++seq);
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        send("cancelGoogle");
+        identity?.finish({ state: "timeout" });
+      }, 120000);
+      identity = {
+        id,
+        finish({ state, credential }) {
+          clearTimeout(timeout);
+          identity = null;
+          if (state === "cancel") resolve(null);
+          else if (state === "ok" && credential) resolve(credential);
+          else reject(Error("Seletor indisponível."));
+        },
+      };
+      send("chooseGoogle", { id });
+    });
+  }
   window.RxAndroid = {
+    chooseGoogle,
+    cancelGoogle,
     seal: (value) => vault("seal", value),
     unseal: (value) => vault("unseal", value),
     get ready() {
@@ -144,6 +174,10 @@
       const value = JSON.parse(data);
       if (value.type === "firstFrame") {
         window.dispatchEvent(new Event("rx-visual-ready"));
+        return;
+      }
+      if (value.type === "googleResult") {
+        if (identity && value.id === identity.id) identity.finish(value);
         return;
       }
       if (value.type === "vaultReply") {

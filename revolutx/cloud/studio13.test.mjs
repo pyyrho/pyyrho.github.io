@@ -85,7 +85,7 @@ test("as novas paletas conservam o tipo de contraste já no primeiro quadro", as
     const root = {dataset:{}};
     runInNewContext(setup,{ document:{documentElement:root},localStorage:{getItem:()=>JSON.stringify({theme})} });
     assert.equal(root.dataset.theme,tone);
-    assert.equal(root.dataset.palette,theme);
+    assert.equal(root.dataset.palette,tone); // Paid palette waits for the authenticated profile.
     assert.ok(css.includes('[data-palette="'+theme+'"]'));
   }
 });

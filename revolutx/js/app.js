@@ -1,6 +1,6 @@
 import {quizInChat} from "./project-intent.js";
 import {listenForRelease,refreshRelease} from "./release-banner.js";
-import { eclipse, discard, revealThread, celebrate } from "./gestures.js";
+import { themeEffect, discard, revealThread, celebrate } from "./gestures.js";
 import { labSample } from "./workspace.js";
 import {
   forgot,
@@ -14,7 +14,7 @@ import { threadTitle, nextTitle } from "./thread-title.js";
 import { platform, androidRelease, androidName, packageControls, mountPackage, buildCode, watchAndroidRelease } from "./distribution.js";
 import { installUpdates, checkUpdate, release } from "./updates.js";
 import { homeGreeting, instantGreeting } from "./greeting.js";
-import { plans, isPaid } from "./plan-catalog.js";
+import { plans, isPaid, premiumTheme } from "./plan-catalog.js";
 import { modeKey, responseModes } from "./response-options.js";
 import {
   selectorLabel,
@@ -78,6 +78,7 @@ import {
 import {
   authForm,
   androidGoogle,
+  androidBrowserGoogle,
   returnGoogle,
   cancelGoogle,
   mountGoogle,
@@ -681,7 +682,9 @@ const latestProject = (thread) => (thread ? versions(thread)[0] : null);
 function premiumAccess(feature="Projetos") {
   if (user && isPaid(currentTier())) return true;
   show(feature + " · Prisma e Ápice",
-    '<p class="help">' + (feature === "Mascotes"
+    '<p class="help">' + (feature === "Temas"
+      ? "Escolha Galáxia, Ciano ou Oceano com animações próprias a partir do Prisma. Sistema, Claro e Escuro continuam gratuitos."
+      : feature === "Mascotes"
       ? "Personalize o companheiro, o nome, a cor e os movimentos na sua conta."
       : "A partir do Prisma (R$ 20 por mês), crie sites, arquivos e apresentações e use o computador local do projeto. Seus trabalhos anteriores continuam disponíveis para leitura e download.") +
     '</p><div class="dialog-foot">' +
@@ -851,7 +854,7 @@ let greetingTimer;
 function refreshHomeGreeting() {
   clearTimeout(greetingTimer);
   if (document.hidden || page !== "inicio") return;
-  const title = $(".hero-copy h1");
+  const title = $(".welcome-title");
   if (!title) return;
   const now = new Date();
   updateRegion(title, homeGreeting(now.getHours()));
@@ -862,10 +865,10 @@ function refreshHomeGreeting() {
 function home() {
   return (
     '<section class="start-chat"><div class="welcome"><div id="welcome-pet" aria-hidden="true">' +
-    welcomePet() + '</div><div class="hero-copy"><h1>' + homeGreeting() +
-    '</h1></div></div>' + composer() +
+    welcomePet() + '</div><h1 class="welcome-title">' + homeGreeting() +
+    '</h1></div>' + composer() +
     '<nav class="quick-start" aria-label="Começar com">' +
-    button("file", "Anexar", "clip") + button("image-mode", "Criar imagem", "image") +
+    button("attach", "Anexar", "clip") + button("image-mode", "Criar imagem", "image") +
     button("library", "Ideias", "spark") +
     '</nav></section>'
   );
@@ -1763,6 +1766,7 @@ async function signin(method, credentials) {
     else if (window.RxAndroid)
       window.RxAndroid.send("loginError", {
         message: e.message || "Tente entrar de novo.",
+        browser: method === "google",
       });
     else notice("Não foi possível concluir a entrada.");
   } finally {
@@ -1775,6 +1779,8 @@ function account() {
   void editProfile(show, dismiss, notice);
 }
 window.addEventListener("rx-profile", () => {
+  applyPreferences();
+  if (location.hash === "#personalizacao/aparencia") render(true);
   const slot = $("#welcome-pet");
   if (slot) updateRegion(slot, welcomePet());
   side();
@@ -3671,17 +3677,18 @@ async function dispatch(act, key = "", target) {
     case "set-pref": {
       const [name, value] = key.split("/");
       if (!validChoice(name, value)) break;
-      const previous = document.documentElement.dataset.theme;
+      if (name === "theme" && premiumTheme(value) && !premiumAccess("Temas")) break;
+      const previous = document.documentElement.dataset.palette;
       await db.savePref(name, value);
       applyPreferences();
-      const theme = document.documentElement.dataset.theme;
+      const theme = document.documentElement.dataset.palette;
       if (
         name === "theme" &&
         previous !== theme &&
         moves() &&
         target?.isConnected
       )
-        eclipse(target, theme === "dark");
+        themeEffect(target, theme, document.documentElement.dataset.theme === "dark");
       const buttons = main.querySelectorAll(
         '[data-act="set-pref"][data-id^="' + name + '/"]',
       );
@@ -3785,6 +3792,11 @@ async function dispatch(act, key = "", target) {
       dismiss();
       render();
       $("#prompt")?.focus();
+      break;
+    case "attach":
+      show("Anexar", '<div class="attachment-choices attach-sheet">' +
+        button("photo", "Fotos", "image") + button("file", "Arquivos", "clip") +
+        '</div><p class="file-hint">Até 4 anexos e 6 MB por envio.</p>');
       break;
     case "file":
     case "photo":
@@ -4556,10 +4568,11 @@ async function init() {
     }
     if (m.type === "auth" && ["register", "login"].includes(m.method))
       await signin(m.method, { email: m.email, password: m.password });
-    if (m.type === "beginGoogle" && !authBusy) {
-      await androidGoogle(
+    if (["beginGoogle", "browserGoogle"].includes(m.type) && !authBusy) {
+      const choose = m.type === "beginGoogle" ? androidGoogle : androidBrowserGoogle;
+      await choose(
         (credential) => signin("google", { credential }),
-        (message) => window.RxAndroid.send("loginError", { message }),
+        (message, browser = false) => window.RxAndroid.send("loginError", { message, browser }),
         () => !user,
         true,
       );

@@ -29,7 +29,7 @@ final class StudioControls {
   private String page = "";
   private Dialog auth, sheet;
   private TextView error;
-  private Button submit, oauth;
+  private Button submit, oauth, browser;
   private boolean busy;
   private final SharedPreferences prefs;
 
@@ -244,7 +244,12 @@ final class StudioControls {
             p.y = dp(12);
             w.setAttributes(p);
           }
-          enter(scroll);
+          if (motion && d == auth && width < dp(590)) {
+            scroll.setTranslationY(dp(130));
+            scroll.setAlpha(.68f);
+            scroll.animate().translationY(0).alpha(1).setDuration(195)
+                .setInterpolator(new PathInterpolator(.16f,.85f,.24f,1f)).start();
+          } else enter(scroll);
         });
     return d;
   }
@@ -397,6 +402,11 @@ final class StudioControls {
   void login(boolean register, boolean google) {
     dismissLogin();
     LinearLayout card = linear(true);
+    View handle = new View(a);
+    handle.setBackground(round(line, line, 2));
+    LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(dp(42), dp(4));
+    bar.gravity = Gravity.CENTER_HORIZONTAL;
+    card.addView(handle, bar);
     auth = panel(card);
     auth.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     auth.setOnCancelListener(
@@ -484,9 +494,16 @@ final class StudioControls {
       oauth.setOnClickListener(
           v -> {
             tap(v);
+            if (busy) return;
+            oauth.setEnabled(false);
+            browser.setVisibility(View.GONE);
             a.send("beginGoogle");
           });
       row(card, oauth, 10);
+      browser = button("Usar o Google no navegador", Color.TRANSPARENT, ink, 0);
+      browser.setVisibility(View.GONE);
+      browser.setOnClickListener(v -> { if (!busy) a.send("browserGoogle"); });
+      row(card, browser, 2);
     }
     Button change = button("", Color.TRANSPARENT, ink, 0);
     row(card, change, 3);
@@ -527,6 +544,10 @@ final class StudioControls {
     auth.show();
   }
 
+  void googleFallback() {
+    if (browser != null) browser.setVisibility(View.VISIBLE);
+  }
+
   void error(String message) {
     busy = false;
     if (auth == null || !auth.isShowing()) {
@@ -546,6 +567,7 @@ final class StudioControls {
     auth = null;
     busy = false;
     oauth = null;
+    browser = null;
   }
 
   void close() {

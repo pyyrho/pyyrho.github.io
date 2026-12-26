@@ -13,6 +13,9 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import android.window.OnBackInvokedDispatcher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia;
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia;
 import java.io.*;
 import java.util.*;
 import org.json.*;
@@ -232,7 +235,32 @@ public final class StudioActivity extends Activity {
     }
   }
 
+  private CancellationSignal signingIn;
+
+  private void cancelIdentity() {
+    CancellationSignal old = signingIn;
+    signingIn = null;
+    if (old != null) old.cancel();
+  }
+
+  private void chooseGoogle(String id) {
+    if (!id.matches("[0-9]{1,16}")) return;
+    if (!visible || !ready() || signingIn != null) {
+      send("googleResult", "id", id, "state", "unavailable");
+      return;
+    }
+    WebMessagePort source = channel;
+    CancellationSignal request = new CancellationSignal();
+    signingIn = request;
+    GoogleAccounts.choose(this, request, (state, token) -> {
+      if (source != channel || signingIn != request || isDestroyed() || isFinishing()) return;
+      signingIn = null;
+      send("googleResult", "id", id, "state", state, "credential", token);
+    });
+  }
+
   private void release() {
+    cancelIdentity();
     clearStartupCheck();
     startupCover = null;
     loaded = false;
@@ -587,11 +615,18 @@ public final class StudioActivity extends Activity {
         break;
       case "loginError":
         controls.error(msg.optString("message"));
+        if (msg.optBoolean("browser")) controls.googleFallback();
+        break;
+      case "chooseGoogle":
+        chooseGoogle(msg.optString("id"));
+        break;
+      case "cancelGoogle":
+        cancelIdentity();
         break;
       case "google":
         String challenge = msg.optString("challenge");
         if (challenge.matches("[a-f0-9]{64}"))
-          browse(START + "google-access.html?rx=13.0&app=android#android=" + challenge);
+          browse(START + "google-access.html?rx=13.1&app=android#android=" + challenge);
         break;
       case "downloadApk":
         downloadRelease(msg.optString("version"));
@@ -670,11 +705,29 @@ public final class StudioActivity extends Activity {
               .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
               .setType("*/*");
       List<String> types = new ArrayList<>();
-      for (String s : params.getAcceptTypes()) if (s.contains("/")) types.add(s);
+      for (String group : params.getAcceptTypes()) {
+        for (String raw : group.split(",")) {
+          String type = raw.trim().toLowerCase(Locale.ROOT);
+          if (type.contains("/")) types.add(type);
+        }
+      }
+      boolean multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+      if (!types.isEmpty() && types.stream().allMatch(t -> t.startsWith("image/"))) {
+        try {
+          PickVisualMediaRequest request = new PickVisualMediaRequest.Builder()
+              .setMediaType(PickVisualMedia.ImageOnly.INSTANCE).build();
+          Intent photos = multiple
+              ? new PickMultipleVisualMedia(4).createIntent(StudioActivity.this, request)
+              : new PickVisualMedia().createIntent(StudioActivity.this, request);
+          startActivityForResult(photos, PICK);
+          return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+          // Older devices without a working photo provider can still attach a document.
+        }
+      }
       if (types.size() == 1) intent.setType(types.get(0));
       else if (!types.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
-      intent.putExtra(
-          Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+      intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
       try {
         startActivityForResult(intent, PICK);
       } catch (ActivityNotFoundException | SecurityException e) {

@@ -30,6 +30,54 @@ function control(action, label, primary = false, disabled = false, tier = "") {
     "</button>"
   );
 }
+const planEmblems = {
+  essential: '<span class="mark"></span>',
+  prisma: `<svg viewBox="0 0 80 80" focusable="false">
+    <defs>
+      <linearGradient id="prism-face" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#fff"/><stop offset=".54" stop-color="#cebaff"/><stop offset="1" stop-color="#7662ec"/></linearGradient>
+      <linearGradient id="prism-base" x2=".75" y2="1"><stop stop-color="#a8caff"/><stop offset="1" stop-color="#4230bd"/></linearGradient>
+    </defs>
+    <g class="refract" stroke-linecap="round" stroke-width="3">
+      <path d="M6 45L39 40" stroke="white"/>
+      <path d="M39 40L73 23" stroke="#ff9edb"/>
+      <path d="M39 40L74 31" stroke="#ffcf98"/>
+      <path d="M39 40L75 39" stroke="#fff7bd"/>
+      <path d="M39 40L75 47" stroke="#69f6ea"/>
+      <path d="M39 40L72 55" stroke="#80a6ff"/>
+    </g>
+    <g class="gem" stroke-linejoin="round">
+      <path d="M13 59L37 13L62 56L39 65Z" fill="url(#prism-base)" stroke="#eae1ff" stroke-width="1.5"/>
+      <path d="M13 59L37 13L39 65Z" fill="url(#prism-face)"/>
+      <path d="M37 13L62 56L39 65Z" fill="#624dd4" opacity=".6"/>
+      <path d="M13 59L39 48L62 56L39 65Z" fill="#8c91ff"/>
+      <path d="M13 59L39 48L39 65Z" fill="#e9ceff"/>
+      <path d="M37 13L39 65M13 59L39 48L62 56" fill="none" stroke="#fff" stroke-width="1.1"/>
+      <path d="M18 49L37 13L50 35L37 26Z" fill="#fff" opacity=".45"/>
+    </g>
+    <path class="flash" d="M37 4L39 11L46 13L39 15L37 22L35 15L28 13L35 11Z" fill="white"/>
+  </svg>`,
+  apex: `<svg viewBox="0 0 80 80" focusable="false">
+    <defs>
+      <linearGradient id="apex-face" x2=".8" y2="1"><stop stop-color="#e5ffff"/><stop offset=".55" stop-color="#70dbff"/><stop offset="1" stop-color="#5663ff"/></linearGradient>
+      <linearGradient id="apex-deep" x2=".9" y2="1"><stop stop-color="#d9cdff"/><stop offset=".53" stop-color="#8f88ff"/><stop offset="1" stop-color="#4525bc"/></linearGradient>
+    </defs>
+    <g fill="none" stroke="#a9dcff" stroke-width="1.6">
+      <path d="M7 55C-1 37 68 11 74 25"/>
+    </g>
+    <g class="gem">
+      <path d="M40 8L62 37L40 70L18 37Z" fill="url(#apex-face)" stroke="#ceeaff" stroke-width="1.3"/>
+      <path d="M40 8L62 37L40 70Z" fill="url(#apex-deep)"/>
+      <path d="M40 8L31 40L18 37ZM40 8L49 40L40 44Z" fill="#fff" opacity=".54"/>
+      <path d="M18 37L40 44L40 70Z" fill="#465de2"/>
+      <path d="M62 37L40 44L40 70Z" fill="#5740bf"/>
+      <path d="M31 41L40 70L49 41L40 44Z" fill="#71c5ff"/>
+      <path d="M18 37L40 44L62 37M40 8V44" fill="none" stroke="#e1fdff" stroke-width="1.1"/>
+    </g>
+    <path d="M7 55C13 70 81 41 74 25" fill="none" stroke="#d2efff" stroke-width="1.8"/>
+    <circle class="moonlet" cx="14" cy="58" r="3.6" fill="#9bfffd"/>
+    <path class="flash" d="M60 6L62 13L69 15L62 17L60 24L58 17L51 15L58 13Z" fill="#fff"/>
+  </svg>`,
+};
 function card(tier, description, features, action, active) {
   const plan = plans[tier],
     plus = isPaid(tier);
@@ -39,8 +87,7 @@ function card(tier, description, features, action, active) {
     '"><header><span class="plan-symbol" aria-hidden="true" data-plan-symbol="' +
     tier +
     '">' +
-    (tier === "essential" ? '<span class="mark"></span>' :
-      icon(tier === "apex" ? "spark" : "layers", 30)) +
+    planEmblems[tier] +
     "</span>" +
     (active
       ? '<small class="plan-current">' + icon("check", 14) + "Seu plano</small>"
@@ -171,7 +218,7 @@ export function planContents(user, data = null, error = "") {
     card(
       "essential",
       "Respostas rápidas para estudar, escrever e resolver as perguntas do dia.",
-      ["Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia", "Leitura e download de projetos anteriores"],
+      ["Temas Sistema, Claro e Escuro", "Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia", "Leitura e download de projetos anteriores"],
       freeAction,
       data?.tier === "essential",
     ) +
@@ -185,6 +232,7 @@ export function planContents(user, data = null, error = "") {
         "Criação e edição de sites e projetos",
         "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",
+        "Temas Galáxia, Ciano e Oceano",
       ],
       subscribe("prisma"),
       data?.tier === "prisma",
@@ -200,6 +248,7 @@ export function planContents(user, data = null, error = "") {
         "Criação e edição de sites e projetos",
         "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",
+        "Temas Galáxia, Ciano e Oceano",
       ],
       subscribe("apex"),
       data?.tier === "apex",

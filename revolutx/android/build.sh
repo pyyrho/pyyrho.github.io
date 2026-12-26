@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Build with Android SDK 36 and JDK 17+ on Linux. Keep signing material outside the project.
+# Build with Android SDK 36, Gradle 8.11.1 and JDK 17 or 21. Keep signing material outside the project.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool="${BUILD_TOOLS:-${ANDROID_HOME:?}/build-tools/36.0.0}"
-sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-out="${1:-$PWD/Revolutx-13.0.apk}"
+out="${1:-$PWD/Revolutx-13.1.apk}"
 case "$out" in /*) ;; *) out="$PWD/$out";; esac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-mkdir -p "$build"/{classes,dex,gen,assets/studio}
+mkdir -p "$build/assets/studio"
 cd "$here/.."
 cp -R index.html manifest.webmanifest *.css icon-*.png icon.svg art fonts vendor js "$build/assets/studio/"
 # The retired mesh and nucleus animation are only referenced by older versions.
@@ -27,17 +26,15 @@ grep -q 'src="./bridge.js"' "$build/assets/studio/index.html"
 cp -R android/res "$build/"
 mkdir -p "$build/res/drawable-nodpi"
 cp icon-512.png "$build/res/drawable-nodpi/mark.png"
+# Gradle merges the official Android credential provider manifest and resources.
+# The working directory only contains distributable assets and source code.
+cp -R android/src android/build.gradle "$build/"
+sed 's/ package="app.revolutx.android"//' android/AndroidManifest.xml > "$build/AndroidManifest.xml"
 cd "$build"
-"$tool/aapt2" compile --dir res -o res.zip
-"$tool/aapt2" link -o base.apk -I "$sdk" --manifest "$here/AndroidManifest.xml" -A assets --java gen res.zip
-if [[ -n "${ECJ_JAR:-}" ]];then
-  java -jar "$ECJ_JAR" -1.8 -proc:none -nowarn -bootclasspath "$sdk:$tool/core-lambda-stubs.jar" -encoding UTF-8 -d classes "$here"/src/*.java gen/app/revolutx/android/R.java
-else
-  javac -source 8 -target 8 -bootclasspath "$sdk:$tool/core-lambda-stubs.jar" -encoding UTF-8 -d classes "$here"/src/*.java gen/app/revolutx/android/R.java
-fi
-(cd classes && zip -q -r ../program.jar .)
-"$tool/d8" --lib "$sdk" --min-api 26 --output dex program.jar
-zip -qj base.apk dex/classes.dex
+echo "rootProject.name = 'studio'" > settings.gradle
+printf '%s\n' android.useAndroidX=true android.suppressUnsupportedCompileSdk=36 > gradle.properties
+gradle --console=plain assembleRelease
+cp build/outputs/apk/release/*-unsigned.apk base.apk
 "$tool/zipalign" -p -f 4 base.apk aligned.apk
 "$tool/apksigner" sign --ks "${RX_KEYSTORE:?}" --ks-key-alias revolutx --ks-pass "file:${RX_PASSWORD_FILE:?}" --out "$out" aligned.apk
 "$tool/apksigner" verify --verbose --print-certs "$out"

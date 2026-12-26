@@ -26,3 +26,8 @@ export const plans = Object.freeze({
   },
 });
 export const isPaid = (tier) => tier === "prisma" || tier === "apex";
+export const premiumTheme = (value) => ["galaxy", "cyan", "navy"].includes(value);
+export function availableTheme(value, tier) {
+  if (!premiumTheme(value) || isPaid(tier)) return value;
+  return value === "cyan" ? "light" : "dark";
+}

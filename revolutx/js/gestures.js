@@ -222,3 +222,66 @@ export function celebrate(kind, anchor) {
   if (lock) play(lock, [{transform:"translateY(-9px) rotate(-14deg)"},{transform:"none"}],360,210);
   if (trace) play(trace,[{strokeDashoffset:45},{strokeDashoffset:0}],295,472);
 }
+
+// Small independent scenes use the same disposable layer as the sun and moon.
+const skies = {
+  galaxy: ["#59379b", "#140e38",
+    `<g class="spiral">
+      <path d="M14 53C12 3 88 3 79 46C74 70 35 69 39 47C31 63 63 81 91 48C83 100 6 97 21 50C30 27 66 35 61 55C73 30 27 24 14 53" fill="url(#rx-nebula)"/>
+      <g fill="none" stroke="#ffe8ff" stroke-width="1.3" stroke-linecap="round">
+        <path d="M26 26C55-1 99 51 54 58M74 74C45 101 1 49 46 42"/>
+        <circle cx="50" cy="50" r="36" stroke-dasharray="1 5 1 23"/>
+      </g>
+      <circle cx="50" cy="50" r="9" fill="#fff2ff"/>
+    </g>
+    <path class="twinkle" d="M68 9l3 10 10 3-10 3-3 10-3-10-10-3 10-3ZM24 63l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="#fff"/> `],
+  cyan: ["#169fb9", "#033752",
+    `<g class="ripples" fill="none" stroke="#8affff"><ellipse cx="50" cy="67" rx="34" ry="12" stroke-width="1.5"/><ellipse cx="50" cy="67" rx="23" ry="8" stroke-width="3"/></g>
+    <g class="drop">
+      <path d="M50 16C44 29 31 39 31 50a19 19 0 0 0 38 0C69 39 56 29 50 16Z" fill="url(#rx-water)" stroke="#ceffff" stroke-width="1.5"/>
+      <path d="M45 36Q35 48 40 54" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="4"/>
+    </g>
+    <g class="spray" fill="#baffff"><circle cx="23" cy="41" r="3"/><circle cx="74" cy="29" r="4"/><circle cx="79" cy="43" r="2"/></g>`],
+  navy: ["#2c5be3", "#061535",
+    `<g clip-path="url(#rx-horizon)">
+      <path d="M37 17a12 12 0 1 0 7 19a13 13 0 0 1-7-19Z" fill="#fff3cc"/>
+      <path d="M64 12l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM77 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" fill="white"/>
+      <g class="sail"><path d="M51 26V59H28Q43 47 51 26Z" fill="#fff"/><path d="M54 32V59H70Z" fill="#95deff"/>
+      <path d="M25 62H76L67 73H34Z" fill="#ffcfa7"/></g>
+      <path class="swell" d="M-27 69q13-9 26 0t26 0t26 0t26 0t26 0t26 0V110H-27Z" fill="#2a72df" stroke="#95e4ff" stroke-width="2"/>
+      <path class="surf" d="M-25 78q12-8 24 0t24 0t24 0t24 0t24 0t24 0t24 0V105H-25Z" fill="#0b2e84" stroke="#58b6ff" stroke-width="2"/>
+    </g>`],
+};
+
+export function themeEffect(target, palette, dark) {
+  if (!Object.hasOwn(skies, palette)) return eclipse(target, dark);
+  const [light, deep, scene] = skies[palette];
+  const layer = stage(target?.querySelector(".sample"), 96, 1380, `
+    <svg viewBox="0 0 100 100" focusable="false" data-scene="${palette}">
+      <defs>
+        <radialGradient id="rx-night" cx=".4" cy=".3" r=".75"><stop stop-color="${light}"/><stop offset="1" stop-color="${deep}"/></radialGradient>
+        <linearGradient id="rx-nebula" x2=".85" y2="1"><stop stop-color="#8ac9ff"/><stop offset=".5" stop-color="#a487ff"/><stop offset="1" stop-color="#ffb3ee"/></linearGradient>
+        <linearGradient id="rx-water" x2=".25" y2="1"><stop stop-color="#ecffff"/><stop offset=".6" stop-color="#4deaf9"/><stop offset="1" stop-color="#0085d5"/></linearGradient>
+        <clipPath id="rx-horizon"><circle cx="50" cy="50" r="43"/></clipPath>
+      </defs>
+      <circle cx="50" cy="50" r="43" fill="url(#rx-night)" stroke="#cfe2ff" stroke-width=".8"/>${scene}
+    </svg>`);
+  if (!layer) return;
+  function move(part, transforms, ms, delay = 0, origin = "50px 50px") {
+    const node = layer.querySelector("." + part);
+    node.style.transformOrigin = origin;
+    play(node, transforms.map(transform => ({ transform })), ms, delay);
+  }
+  if (palette === "galaxy") {
+    move("spiral", ["rotate(-135deg) scale(.45)", "rotate(124deg) scale(1)"], 1360);
+    move("twinkle", ["scale(.3)", "scale(1.1)", "scale(.8)", "scale(1)"], 960, 170);
+  } else if (palette === "cyan") {
+    move("drop", ["translateY(-29px)", "translateY(5px) scale(1.16,.8)", "translateY(-7px)", "translateY(0px)"], 1050, 50);
+    move("ripples", ["scale(.1)", "scale(1.15)", "scale(.9)"], 820, 340, "50px 67px");
+    move("spray", ["translateY(19px) scale(.45)", "translateY(-5px)", "translateY(8px)"], 740, 330);
+  } else {
+    move("sail", ["translateX(-24px) rotate(-14deg)", "translateX(0px) rotate(7deg)", "translateX(7px) rotate(-5deg)", "translateX(14px)"], 1350);
+    move("swell", ["translateX(-12px)", "translateX(24px)"], 1350);
+    move("surf", ["translateX(12px)", "translateX(-26px)"], 1350);
+  }
+}

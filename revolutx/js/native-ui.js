@@ -27,9 +27,28 @@ export function authForm(register) {
 let activeGoogle, configuredId, returning;
 const hex = (bytes) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-// Ignore duplicate native button events while preparing a single browser handoff.
-export async function androidGoogle(...args) {
-  if (startingAndroid || returning?.busy ||
+let nativeAttempt;
+export async function androidGoogle(onCredential, report, valid = () => true, resumable = false) {
+  if (!window.RxAndroid?.chooseGoogle)
+    return androidBrowserGoogle(onCredential, report, valid, resumable);
+  if (nativeAttempt || startingAndroid || returning?.busy || !valid()) return;
+  cancelGoogle();
+  const attempt = nativeAttempt = {};
+  try {
+    const credential = await window.RxAndroid.chooseGoogle();
+    if (nativeAttempt !== attempt || !valid()) return;
+    if (credential) await onCredential(credential);
+    else report("Seleção cancelada.", true);
+  } catch {
+    if (nativeAttempt === attempt && valid())
+      report("O seletor do Google não está disponível. Use o navegador ou entre com e-mail.", true);
+  } finally {
+    if (nativeAttempt === attempt) nativeAttempt = null;
+  }
+}
+// Explicit recovery action for devices without a usable Google provider.
+export async function androidBrowserGoogle(...args) {
+  if (nativeAttempt || startingAndroid || returning?.busy ||
       (returning && performance.now() - lastLaunch < 1500)) return;
   startingAndroid = true;
   try {
@@ -78,6 +97,8 @@ async function prepareGoogle(
   }
 }
 export function cancelGoogle() {
+  nativeAttempt = null;
+  window.RxAndroid?.cancelGoogle?.();
   returning = null;
   localStorage.removeItem("rx-pending-google");
 }
@@ -206,15 +227,22 @@ export async function mountGoogle(
   if (window.RxAndroid) {
     const button = immediateGoogleOption();
     button.href = "#";
+    const alternate = document.createElement("button");
+    alternate.type = "button";
+    alternate.className = "textlink";
+    alternate.hidden = true;
+    alternate.textContent = "Usar o Google no navegador";
+    const valid = () => target.isConnected && !!target.closest("dialog")?.open;
+    const report = (text, recover) => {
+      status.textContent = text;
+      if (recover) alternate.hidden = false;
+    };
     button.onclick = (e) => {
       e.preventDefault();
-      androidGoogle(
-        onCredential,
-        (text) => (status.textContent = text),
-        () => target.isConnected && !!target.closest("dialog")?.open,
-      );
+      void androidGoogle(onCredential, report, valid);
     };
-    slot.append(button);
+    alternate.onclick = () => void androidBrowserGoogle(onCredential, report, valid);
+    slot.append(button, alternate);
     return;
   }
   if (fallback && target.closest("dialog")) {
@@ -373,7 +401,7 @@ export async function mountGoogle(
     if (stopped || !target.isConnected) return;
     reset();
     slot.replaceChildren();
-    if (dialog && fallback) slot.append(immediateGoogleOption());
+    // Full-page login is available only via the explicit recovery link.
     status.textContent = "Não foi possível carregar o Google. ";
     const again = document.createElement("button");
     again.className = "textlink";

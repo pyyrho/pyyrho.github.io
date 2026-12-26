@@ -1,5 +1,7 @@
 import { toneLabels, toneInstruction } from "./response-options.js";
 import { pref } from "./store.js";
+import { currentTier } from "./profile.js";
+import { availableTheme, premiumTheme, isPaid } from "./plan-catalog.js";
 import { esc, icon } from "./icons.js";
 
 export const defaults = {
@@ -63,7 +65,8 @@ const system = matchMedia("(prefers-color-scheme: light)");
 export function applyPreferences() {
   const root = document.documentElement;
   const selected = settingValue("theme");
-  const theme = validChoice("theme", selected) ? selected : "system";
+  // Keep a synced choice intact until its owner's subscription is confirmed.
+  const theme = validChoice("theme", selected) ? availableTheme(selected, currentTier()) : "system";
   const value = theme === "system" ? (system.matches ? "light" : "dark") : ["cyan","light"].includes(theme) ? "light" : "dark";
   if (root.dataset.palette !== theme) root.dataset.palette = theme;
   if (root.dataset.theme !== value) root.dataset.theme = value;
@@ -130,9 +133,10 @@ const group = (title, content) =>
   content +
   "</section>";
 function row(key, title, hint, style = "") {
-  const selected = settingValue(key);
+  const selected = key === "theme" ? availableTheme(settingValue(key), currentTier()) : settingValue(key);
   const opts = Object.entries(choices[key])
     .map(([value, label]) => {
+      const locked = key === "theme" && premiumTheme(value) && !isPaid(currentTier());
       const preview =
         key === "theme"
           ? '<span class="sample ' +
@@ -152,6 +156,7 @@ function row(key, title, hint, style = "") {
         (selected === value) +
         '">' +
         preview +
+        (locked ? '<span class="theme-lock">' + icon("lock", 12) + ' Prisma+</span>' : "") +
         "<span>" +
         dot +
         label +
@@ -196,7 +201,7 @@ export function preferencesPage(section, motion, mascots) {
         row(
           "theme",
           "Tema",
-          "A opção Sistema acompanha o seu aparelho.",
+          "Sistema acompanha o aparelho. Galáxia, Ciano e Oceano estão incluídos no Prisma e no Ápice.",
           "themes",
         ) +
           row(

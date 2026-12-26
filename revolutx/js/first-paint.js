@@ -9,7 +9,7 @@
           ? "light"
           : "dark"
         : ["light", "cyan"].includes(theme) ? "light" : "dark";
-    root.dataset.palette = theme;
+    root.dataset.palette = ["cyan", "navy", "galaxy"].includes(theme) ? root.dataset.theme : theme;
     if (saved.accent) root.dataset.accent = saved.accent;
     if (saved.font) root.dataset.font = saved.font;
   } catch {}

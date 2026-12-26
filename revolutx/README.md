@@ -2,11 +2,17 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 13.0
+## Novidades da versão 13.1
+
+A saudação acompanha a largura da tela. Em **Anexar**, escolha **Fotos** para abrir o seletor de imagens ou **Arquivos** para documentos. No Android, o Photo Picker aceita até quatro fotos por vez em aparelhos compatíveis. Em outros aparelhos, o sistema pode abrir o seletor de documentos.
+
+Galáxia, Ciano e Oceano têm animações próprias e exigem Prisma ou Ápice. Se o plano expirar, fica ativo Claro ou Escuro conforme o contraste da escolha salva. As animações dos planos e dos temas respeitam a redução de movimento.
+
+### Alterações da versão 13.0
 
 O início abre direto no campo de conversa. O menu lateral mantém as 18 conversas mais recentes e o histórico completo continua em **Conversas**. Novos títulos são extraídos localmente do primeiro assunto, sem gasto de mensagens. Uma saudação isolada espera pela próxima pergunta. Títulos alterados à mão têm prioridade.
 
-Em **Ajustes**, escolha um assunto por vez. Os três temas adicionais são gratuitos. O site móvel e o aplicativo Android têm uma barra de navegação inferior. A tela de planos usa ícones vetoriais e o histórico reutiliza a ordenação até que uma mensagem ou uma conversa mude.
+Em **Ajustes**, escolha um assunto por vez. O site móvel e o aplicativo Android têm uma barra de navegação inferior. A tela de planos usa ícones vetoriais e o histórico reutiliza a ordenação até que uma mensagem ou uma conversa mude.
 
 Em **Ajustes → Notificações**, os avisos de respostas podem mostrar o tipo de tarefa em andamento e a conclusão quando a conversa estiver em segundo plano. O texto do pedido fica fora do aviso. A entrega depende da permissão do aparelho e da execução do estúdio. O aviso de versão usa uma configuração separada.
 
@@ -104,7 +110,7 @@ Na web, **Baixar APK** no Android abre os detalhes da versão assinada. Em iPhon
 
 Os avisos locais de resposta são opcionais por perfil e funcionam com o processo aberto. O Android solicita a permissão de notificações no momento da ativação e a do microfone ao gravar. Os anexos usam o seletor do sistema.
 
-O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e artes do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o navegador do sistema e uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
+O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e artes do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o seletor de contas do Android. Na alternativa manual pelo navegador, o app usa uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
 Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve**, o rascunho de texto fica disponível sem WebView. Entre com e-mail e senha para conversar. Os modelos de site, planilha e Python exigem confirmação do plano pago. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
 
@@ -116,7 +122,7 @@ Em **Ajustes → Conta → Gerenciar acessos**, a conta exibe a quantidade de se
 
 ### Desenvolvimento
 
-Em Linux com JDK 17, Android SDK Platform 36 e Build Tools 36.0.0, defina `ANDROID_HOME`, `RX_KEYSTORE` (caminho absoluto do arquivo PKCS12 com alias `revolutx`) e `RX_PASSWORD_FILE` (caminho absoluto do arquivo de senha). Use `bash android/build.sh` a partir de `revolutx/`. Opcionalmente, indique `BUILD_TOOLS` para outra pasta de ferramentas ou `ECJ_JAR` para o compilador Eclipse. Mantenha as chaves fora do repositório. A compilação verifica o alinhamento e a assinatura. Execute `node --test cloud/*.test.mjs` com Node 24 para os testes automatizados.
+Em Linux com JDK 17, Gradle 8.11.1, Android SDK Platform 36 e Build Tools 36.0.0, defina `ANDROID_HOME`, `RX_KEYSTORE` (caminho absoluto do arquivo PKCS12 com alias `revolutx`) e `RX_PASSWORD_FILE` (caminho absoluto do arquivo de senha). Use `bash android/build.sh` a partir de `revolutx/`. Opcionalmente, indique `BUILD_TOOLS` para outra pasta de ferramentas. Mantenha as chaves fora do repositório. A compilação verifica o alinhamento e a assinatura. Execute `node --test cloud/*.test.mjs` com Node 24 para os testes automatizados.
 
 As dependências opcionais, suas versões, URLs e resumos de integridade ficam em `js/lab.js`. O pacote de lógica usa a compilação WebAssembly de Z3 distribuída com prolog-z3-wasm. Para atualizar uma biblioteca, revise sua origem, os arquivos necessários e os testes do navegador antes de atualizar o manifesto de integridade.
 
@@ -242,7 +248,7 @@ O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, cha
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
 3. Para vídeo, abra [AI Gateway da Vercel](https://vercel.com/ai-gateway), selecione sua equipe e crie uma chave em **API Keys**. No mesmo painel do Worker, adicione `AI_GATEWAY_API_KEY` como **Secret** e implante. A opção **Criar vídeo** aparece no menu **+**. O vídeo usa Wan 2.7, formato horizontal ou vertical e quatro segundos de duração. O [Wan 2.7](https://vercel.com/ai-gateway/models/alibaba/wan-v2.7-t2v) exige créditos comprados. Defina um limite de gasto na chave antes de ativar o serviço para o público. O custo fica com a equipe da Vercel, inclusive no Essencial, que permite um pedido por dia. Prisma e Ápice permitem dois por dia. A disponibilidade depende do saldo e os links de reprodução podem expirar.
 
-No Android compatível, **Continuar com Google** usa o seletor de contas do navegador. O acesso em tela inteira fica em **Problemas com o Google?**. O botão de perfil no topo abre os controles de nome, foto, avatar e data de nascimento. A data fica no perfil privado e não entra no contexto da conversa. O Google fornece o nome e a foto no próximo login quando disponíveis. Editar o perfil preserva as escolhas pessoais. Em **Meu perfil**, use **Usar perfil do Google** para restaurar os dados da conta. Prisma e Ápice também oferecem três mascotes durante a resposta, três acabamentos e a opção de desativar.
+No APK, **Continuar com o Google** usa o Credential Manager do Android. Cadastre no mesmo projeto do cliente Web um cliente OAuth Android para `app.revolutx.android` e o SHA-1 do certificado de assinatura da versão distribuída. Confira o certificado com `apksigner verify --print-certs`. O ID do cliente Web de GoogleAccounts.java deve coincidir com o de service-config.js e com o do Worker. O navegador é uma alternativa manual quando o seletor não está disponível. No site, o Google e o navegador controlam a interface de escolha. O botão de perfil no topo abre os controles de nome, foto, avatar e data de nascimento. A data fica no perfil privado e não entra no contexto da conversa. O Google fornece o nome e a foto no próximo login quando disponíveis. Editar o perfil preserva as escolhas pessoais. Em **Meu perfil**, use **Usar perfil do Google** para restaurar os dados da conta. Prisma e Ápice também oferecem três mascotes durante a resposta, três acabamentos e a opção de desativar.
 
 A abertura animada aparece no primeiro quadro da página e respeita movimento reduzido. A tela inicial do sistema operacional pode exibir o ícone estático antes da página. O estúdio oculta a instalação quando detecta o aplicativo instalado ou aberto em modo independente.
 
