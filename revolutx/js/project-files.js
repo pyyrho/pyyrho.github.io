@@ -224,7 +224,7 @@ async function slides(source) {
     });
   const deck = new window.PptxGenJS();
   deck.layout = "LAYOUT_WIDE";
-  deck.author = "Revolutx";
+  deck.author = "RevolutX";
   rows.forEach(([heading, ...lines], i) => {
     const slide = deck.addSlide(),
       ink = i ? "222329" : "F5F2E9",
@@ -270,7 +270,7 @@ export async function download(kind, source, ext, title, sources = []) {
       .normalize("NFC")
       .replace(/[^\p{L}\p{N} _-]/gu, "")
       .trim()
-      .slice(0, 70) || "Revolutx";
+      .slice(0, 70) || "RevolutX";
   const refs = sources.length
     ? "\n\n## Fontes\n\n" +
       sources.map((r) => "- " + r.title + " · " + r.url).join("\n")

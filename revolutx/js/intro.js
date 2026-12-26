@@ -15,7 +15,7 @@ export function playIntro() {
   const previous = document.activeElement;
   const panel = copy.content.firstElementChild.cloneNode(true);
   panel.classList.add("brand-intro");
-  panel.setAttribute("aria-label", "Prévia da abertura Revolutx");
+  panel.setAttribute("aria-label", "Prévia da abertura RevolutX");
   const skip = panel.querySelector("button");
   let done,
     ending = false;

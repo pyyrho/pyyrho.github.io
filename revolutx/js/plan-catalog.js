@@ -1,7 +1,7 @@
 // Shared product terms. Only the Worker decides a user's actual tier.
 export const plans = Object.freeze({
   essential: {
-    name: "Revolutx Essencial",
+    name: "RevolutX Essencial",
     daily: 30,
     monthly: 0,
     image: 1,
@@ -9,7 +9,7 @@ export const plans = Object.freeze({
     sources: 4,
   },
   prisma: {
-    name: "Revolutx Prisma",
+    name: "RevolutX Prisma",
     daily: 90,
     monthly: 2000,
     image: 5,
@@ -17,7 +17,7 @@ export const plans = Object.freeze({
     sources: 8,
   },
   apex: {
-    name: "Revolutx Ápice",
+    name: "RevolutX Ápice",
     daily: 180,
     monthly: 5000,
     image: 5,

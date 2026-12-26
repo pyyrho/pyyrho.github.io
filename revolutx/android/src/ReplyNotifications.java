@@ -83,7 +83,7 @@ final class ReplyNotifications {
       }
       activity.startActivity(intent);
     } catch (RuntimeException e) {
-      activity.toast("Abra Configurações do Android, Aplicativos, Revolutx e Permissões.");
+      activity.toast("Abra Configurações do Android, Aplicativos, RevolutX e Permissões.");
     }
   }
   void clearReplies() {
@@ -139,7 +139,7 @@ final class ReplyNotifications {
       Notification n = new Notification.Builder(activity, working ? "working" : CHANNEL)
         .setSmallIcon(R.drawable.notification)
         .setColor(0xff5546c9)
-        .setContentTitle(test ? "Revolutx" : label(kind, working))
+        .setContentTitle(test ? "RevolutX" : label(kind, working))
         .setContentText(test ? "Notificações ativadas neste aparelho." :
             working ? "Toque para acompanhar a conversa." : "Toque para ver o resultado.")
         .setProgress(0, 0, working)

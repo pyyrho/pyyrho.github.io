@@ -1,5 +1,5 @@
 import { esc } from "./icons.js";
-import { googleClient, resetRequest } from "./hosting.js";
+import { googleClient, resetRequest, hasLoginMail } from "./hosting.js";
 let gis, unmountGoogle, startingAndroid = false, lastLaunch = -Infinity;
 export function authForm(register) {
   return `<form id="auth-form" class="native-form" data-method="${register ? "register" : "login"}">
@@ -18,6 +18,7 @@ export function authForm(register) {
     <button type="button" class="textlink" data-act="${register ? "auth-login" : "auth-register"}">${register ? "Já tenho conta" : "Criar conta"}</button>
   </div>
   <div class="password-options" hidden>
+    ${register ? "" : '<button type="button" class="outline" data-act="email-code" ' + (hasLoginMail() ? "" : "hidden") + '>Receber código por e-mail</button>'}
     <button type="button" class="textlink" data-act="auth-back">Voltar</button>
     ${register ? "" : '<button type="button" class="textlink" data-act="forgot">Esqueci minha senha</button>'}
   </div>
@@ -124,6 +125,11 @@ export function cancelGoogle() {
   window.RxAndroid?.cancelGoogle?.();
   returning = null;
   localStorage.removeItem("rx-pending-google");
+}
+export function googleOpenFailed() {
+  const flow = returning;
+  cancelGoogle();
+  if (flow?.valid()) flow.report("O navegador não abriu. Confira o navegador padrão ou entre com o e-mail.", true);
 }
 export async function returnGoogle(code, resume) {
   if (!/^[a-f0-9]{64}$/.test(code)) return;
@@ -256,7 +262,7 @@ export async function mountGoogle(
     alternate.hidden = true;
     alternate.textContent = "Continuar em aba segura";
     const valid = () => target.isConnected && !!target.closest("dialog")?.open &&
-      !target.closest(".login-options")?.hidden;
+      !target.closest("[hidden]");
     const report = (text, recover) => {
       status.textContent = text;
       if (recover) alternate.hidden = false;
@@ -280,16 +286,19 @@ export async function mountGoogle(
     link.textContent = "Acessar em tela inteira";
     help.append(summary, link);
     target.append(help);
-    // The default button must not navigate away from a draft while GIS loads.
-    if (!window.google?.accounts?.id) {
-      const pending = document.createElement("span");
-      pending.className = "rx-google-loading";
-      pending.textContent = "Carregando acesso pelo Google…";
-      slot.append(pending);
-    }
   }
+  // Reserve the final button space, even when the SDK is cached. Only the
+  // official control can receive a click or initiate a web login.
+  const pending = immediateGoogleOption();
+  pending.removeAttribute("href");
+  pending.onclick = null;
+  pending.inert = true;
+  pending.classList.add("rx-google-loading");
+  pending.setAttribute("aria-label", "Carregando acesso pelo Google");
+  slot.setAttribute("aria-busy", "true");
+  slot.append(pending);
   let timer, resizeTimer, swapTimer, stopped = false, busy = false, choosing = false, generation = 0,
-    observer,
+    observer, insertion,
     width = 0;
   const dialog = target.closest("dialog");
   // A queued close event may arrive after the same dialog has reopened.
@@ -304,13 +313,14 @@ export async function mountGoogle(
     clearTimeout(resizeTimer);
     generation++;
     observer?.disconnect();
+    insertion?.disconnect();
     dialog?.removeEventListener("close", onClose);
     if (activeGoogle === attempt) activeGoogle = null;
   };
   const attempt = {
     async complete(credential) {
       if (busy || stopped || !credential || !target.isConnected || (dialog && !dialog.open) ||
-          target.closest(".login-options")?.hidden) return;
+          target.closest("[hidden]")) return;
       busy = true;
       choosing = false;
       slot.inert = true;
@@ -356,25 +366,26 @@ export async function mountGoogle(
       if (busy || choosing || stopped) return;
       const available = Math.min(400, Math.floor(target.clientWidth));
       // A keyboard or scrollbar can resize the container during a tap.
-      if (available < 200 || (width && available >= width && available - width < 64)) return;
+      if (!available || (width && available >= width - 6 && available - width < 64)) return;
       width = available;
       const revision = ++generation;
       // Keep the visible button until the official replacement has laid out.
       slot.querySelector(".rx-gsi-pending")?.remove();
       const next = document.createElement("div");
+      insertion?.disconnect();
       next.className = "rx-gsi-pending";
       next.style.width = available + "px";
       next.inert = true;
       slot.append(next);
       google.accounts.id.renderButton(next, {
-        type: "standard",
+        type: available < 200 ? "icon" : "standard",
         theme:
           document.documentElement.dataset.theme === "dark"
             ? "filled_black"
             : "outline",
         shape: "pill",
         size: "large",
-        width: available,
+        ...(available >= 200 ? { width: available } : {}),
         text: "continue_with",
         locale: "pt_BR",
         click_listener: () => {
@@ -401,16 +412,32 @@ export async function mountGoogle(
           if (!slot.querySelector(".rx-gsi-ready")) failed();
           return;
         }
+        insertion?.disconnect();
+        slot.removeAttribute("aria-busy");
         next.inert = false;
         next.className = "rx-gsi-ready";
         for (const child of Array.from(slot.children)) if (child !== next) child.remove();
       };
-      const iframe = next.querySelector("iframe");
-      if (iframe && slot.children.length > 1) {
-        iframe.addEventListener("load", swap, {once: true});
-        clearTimeout(swapTimer);
-        swapTimer = setTimeout(swap, 1600);
-      } else requestAnimationFrame(() => requestAnimationFrame(swap));
+      // GIS can insert its iframe after renderButton returns. Keep the
+      // placeholder (or the previous live button) until the new one loads.
+      function watch() {
+        if (revision !== generation || stopped || !next.firstElementChild) return;
+        const iframe = next.querySelector("iframe");
+        if (!iframe && !next.querySelector("button,[role=button]")) return;
+        insertion.disconnect();
+        if (iframe) iframe.addEventListener("load", swap, {once:true});
+        else requestAnimationFrame(() => requestAnimationFrame(swap));
+      }
+      insertion = new MutationObserver(watch);
+      insertion.observe(next, {childList:true, subtree:true});
+      clearTimeout(swapTimer);
+      swapTimer = setTimeout(() => {
+        if (!next.isConnected || stopped || revision !== generation) return;
+        insertion.disconnect();
+        next.remove();
+        if (!slot.querySelector(".rx-gsi-ready")) failed();
+      }, 10000);
+      watch();
     };
     status.textContent = "";
     draw();
@@ -429,6 +456,7 @@ export async function mountGoogle(
   function failed() {
     if (stopped || !target.isConnected) return;
     reset();
+    slot.removeAttribute("aria-busy");
     slot.replaceChildren();
     // Full-page login is available only via the explicit recovery link.
     const help = target.querySelector(".google-recovery");

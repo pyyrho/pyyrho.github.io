@@ -110,7 +110,7 @@ function card(tier, description, features, action, active) {
 }
 export function billingHelp() {
   return '<div class="plan-assistance"><p>Se o portal não abrir, peça o cancelamento ou o reembolso pelo atendimento. Informe o e-mail da conta e a data da compra. Nunca envie senhas, códigos ou números de cartão.</p>' +
-    '<a href="mailto:ph5652115@gmail.com?subject=Atendimento%20de%20assinatura">ph5652115@gmail.com</a> · <a href="./termos.html#cancelamento" target="_blank" rel="noopener">Prazos e condições</a></div>';
+    '<a href="mailto:revolutx.ai@gmail.com?subject=Atendimento%20de%20assinatura">revolutx.ai@gmail.com</a> · <a href="./termos.html#cancelamento" target="_blank" rel="noopener">Prazos e condições</a></div>';
 }
 export function planContents(user, data = null, error = "") {
   const ready = hasHostedEngine(),
@@ -154,7 +154,7 @@ export function planContents(user, data = null, error = "") {
     if (data.owner) status += control("sandbox", "Testar Stripe");
     if (data.linkRequired)
       status +=
-        '<p class="plan-return">Há dois acessos para o mesmo e-mail. Vincule-os em Conta e segurança antes de iniciar outra assinatura.</p>';
+        '<p class="plan-return">Há dois acessos para o mesmo e-mail. Vincule-os em <strong>Conta e segurança</strong> antes de iniciar outra assinatura.</p>';
     if (data.manage) status += control("portal", "Gerenciar assinatura");
   } else if (error)
     status =

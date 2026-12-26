@@ -252,7 +252,7 @@ export async function notifyReply(scope, thread, stillAway, type = "reply", work
   const reg = await navigator.serviceWorker.getRegistration("./");
   if (!reg?.active || !permitted()) return;
   const tag = "rx-reply-" + (working ? "working-" : "") + thread;
-  await reg.showNotification("Revolutx · " + categories[kind][working ? 0 : 1], {
+  await reg.showNotification("RevolutX · " + categories[kind][working ? 0 : 1], {
     body: working ? "Toque para acompanhar a conversa." : "Toque para ver o resultado.",
     tag, silent: working, data: { thread },
     icon: new URL("icon-192.png", reg.scope).href,

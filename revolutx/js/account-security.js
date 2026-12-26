@@ -21,7 +21,7 @@ const ordinary = (label, act, style = "outline") =>
 const emailField =
   '<label>E-mail<input type="email" name="email" inputmode="email" autocomplete="email" maxlength="254" required></label>';
 const current =
-  '<label>Senha atual do Revolutx<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>';
+  '<label>Senha atual do RevolutX<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>';
 const next =
   '<label>Nova senha<input type="password" name="next" autocomplete="new-password" minlength="10" maxlength="256" required><small>Use pelo menos 10 caracteres.</small></label><label>Repita a nova senha<input type="password" name="repeat" autocomplete="new-password" minlength="10" maxlength="256" required></label>';
 const hint =
@@ -32,7 +32,7 @@ const back = ordinary("Voltar", "security", "textlink");
 const help = (msg) => '<p class="help">' + msg + "</p>";
 const form = (content) =>
   '<form class="native-form rx-security">' + content + "</form>" + hint;
-const support = '<a href="mailto:ph5652115@gmail.com">Falar com o suporte</a>';
+const support = '<a href="mailto:revolutx.ai@gmail.com">Falar com o suporte</a>';
 function message(text) {
   const el = document.querySelector(".rx-account-result");
   if (el) el.textContent = text;
@@ -92,95 +92,149 @@ export function recoveryCard(show, code, title, exit) {
     }
   };
 }
+export function emailCode(show, email, signin) {
+  show(
+    "Entrar com código",
+    form(
+      '<div class="rx-identity"><small>E-mail da conta</small><strong>' + esc(email) + '</strong></div>' +
+      '<input type="hidden" name="email">' +
+      '<label>Código de 6 dígitos<input name="code" class="login-digits" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required></label>' +
+      action("Entrar") +
+      ordinary("Reenviar código", "resend-login") +
+      ordinary("Voltar ao login", "auth-login", "textlink"),
+    ),
+  );
+  const f = wire(async data => {
+    if (sending) return;
+    resend.disabled = true;
+    await signin("code-login", { email, code: data.code });
+    if (f.isConnected && Date.now() >= until) resend.disabled = false;
+  });
+  f.elements.email.value = email;
+  const resend = f.querySelector('[data-act="resend-login"]');
+  let until = 0, sending = false;
+  function countdown() {
+    if (!f.isConnected) return;
+    const left = Math.ceil((until - Date.now()) / 1000);
+    resend.textContent = left > 0 ? "Reenviar em " + left + " s" : "Reenviar código";
+    resend.disabled = left > 0;
+    if (left > 0) setTimeout(countdown, 1000);
+  }
+  async function request(e) {
+    e?.stopPropagation();
+    if (sending || resend.disabled) return;
+    sending = resend.disabled = true;
+    const submit = f.querySelector('[type="submit"]');
+    submit.disabled = true;
+    message("Solicitando o código…");
+    try {
+      await resetRequest("code-request", { email });
+      if (!f.isConnected) return;
+      message("Se a conta existir, use o último código enviado. Ele vale por 10 minutos.");
+      until = Date.now() + 60000;
+      countdown();
+      f.elements.code.value = "";
+      f.elements.code.focus();
+    } catch (err) {
+      if (f.isConnected) message(err.message || "Confira sua conexão e tente novamente.");
+      resend.disabled = false;
+    } finally {
+      sending = submit.disabled = false;
+    }
+  }
+  resend.onclick = request;
+  void request();
+}
+
 export function forgot(show, email = "") {
   const mail = hasRecoveryMail();
   show(
     "Recuperar senha",
-    help(
-      "Use o código que você guardou ao criar a conta ou em Conta e segurança. Se vinculou o Google, também pode entrar por ele e definir outra senha.",
-    ) +
-      form(
-        emailField +
-          (mail ? ordinary("Enviar código por e-mail", "send-recovery") : "") +
-          '<label>Código de recuperação<input name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" required maxlength="64"></label>' +
-          next +
-          action("Redefinir senha"),
-      ) +
+    '<div class="rx-reset">' +
+    form(
+      emailField +
+      '<div class="reset-method" role="group" aria-label="Confirmar identidade" hidden>' +
+        '<button type="button" aria-pressed="true">Com código</button>' +
+        '<button type="button" aria-pressed="false">Com Google</button>' +
+      '</div>' +
+      '<div class="reset-by-code">' +
+        '<label>Código de recuperação<input name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" required maxlength="64"></label>' +
+        (mail ? ordinary("Enviar código por e-mail", "send-recovery", "textlink") : "") +
+      '</div>' +
+      next +
+      action("Redefinir senha") +
       '<section id="rx-gmail-recover" hidden>' +
-      help(
-        "Sem código? Preencha os campos de nova senha e confirme o mesmo Gmail abaixo para redefini-la.",
-      ) +
-      '<div id="rx-reset-google"></div></section>' +
-      '<p class="rx-legal">Sem código? Em um aparelho conectado, abra Conta e segurança. ' +
-      support +
-      ". Nunca envie senhas ou códigos.</p>" +
-      ordinary("Voltar ao login", "auth-login", "textlink"),
+        help("Confirme o mesmo Gmail para salvar a nova senha.") +
+        '<div id="rx-reset-google"></div></section>',
+    ) +
+    '<details class="rx-legal"><summary>Precisa de ajuda?</summary>' +
+      '<p>Use o código salvo ao criar a conta ou gere outro em <strong>Conta e segurança</strong> em um aparelho conectado.</p>' +
+      '<p>Nunca compartilhe senhas ou códigos.</p>' + support + '</details>' +
+    ordinary("Voltar ao login", "auth-login", "textlink") + '</div>',
   );
-  const f = wire(async (data) => {
+  async function reset(data, proof) {
     checkNext(data);
     const result = await resetRequest("reset", {
-      email: data.email,
-      password: data.next,
-      code: data.code,
+      email: data.email, password: data.next, ...proof,
     });
-    recoveryCard(show, result.code, "Senha redefinida", "auth-login");
+    if (f.isConnected) recoveryCard(show, result.code, "Senha redefinida", "auth-login");
+  }
+  const f = wire(async data => {
+    if (!gmail.hidden) throw Error("Confirme sua conta pelo botão do Google.");
+    await reset(data, {code: data.code});
   });
   f.elements.email.value = email;
-  const gmail = document.querySelector("#rx-gmail-recover");
+  const gmail = f.querySelector("#rx-gmail-recover");
+  const methods = f.querySelector(".reset-method");
+  const [byCode, byGoogle] = methods.querySelectorAll("button");
   let mounted = false;
-  function offerGoogle() {
-    gmail.hidden = !/@gmail\.com$/i.test(f.elements.email.value.trim());
-    if (gmail.hidden || mounted) return;
+  function choose(useGoogle) {
+    methods.hidden = !/@gmail\.com$/i.test(f.elements.email.value.trim());
+    useGoogle = useGoogle && !methods.hidden;
+    message("");
+    byCode.setAttribute("aria-pressed", String(!useGoogle));
+    byGoogle.setAttribute("aria-pressed", String(useGoogle));
+    gmail.hidden = !useGoogle;
+    f.querySelector(".reset-by-code").hidden = useGoogle;
+    f.elements.code.disabled = useGoogle;
+    f.querySelector('[type="submit"]').hidden = useGoogle;
+    if (!useGoogle || mounted) return;
     mounted = true;
-    void mountGoogle(
-      gmail.querySelector("#rx-reset-google"),
-      async (credential) => {
-        for (const el of f.querySelectorAll('input:not([name="code"])'))
-          if (!el.reportValidity()) return;
-        const data = Object.fromEntries(new FormData(f));
-        try {
-          checkNext(data);
-          const result = await resetRequest("reset", {
-            email: data.email,
-            password: data.next,
-            credential,
-          });
-          recoveryCard(show, result.code, "Senha redefinida", "auth-login");
-        } catch (e) {
-          message(e.message);
-        }
-      },
-      false,
-    );
-  }
-  f.elements.email.addEventListener("input", offerGoogle);
-  offerGoogle();
-  const send = f.querySelector('[data-act="send-recovery"]');
-  if (send)
-    send.onclick = async (e) => {
-      e.stopPropagation();
-      if (!f.elements.email.reportValidity()) return;
-      send.disabled = true;
+    void mountGoogle(gmail.querySelector("#rx-reset-google"), async credential => {
+      if (!f.isConnected || gmail.hidden || !f.reportValidity()) return;
       try {
-        await resetRequest("recover", { email: f.elements.email.value });
-        if (f.isConnected)
-          message(
-            "Se houver uma conta com senha, o código chegará por e-mail e valerá por 15 minutos.",
-          );
-        setTimeout(() => {
-          send.disabled = false;
-        }, 60000);
-      } catch (error) {
-        if (f.isConnected) message(error.message);
-        send.disabled = false;
+        await reset(Object.fromEntries(new FormData(f)), {credential});
+      } catch (e) {
+        if (f.isConnected) message(e.message);
       }
-    };
+    }, false);
+  }
+  byCode.onclick = () => choose(false);
+  byGoogle.onclick = () => choose(true);
+  f.elements.email.addEventListener("input", () => choose(false));
+  choose(false);
+  const send = f.querySelector('[data-act="send-recovery"]');
+  if (send) send.onclick = async e => {
+    e.stopPropagation();
+    if (!f.elements.email.reportValidity()) return;
+    send.disabled = true;
+    const address = f.elements.email.value;
+    try {
+      await resetRequest("recover", { email: address });
+      if (f.isConnected && gmail.hidden && address === f.elements.email.value)
+        message("Se houver uma conta com senha, o código chegará por e-mail e valerá por 15 minutos.");
+      setTimeout(() => { send.disabled = false; }, 60000);
+    } catch (error) {
+      if (f.isConnected) message(error.message);
+      send.disabled = false;
+    }
+  };
 }
 export function linkDialog(show, credential, signin, allowSeparate = true) {
   show(
     "Vincular acessos",
     help(
-      "Já existe uma conta com esse e-mail. Confirme a senha do Revolutx para reunir as conversas sincronizadas, manter a assinatura e entrar pelos dois métodos.",
+      "Já existe uma conta com esse e-mail. Confirme a senha do RevolutX para reunir as conversas sincronizadas, manter a assinatura e entrar pelos dois métodos.",
     ) +
       help(
         "A foto e as preferências do perfil Google já configuradas têm prioridade. Sincronize outros aparelhos antes de unir as contas. As sessões anteriores serão encerradas.",
@@ -295,7 +349,7 @@ export async function securityPanel(show, signin, deleted, changed) {
         help(
           "Escolha a conta Google de " +
             esc(info.email) +
-            ". Em seguida, confirme a senha do Revolutx.",
+            ". Em seguida, confirme a senha do RevolutX.",
         ) +
           '<div id="rx-link-google"></div>' +
           hint,
@@ -328,7 +382,7 @@ export async function securityPanel(show, signin, deleted, changed) {
             ? "A exclusão é permanente. Ela remove o perfil, as conversas, as memórias e as preferências da conta. Se quiser uma cópia, exporte seus dados em Configurações antes. Uma assinatura ativa precisa ser encerrada primeiro."
             : act === "password"
               ? "A alteração encerra suas outras sessões e gera um novo código de recuperação."
-              : "Guarde o novo código fora do Revolutx. O anterior será invalidado.",
+              : "Guarde o novo código fora do RevolutX. O anterior será invalidado.",
       ) +
         form(
           (act === "password" ? next : "") +

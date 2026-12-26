@@ -1,6 +1,12 @@
-# Revolutx Studio
+# RevolutX Studio
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
+
+## Novidades da versão 13.4
+
+O aviso de troca de plano ocupa a altura do texto. A aba segura do Android usa o raio aceito pela biblioteca e pode recorrer ao navegador padrão. A tela de recuperação separa código e Gmail. O atendimento usa revolutx.ai@gmail.com. O endereço de atendimento não concede acesso de proprietário.
+
+Para ativar **Receber código por e-mail**, configure o segredo RESEND_API_KEY e o remetente RECOVERY_FROM de um domínio verificado no Resend. Use LOGIN_CODE_SECRET como segredo independente opcional para autenticar os códigos. Sem ele, o serviço usa a chave do provedor. Confirme emailLogin e recoveryEmail em /api/status e teste a entrega com uma conta própria antes de anunciá-la. O código de entrada para uma conta existente vale 10 minutos e admite cinco tentativas. Há intervalo de um minuto entre envios e limite de cinco envios em 15 minutos. Somente o último código vale. O login por código não redefine a senha nem concede acesso de proprietário.
 
 ## Novidades da versão 13.3
 
@@ -10,7 +16,7 @@ No Android, o menu lateral ocupa a altura disponível até a área de gestos do 
 
 ### Alterações da versão 13.2
 
-Na tela de entrada, escolha Google ou avance com seu e-mail para ver o campo de senha. O formulário do Revolutx aceita capturas de tela. Evite mostrar senhas durante uma gravação. O Android ou o Google podem ocultar janelas sob controle próprio.
+Na tela de entrada, escolha Google ou avance com seu e-mail para ver o campo de senha. O formulário do RevolutX aceita capturas de tela. Evite mostrar senhas durante uma gravação. O Android ou o Google podem ocultar janelas sob controle próprio.
 
 Se o seletor do Android fechar sem confirmar a conta, a opção **Continuar em aba segura** abre uma aba do navegador após um toque. O retorno usa o mesmo código temporário de uso único. Verifique em **Google Auth Platform → Clientes** se o projeto do cliente Web contém o aplicativo Android `app.revolutx.android` com o SHA-1 `98:DD:CA:A8:B6:74:F3:D4:2B:C1:6A:76:BF:73:E8:A8:AD:31:C9:EB` do APK distribuído neste repositório. Não confunda o certificado de assinatura de distribuição com o de depuração.
 
@@ -83,7 +89,7 @@ Dentro do computador do projeto, use **Prévia**, **Código** e **Terminal**. Ex
 
 A prévia local exibe HTML e CSS estáticos. O terminal interpreta comandos limitados aos arquivos abertos. Python básico roda isolado. Java, React, servidores, integrações com sistemas privados e publicação de sites requerem um ambiente externo. A execução não representa uma máquina virtual remota nem uma tarefa autônoma permanente.
 
-Durante a criação, o chat mostra o arquivo em andamento, o número de linhas e a última gravação confirmada no aparelho. Ao fechar a aba ou o aplicativo durante a geração, abra **Projetos** no mesmo perfil e aparelho. Se houver um rascunho interrompido, abra-o. Com a conta Revolutx, tente primeiro **Recuperar resposta** quando o botão estiver disponível. Se o servidor já tiver concluído o pedido e ainda guardar a resposta, ela volta sem nova geração, inclusive com a cota esgotada. A cópia temporária expira em até 15 minutos. Se o pedido ainda estiver em andamento, tente recuperar mais tarde.
+Durante a criação, o chat mostra o arquivo em andamento, o número de linhas e a última gravação confirmada no aparelho. Ao fechar a aba ou o aplicativo durante a geração, abra **Projetos** no mesmo perfil e aparelho. Se houver um rascunho interrompido, abra-o. Com a conta RevolutX, tente primeiro **Recuperar resposta** quando o botão estiver disponível. Se o servidor já tiver concluído o pedido e ainda guardar a resposta, ela volta sem nova geração, inclusive com a cota esgotada. A cópia temporária expira em até 15 minutos. Se o pedido ainda estiver em andamento, tente recuperar mais tarde.
 
 Para gerar o restante de um projeto, toque em **Continuar projeto** ou envie “Continue de onde parou”. Cada retomada usa uma mensagem disponível e mantém a pesquisa externa desligada para o rascunho. Se preferir, abra **Continuar em etapas** e escolha **Usar até 3 mensagens**. A opção vale só para essa retomada. Uma nova etapa só começa se o arquivo ainda estiver incompleto, houver progresso e a conversa continuar visível. A cota, uma falha ou o comando de parar interrompem a sequência. Se a cota terminar, aguarde a renovação indicada na conta. A tarefa não continua sozinha com o aplicativo fechado.
 
@@ -142,7 +148,7 @@ As dependências opcionais, suas versões, URLs e resumos de integridade ficam e
 
 ## Atualizar a versão web instalada pelo navegador
 
-No mesmo navegador usado na instalação, abra [Atualizar o Revolutx](https://pyyrho.github.io/revolutx/atualizar.html). Quando aparecer a confirmação, feche a janela anterior em aplicativos recentes e abra o ícone de novo. No próprio aplicativo, **Configurações → Geral → Versão do aplicativo** mostra a versão e permite verificar atualizações. A atualização substitui os arquivos da interface e mantém o banco local, as preferências, o rascunho e a sessão.
+No mesmo navegador usado na instalação, abra [Atualizar o RevolutX](https://pyyrho.github.io/revolutx/atualizar.html). Quando aparecer a confirmação, feche a janela anterior em aplicativos recentes e abra o ícone de novo. No próprio aplicativo, **Configurações → Geral → Versão do aplicativo** mostra a versão e permite verificar atualizações. A atualização substitui os arquivos da interface e mantém o banco local, as preferências, o rascunho e a sessão.
 
 Cada resposta traz **Copiar**, **Compartilhar** e **Mais opções**. **Ouvir** depende da síntese de voz do navegador. **Fontes** aparece apenas com referências válidas daquela resposta. Em aparelhos sem compartilhamento nativo, use a cópia do texto ou baixe a arte para enviar pelo aplicativo de sua escolha.
 
@@ -258,7 +264,7 @@ Para desenvolvimento, abra um servidor HTTP dentro da pasta, por exemplo com `py
 
 O chat usa o Worker desde a primeira mensagem. Em caso de indisponibilidade, chave recusada ou cota esgotada antes da resposta, o Essencial tenta Gemini, Groq 20B e Workers AI com Gemma 4 26B, nessa ordem. O Prisma tenta Groq 120B, Gemini com raciocínio alto e Workers AI com Llama 3.3 70B. Uma solicitação pode passar por mais de um provedor e consumir no máximo uma mensagem do plano. Se a transmissão já começou, o Worker evita repetir o pedido. O processamento acontece no servidor. Visitantes compartilham a cota de sua conexão. O cadastro com e-mail e senha cria um espaço de conta com cota própria. A sessão volta ao reabrir o app no mesmo endereço enquanto o armazenamento do navegador estiver disponível. Sair encerra o acesso naquele dispositivo. Para usar Google e senha no mesmo perfil, confirme os dois acessos em Conta e segurança. O login via senha não concede os privilégios de proprietário. Contas antigas do Puter continuam separadas.
 
-1. Abra [Clientes no Google Auth Platform](https://console.cloud.google.com/auth/clients) e selecione um projeto. Na configuração inicial, informe **Revolutx**, seu e-mail de suporte e o público **Externo**. Em **Clientes → Criar cliente**, escolha **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione separadamente `https://pyyrho.github.io` e `https://revolutx-studio.isabellesophi77.workers.dev`. Para outra hospedagem, acrescente também a origem exata dela.
+1. Abra [Clientes no Google Auth Platform](https://console.cloud.google.com/auth/clients) e selecione um projeto. Na configuração inicial, informe **RevolutX**, seu e-mail de suporte e o público **Externo**. Em **Clientes → Criar cliente**, escolha **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione separadamente `https://pyyrho.github.io` e `https://revolutx-studio.isabellesophi77.workers.dev`. Para outra hospedagem, acrescente também a origem exata dela.
 2. Copie o **ID do cliente** terminado em `.apps.googleusercontent.com`. Em **Cloudflare → Workers & Pages → revolutx-studio → Configurações → Variáveis e segredos → Produção**, adicione `GOOGLE_CLIENT_ID` como texto e implante. Reabra a tela de entrada do app. A conta com senha já funciona independentemente desse botão.
 3. Para vídeo, abra [AI Gateway da Vercel](https://vercel.com/ai-gateway), selecione sua equipe e crie uma chave em **API Keys**. No mesmo painel do Worker, adicione `AI_GATEWAY_API_KEY` como **Secret** e implante. A opção **Criar vídeo** aparece no menu **+**. O vídeo usa Wan 2.7, formato horizontal ou vertical e quatro segundos de duração. O [Wan 2.7](https://vercel.com/ai-gateway/models/alibaba/wan-v2.7-t2v) exige créditos comprados. Defina um limite de gasto na chave antes de ativar o serviço para o público. O custo fica com a equipe da Vercel, inclusive no Essencial, que permite um pedido por dia. Prisma e Ápice permitem dois por dia. A disponibilidade depende do saldo e os links de reprodução podem expirar.
 
@@ -280,15 +286,15 @@ O manifesto inclui ícones e atalhos. No Android e no computador, use a opção 
 
 Em Personalização, a área Aparência reúne os temas Claro, Escuro, Sistema, Galáxia, Ciano e Oceano, o acabamento, a tipografia, o espaçamento e a largura da conversa. Conversa permite escolher tom, nível de detalhe, nome preferido, instruções e modo inicial. Comportamento controla página inicial, abertura 3D, animações, tecla de envio, rolagem e títulos recentes. As preferências pertencem ao perfil ativo. A configuração de movimento reduzido do sistema tem prioridade.
 
-## Ativar os planos Revolutx
+## Ativar os planos RevolutX
 
 O site continua no GitHub Pages ou no Netlify. O backend roda em um Cloudflare Worker com um Durable Object SQLite por conta. A Stripe cuida da assinatura mensal. As chaves são usadas apenas no servidor.
 
 | Plano | Uso diário por conta | Motor no servidor | Preço |
 | --- | ---: | --- | --- |
-| Revolutx Essencial | 30 mensagens | Gemini 3.5 Flash Lite, respostas rápidas | Grátis |
-| Revolutx Prisma | 90 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
-| Revolutx Ápice | 180 mensagens no total | Gemini 4 Hydrogen, raciocínio alto e extra em problemas formais | R$ 50 por mês |
+| RevolutX Essencial | 30 mensagens | Gemini 3.5 Flash Lite, respostas rápidas | Grátis |
+| RevolutX Prisma | 90 mensagens no total | GPT OSS 120B pela Groq, raciocínio alto | R$ 20 por mês |
+| RevolutX Ápice | 180 mensagens no total | Gemini 4 Hydrogen, raciocínio alto e extra em problemas formais | R$ 50 por mês |
 
 O Ápice usa a mesma chave Google e recorre ao GPT OSS 120B pela Groq em caso de indisponibilidade, com Workers AI como última reserva. O catálogo do modelo aparece como `apex` em `/api/status?verify=1`. A cota de cada conta é independente dos limites compartilhados dos provedores.
 
@@ -320,7 +326,7 @@ Mantenha chaves fora do repositório, de capturas de tela e de mensagens. Se alg
 
 ### Configurar as assinaturas
 
-1. Na [Stripe](https://dashboard.stripe.com/products), crie o produto **Revolutx Prisma** com um único preço recorrente fixo de **BRL 20,00 a cada mês**. Crie outro preço mensal de **BRL 50,00** para o **Revolutx Ápice**. Copie o identificador de cada preço, que começa com `price_`.
+1. Na [Stripe](https://dashboard.stripe.com/products), crie o produto **RevolutX Prisma** com um único preço recorrente fixo de **BRL 20,00 a cada mês**. Crie outro preço mensal de **BRL 50,00** para o **RevolutX Ápice**. Copie o identificador de cada preço, que começa com `price_`.
 2. Nas mesmas configurações do Worker, adicione `STRIPE_SECRET_KEY` com a chave de servidor da Stripe e `STRIPE_PRICE_ID` para o valor de R$ 20. Adicione `STRIPE_APEX_PRICE_ID` para o valor de R$ 50. O ambiente público exige credenciais de produção. O Worker confere moeda, valor, periodicidade e quantidade. Salve e publique os segredos.
 3. Ative o [portal do cliente](https://dashboard.stripe.com/settings/billing/portal). Habilite o gerenciamento de pagamento e o cancelamento ao final do período. Mantenha mudanças de produto, descontos e quantidade desativados para os dois planos.
 4. Abra **Planos e uso** no site. O botão do plano escolhido direciona o cliente ao checkout hospedado pela Stripe. A assinatura fica ativa depois que o servidor verifica o pagamento. O portal permite consultar cobranças e cancelar a renovação.
@@ -335,7 +341,7 @@ Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 d
 
 A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 90 ou 180 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio.
 
-Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta Revolutx.
+Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta RevolutX.
 
 A página de planos e cada solicitação à IA consultam o estado da assinatura no servidor. Para clientes com cobrança, o Worker verifica na Stripe a assinatura, o preço e a cobrança quitada do período. Essa implementação dispensa webhook. Voltar do checkout ou alterar o armazenamento do navegador não libera acesso. Uma falha de verificação interrompe a operação e permite tentar de novo. Uma falha no provedor de IA preserva a cota da conta. Os limites do estúdio são tetos por conta e dependem também da disponibilidade dos provedores.
 
@@ -343,7 +349,7 @@ Para executar os testes de quota, pagamentos e integração com respostas simula
 
 ## Créditos
 
-O emblema foi fornecido pela pessoa responsável pelo Revolutx. A abertura e a escultura metálica seguem seu contorno. Manrope está disponível sob a SIL Open Font License em `fonts/OFL.txt`.
+O emblema foi fornecido pela pessoa responsável pelo RevolutX. A abertura e a escultura metálica seguem seu contorno. Manrope está disponível sob a SIL Open Font License em `fonts/OFL.txt`.
 
 ## Segurança da conta na versão 10.2
 

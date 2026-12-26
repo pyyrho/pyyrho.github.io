@@ -1,4 +1,4 @@
-"""Revolutx companions. Render with Blender 4.3 in background mode.
+"""RevolutX companions. Render with Blender 4.3 in background mode.
 One transparent orthographic sheet per finish, in two rows of three characters.
 Rebuild with blender -b -t 6 -P companions.py -- <output-directory> all 384
 """

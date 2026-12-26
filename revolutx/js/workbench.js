@@ -431,7 +431,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
               "</span><span><strong>" +
               formats[m.projectKind].name +
               " · " +
-              (m.manual ? "Edição local" : "Revolutx") +
+              (m.manual ? "Edição local" : "RevolutX") +
               (i === 0 ? " · Mais recente" : "") +
               "</strong><small>" +
               date(m.time) +

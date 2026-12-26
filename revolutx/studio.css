@@ -192,7 +192,7 @@ html[data-android] body:not(.chat-screen) .shell {
   box-sizing:border-box;
   padding-bottom:var(--native-dock,67px);
 }
-html[data-android] body:not(.chat-screen) #toast {bottom:calc(var(--native-dock,67px) + 16px)}
+html[data-android] body:not(.chat-screen):where(:not(:has(.compact-compose))) #toast {bottom:calc(var(--native-dock,67px) + 16px)}
 @media(min-width:736px) {
   html[data-android] body:not(.chat-screen) #sidebar {bottom:var(--native-dock,67px)}
 }
@@ -204,7 +204,7 @@ body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {a
   .chat-screen .messages {touch-action:pan-y pinch-zoom}
   .msg-text :is(pre,table,.katex-display),.prefs-nav {touch-action:pan-x pan-y pinch-zoom}
   .shell:has(#mobile-dock:not(:empty)) #main {max-width:100%}
-  :root:not([data-android]) body:not(.chat-screen) #toast {bottom:calc(76px + env(safe-area-inset-bottom))}
+  :root:not([data-android]) body:not(.chat-screen):where(:not(:has(.compact-compose))) #toast {bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 
 /* One source picker for photos and documents. The OS owns photo access. */
@@ -384,3 +384,38 @@ html[data-android] body:not(.chat-screen) #sidebar .side-bottom {padding-bottom:
   .hub-tile {padding:12px;min-height:97px;font-size:.935rem}
   .hub-tile span {width:35px;height:35px;border-radius:12px}
 }
+
+/* Account tasks share the palette, while leaving navigation and motion alone. */
+#dialog .password-options {flex-wrap:wrap}
+#dialog [data-act="email-code"] {width:100%;min-height:44px}
+#dialog .rx-reset {display:grid;gap:12px;min-width:0}
+#dialog .rx-reset .rx-security {gap:14px}
+#dialog .rx-reset label {color:var(--text);font-weight:650}
+#dialog .rx-reset input,#dialog input.login-digits {
+  min-width:0;min-height:46px;background:var(--field);border-radius:13px;
+  padding:10px 13px;font-size:1rem;font-weight:500
+}
+#dialog .rx-reset small {color:var(--soft);font-weight:450}
+#dialog .rx-reset .rx-legal {margin:0;padding-top:12px}
+#dialog .rx-reset .rx-legal summary {font-size:.91rem;cursor:pointer;color:var(--text);font-weight:650}
+#dialog .rx-reset .rx-legal p {margin:8px 0}
+#dialog .reset-method {display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;background:var(--field);border-radius:16px}
+#dialog .reset-method button {
+  background:transparent;min-height:40px;padding:6px;border:1px solid transparent;
+  font-size:.88rem;font-weight:650;color:var(--soft);border-radius:12px
+}
+#dialog .reset-method button[aria-pressed=true] {background:var(--surface);color:var(--brand-ink);border-color:var(--line)}
+#dialog .rx-security [hidden],#dialog .password-options [hidden] {display:none}
+#dialog .rx-reset .textlink,#dialog .rx-security [data-act="auth-login"] {color:var(--brand-ink);min-height:40px;font-weight:650}
+#dialog #rx-gmail-recover {display:grid;gap:12px;text-align:center;min-width:0}
+#dialog #rx-gmail-recover[hidden] {display:none}
+#rx-reset-google {max-width:400px;width:100%;min-width:0;margin:auto}
+#dialog input.login-digits {font-size:1.4rem;letter-spacing:.32em;font-variant-numeric:tabular-nums;text-align:center}
+#dialog .rx-identity strong {overflow-wrap:anywhere}
+#dialog .rx-account-result:not(:empty) {margin:8px 0;font-size:.9rem;line-height:1.5}
+#dialog .rx-legal a,#dialog .rx-security a,#dialog .rx-legal strong,#dialog [data-act="security"],
+.settings-list .rx-links a,.plan-fine a,.plan-assistance a,.google-page main p a {
+  color:var(--brand-ink,var(--text));font-weight:700;text-underline-offset:.22em
+}
+#dialog:has(#auth-form) .rx-legal a {font-size:.89rem;text-decoration:underline}
+#dialog [data-act="continue-payment"],.plan-card footer button.primary {font-weight:750;min-height:46px}

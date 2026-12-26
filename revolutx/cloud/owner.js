@@ -14,7 +14,7 @@ export async function verifiedOwner(sql, env, request) {
     .toArray()[0];
   if (!profile?.email) return false;
   if (
-    profile.verifier &&
+    // Passwordless e-mail sessions are never proof of Google sign-in.
     !sql
       .exec(
         "SELECT 1 FROM google_sessions WHERE hash=?",

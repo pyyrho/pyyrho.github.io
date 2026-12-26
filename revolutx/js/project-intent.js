@@ -85,7 +85,7 @@ export function quizInChat(prompt) {
 // All versions of the editor use the attachment marker. The legacy format
 // must pass the same entitlement check as the structured field.
 export function projectRequested(content, creation) {
-  if (creation || /Anexo de texto · Editor de projetos|O usuário abriu o editor de projetos do Revolutx/i.test(content)) return true;
+  if (creation || /Anexo de texto · Editor de projetos|O usuário abriu o editor de projetos do RevolutX/i.test(content)) return true;
   const prompt = content.split("\n\nAnexo de texto ·", 1)[0];
   const type=detectProject(prompt);
   return Boolean(type && !(type==="mini" && quizInChat(prompt)));

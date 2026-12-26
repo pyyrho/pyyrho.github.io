@@ -31,7 +31,7 @@ final class LaunchCover extends FrameLayout {
     mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     motion = animate ? (AnimatedVectorDrawable) mark.getDrawable() : null;
     addView(mark, new LayoutParams(-2, -2, Gravity.CENTER));
-    setContentDescription(animate ? "Abrindo o Revolutx. Toque para pular a animação." : "Abrindo o Revolutx");
+    setContentDescription(animate ? "Abrindo o RevolutX. Toque para pular a animação." : "Abrindo o RevolutX");
     setClickable(true);
     if (animate) setOnClickListener(v -> {
       earliest = 0;

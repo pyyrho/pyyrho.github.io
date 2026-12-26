@@ -50,7 +50,7 @@ public final class UpdateJob extends JobService {
       NotificationManager manager = c.getSystemService(NotificationManager.class);
       if (!manager.areNotificationsEnabled()) return;
       NotificationChannel channel = new NotificationChannel(CHANNEL,"Atualizações",NotificationManager.IMPORTANCE_DEFAULT);
-      channel.setDescription("Avisa quando uma nova versão do Revolutx está disponível.");
+      channel.setDescription("Avisa quando uma nova versão do RevolutX está disponível.");
       manager.createNotificationChannel(channel);
       if (manager.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) return;
       Intent tap = new Intent(c,StudioActivity.class).setAction("app.revolutx.android.CHECK_UPDATE")
@@ -59,7 +59,7 @@ public final class UpdateJob extends JobService {
       Notification notification = new Notification.Builder(c,CHANNEL)
         .setSmallIcon(R.drawable.notification)
         .setColor(0xff5546c9)
-        .setContentTitle("Revolutx · Atualização disponível")
+        .setContentTitle("RevolutX · Atualização disponível")
         .setContentText("A versão " + version + " está disponível. Toque para conferir.")
         .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build();
       manager.notify(ID,notification);
@@ -126,7 +126,7 @@ public final class UpdateJob extends JobService {
           if(current==completed){current=null;jobFinished(params,false);}
         });
       }
-    },"Revolutx-update");
+    },"RevolutX-update");
     current=worker;
     worker.start();
     return true;

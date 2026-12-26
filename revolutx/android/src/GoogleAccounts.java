@@ -36,13 +36,17 @@ final class GoogleAccounts {
           new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
             @Override
             public void onResult(GetCredentialResponse result) {
+              if (signal.isCanceled()) return;
               Credential value = result.getCredential();
               String type = value.getType();
               if (value instanceof CustomCredential
                   && (GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(type)
                       || GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL.equals(type))) {
                 try {
-                  String token = GoogleIdTokenCredential.createFrom(value.getData()).getIdToken();
+                  GoogleIdTokenCredential googleToken = value instanceof GoogleIdTokenCredential
+                      ? (GoogleIdTokenCredential) value
+                      : GoogleIdTokenCredential.createFrom(value.getData());
+                  String token = googleToken.getIdToken();
                   if (nonce.equals(tokenNonce(token))) {
                     reply.finish("ok", token);
                     return;

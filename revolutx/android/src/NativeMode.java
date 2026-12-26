@@ -146,7 +146,7 @@ final class NativeMode {
         release = latest.optString("versionName");
         updateNotice();
       });
-    }, "Revolutx-light-release").start();
+    }, "RevolutX-light-release").start();
   }
 
   private void capture() {
@@ -163,7 +163,7 @@ final class NativeMode {
     body.removeAllViews();
     LinearLayout bar = new LinearLayout(a);
     bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.addView(text("Revolutx", 23, true), new LinearLayout.LayoutParams(0, -2, 1));
+    bar.addView(text("RevolutX", 23, true), new LinearLayout.LayoutParams(0, -2, 1));
     bar.addView(
         button(
             "Estúdio completo",
@@ -186,7 +186,7 @@ final class NativeMode {
             }));
     body.addView(bar);
     update = button("", true, () -> new android.app.AlertDialog.Builder(a)
-        .setTitle("Revolutx " + release)
+        .setTitle("RevolutX " + release)
         .setMessage("Salve os rascunhos antes de instalar. O aplicativo vai verificar o APK antes de salvar. Confirme a atualização ao abrir o arquivo.")
         .setNegativeButton("Agora não", null)
         .setPositiveButton("Baixar APK", (d, w) -> a.downloadRelease(release))
@@ -241,7 +241,7 @@ final class NativeMode {
           button(
               "Salvar no aparelho",
               true,
-              () -> a.saveText("Revolutx." + ext[kind], edit.getText().toString())));
+              () -> a.saveText("RevolutX." + ext[kind], edit.getText().toString())));
     } else {
       if (token.isEmpty()) {
         body.addView(text("Entrar na conversa", 21, true));
@@ -287,7 +287,7 @@ final class NativeMode {
         body.addView(text("Conversa temporária · Cota normal do plano", 14, false));
         for (JSONObject message : history) {
           boolean reply = message.optString("role").equals("assistant");
-          body.addView(text(reply ? "Revolutx" : "Você", 15, true));
+          body.addView(text(reply ? "RevolutX" : "Você", 15, true));
           String s = message.optString("content");
           TextView label = text(s, 16, false);
           label.setTextIsSelectable(true);
@@ -451,7 +451,7 @@ final class NativeMode {
                           .put("role", "system")
                           .put(
                               "content",
-                              "Você é o Revolutx no modo leve Android, com conversa em texto e"
+                              "Você é o RevolutX no modo leve Android, com conversa em texto e"
                                   + " pesquisa. Responda em português se não houver pedido em outro"
                                   + " idioma. Não alegue acesso a arquivos ou ferramentas do editor"
                                   + " neste modo."));

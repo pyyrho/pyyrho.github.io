@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
-  <title>Atualizar no Android · Revolutx</title>
+  <title>Atualizar no Android · RevolutX</title>
   <link rel="icon" href="./icon.svg">
   <style>
     @font-face{font-family:Manrope;src:url(./fonts/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
@@ -40,34 +40,34 @@
 </head>
 <body>
 <main>
-  <header><img src="./icon-192.png" width="40" height="40" alt="">Revolutx</header>
+  <header><img src="./icon-192.png" width="40" height="40" alt="">RevolutX</header>
   <h1>Atualizar no Android</h1>
   <p id="version" role="status">Conferindo a versão mais recente…</p>
   <div id="transfer"></div>
   <section id="instructions">
     <ol>
       <li>Toque em <b>Baixar e verificar APK</b>. Aguarde a conferência e toque em <b>Salvar</b>.</li>
-      <li>Abra <b>Meus Arquivos → Downloads</b> e toque no arquivo <strong id="file">Revolutx</strong>.</li>
+      <li>Abra <b>Meus Arquivos → Downloads</b> e toque no arquivo <strong id="file">RevolutX</strong>.</li>
       <li>Confirme em <b>Atualizar</b>. No primeiro uso, escolha <b>Instalar</b>.</li>
     </ol>
     <aside>Mantenha o aplicativo instalado para preservar os dados locais. Se a assinatura não corresponder, interrompa a instalação.</aside>
     <details id="verify" hidden><summary>Conferir o arquivo</summary><p>SHA-256 da versão publicada</p><code id="hash"></code></details>
     <details><summary>O download não apareceu?</summary>
       <p>Confira o menu de três pontos do Chrome e abra Downloads. Se o arquivo não estiver lá, tente outro navegador ou o endereço alternativo.</p>
-      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-13.3.apk">Baixar direto do repositório</a>
+      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-13.4.apk">Baixar direto do repositório</a>
     </details>
   </section>
-  <footer><a href="https://pyyrho.github.io/revolutx/">Abrir o Revolutx na web ↗</a></footer>
+  <footer><a href="https://pyyrho.github.io/revolutx/">Abrir o RevolutX na web ↗</a></footer>
 </main>
 <script type="module">
   const byId = id => document.getElementById(id);
   const status = byId("version");
   try {
-    const api = await import("./js/distribution.js?rx=13.3");
+    const api = await import("./js/distribution.js?rx=13.4");
     if (api.platform(navigator) === "ios") {
       document.querySelector("h1").textContent = "Instalar no iPhone ou iPad";
       byId("instructions").hidden = true;
-      status.textContent = "Abra o Revolutx na web pelo Safari. Em Compartilhar, escolha Adicionar à Tela de Início e confirme em Adicionar.";
+      status.textContent = "Abra o RevolutX na web pelo Safari. Em Compartilhar, escolha Adicionar à Tela de Início e confirme em Adicionar.";
     } else {
       const info = await api.androidRelease();
       const size = (info.bytes / 1e6).toLocaleString("pt-BR",{maximumFractionDigits:2});

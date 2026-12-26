@@ -27,7 +27,7 @@ const pending = () =>
   fail(
     409,
     "link_required",
-    "Este e-mail já tem uma conta com senha. Confirme a senha do Revolutx para unir as contas.",
+    "Este e-mail já tem uma conta com senha. Confirme a senha do RevolutX para unir as contas.",
   );
 const get = (sql, key) =>
   sql.exec("SELECT value FROM identity_meta WHERE name=?", key).toArray()[0]
@@ -62,7 +62,7 @@ const actualOwner = (a) => a.ctx.id.toString();
 function invalidate(sql) {
   for (const table of ["sessions", "google_sessions", "credentials_window"])
     sql.exec("DELETE FROM " + table);
-  for (const k of ["reset", "recovery", "resetTries"]) set(sql, k, null);
+  for (const k of ["reset", "recovery", "resetTries", "loginOtp", "loginSends"]) set(sql, k, null);
 }
 async function replacePassword(a, password) {
   if (!validPassword(password))
@@ -102,6 +102,11 @@ async function sendCode(a, email) {
     sent: now,
   });
   set(sql, "reset", challenges);
+  await deliver(a, email, "reset", challenges, "Redefinição de senha do RevolutX",
+    "Seu código de recuperação é " + code + ". Ele vale por 15 minutos.");
+}
+
+async function deliver(a, email, key, record, subject, text) {
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -114,20 +119,68 @@ async function sendCode(a, email) {
       body: JSON.stringify({
         from: a.env.RECOVERY_FROM,
         to: [email],
-        subject: "Redefinição de senha do Revolutx",
-        text:
-          "Seu código de uso único é " +
-          code +
-          ". Ele vale por 15 minutos. Digite-o apenas no Revolutx. Se não solicitou, ignore este e-mail. O suporte nunca pede esse código.",
+        reply_to: "revolutx.ai@gmail.com",
+        subject,
+        text: text + " Digite-o apenas no RevolutX. Se não solicitou, ignore este e-mail. Nunca compartilhe o código.",
       }),
     });
     if (!res.ok) throw Error();
   } catch {
-    if (get(sql, "reset") === challenges) set(sql, "reset", null);
-    console.warn(
-      "Falha no envio da recuperação. Confira o remetente e o serviço de e-mail.",
-    );
+    const sql = sqlOf(a);
+    if (get(sql, key) === record) set(sql, key, null);
+    console.warn("Falha no envio de código. Confira o remetente e o serviço de e-mail.");
   }
+}
+
+function loginDigits() {
+  const value = new Uint32Array(1);
+  do crypto.getRandomValues(value);
+  while (value[0] >= 4294000000);
+  return String(value[0] % 1000000).padStart(6, "0");
+}
+
+// A database snapshot alone must not allow enumeration of a short code.
+async function loginProof(env, email, sent, code) {
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw", bytes.encode(env.LOGIN_CODE_SECRET || env.RESEND_API_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC", key, bytes.encode(JSON.stringify(["rx-login-v1", email, sent, code])),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(signature)));
+}
+
+async function emailLogin(a, form, requestCode) {
+  if (!mailReady(a.env)) fail(503, "mail", "Envio indisponível. Use sua senha ou o Google.");
+  const sql = sqlOf(a), now = Date.now(), { email, code } = form;
+  const known = personOf(sql)?.email === email;
+  if (requestCode) {
+    const sends = JSON.parse(get(sql, "loginSends") || "[]").filter(t => t > now - 900000);
+    if (known && sends.length < 5 && !sends.some(t => t > now - 60000)) {
+      const digits = loginDigits();
+      const record = JSON.stringify({
+        sent: now, tries: 0, proof: await loginProof(a.env, email, now, digits),
+      });
+      set(sql, "loginSends", JSON.stringify([...sends, now]));
+      set(sql, "loginOtp", record);
+      a.ctx.waitUntil(deliver(a, email, "loginOtp", record, "Código de entrada no RevolutX",
+        "Seu código de entrada é " + digits + ". Ele vale por 10 minutos e só pode ser usado uma vez."));
+    }
+    return Response.json({ ok: true });
+  }
+  const otp = JSON.parse(get(sql, "loginOtp") || "null");
+  const deny = () => fail(401, "credentials", "Código inválido ou expirado. Confira o último e-mail recebido.");
+  if (!known || !otp || otp.sent <= now - 600000 || otp.tries >= 5) return deny();
+  if (!/^\d{6}$/.test(code) || otp.proof !== await loginProof(a.env, email, otp.sent, code)) {
+    set(sql, "loginOtp", ++otp.tries >= 5 ? null : JSON.stringify(otp));
+    return deny();
+  }
+  // Account.fetch serializes auth operations, including concurrent submissions.
+  if (!get(sql, "loginOtp")) return deny();
+  set(sql, "loginOtp", null);
+  return createSession(sql, form.id, false);
 }
 async function recover(a, form) {
   const sql = sqlOf(a),
@@ -487,6 +540,8 @@ export async function authAction(a, request, action) {
       headers: { "X-RX-Route": get(sql, "target") },
     });
   }
+  if (action === "code-request" || action === "code-login")
+    return emailLogin(a, form, action === "code-request");
   if (action === "recover") {
     if (!mailReady(a.env))
       fail(
@@ -558,6 +613,7 @@ export async function securityAction(a, request) {
     );
     sql.exec("DELETE FROM sessions WHERE hash<>?", key);
     sql.exec("DELETE FROM google_sessions WHERE hash<>?", key);
+    set(sql, "loginOtp", null);
     return Response.json({ revoked: true });
   }
   if (action === "password") {

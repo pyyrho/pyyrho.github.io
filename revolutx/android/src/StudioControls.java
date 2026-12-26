@@ -323,7 +323,15 @@ final class StudioControls {
     return e;
   }
 
-  void login(boolean register, boolean google) {
+  private Button emailCode;
+
+  void enableLoginMail() {
+    if (emailCode == null || auth == null) return;
+    emailCode.setEnabled(true);
+    if (Boolean.TRUE.equals(emailCode.getTag())) emailCode.setVisibility(View.VISIBLE);
+  }
+
+  void login(boolean register, boolean google, boolean mail) {
     dismissLogin();
     LinearLayout card = linear(true);
     View handle = new View(a);
@@ -341,7 +349,7 @@ final class StudioControls {
       dismissLogin();
     });
     final boolean[] signup = {register};
-    TextView title = heading(card, auth, register ? "Criar conta" : "Entrar no Revolutx");
+    TextView title = heading(card, auth, register ? "Criar conta" : "Entrar no RevolutX");
     EditText email = field("E-mail",
         InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
     email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
@@ -375,7 +383,21 @@ final class StudioControls {
     row(card, error, 6);
     submit = button("Continuar", ink, bg, 0);
     row(card, submit, 12);
-    Button forgot = button("Esqueci minha senha", Color.TRANSPARENT, dim, 0);
+    emailCode = button("Receber código por e-mail", fill, ink, line);
+    emailCode.setEnabled(mail);
+    emailCode.setOnClickListener(v -> {
+      if (busy || auth != panel || signup[0]) return;
+      String address = email.getText().toString().trim();
+      if (!Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+        email.setError("Confira o e-mail.");
+        email.requestFocus();
+        return;
+      }
+      dismissLogin();
+      a.send("emailCode", "email", address);
+    });
+    row(card, emailCode, 8);
+    Button forgot = button("Esqueci minha senha", Color.TRANSPARENT, accent, 0);
     forgot.setOnClickListener(v -> {
       if (busy) return;
       dismissLogin();
@@ -425,11 +447,13 @@ final class StudioControls {
     row(card, change, 4);
     Runnable step = () -> {
       boolean second = pass.getVisibility() == View.VISIBLE;
-      title.setText(signup[0] ? "Criar conta" : "Entrar no Revolutx");
+      title.setText(signup[0] ? "Criar conta" : "Entrar no RevolutX");
       submit.setText(second ? (signup[0] ? "Criar conta" : "Entrar") : "Continuar");
       submit.setTag(submit.getText());
       change.setText(second ? "Voltar" : signup[0] ? "Já tenho conta" : "Criar conta");
       providers.setVisibility(second ? View.GONE : View.VISIBLE);
+      emailCode.setTag(second && !signup[0]);
+      emailCode.setVisibility(second && !signup[0] && emailCode.isEnabled() ? View.VISIBLE : View.GONE);
       forgot.setVisibility(second && !signup[0] ? View.VISIBLE : View.GONE);
       password.setHint(signup[0] ? "Mínimo de 10 caracteres" : "Senha");
       error.setVisibility(View.GONE);
@@ -491,8 +515,8 @@ final class StudioControls {
     LinearLayout links = linear(false);
     links.setGravity(Gravity.CENTER);
     for (String link : new String[] {"Termos", "Privacidade"}) {
-      Button item = button(link, Color.TRANSPARENT, dim, 0);
-      item.setTextSize(12);
+      Button item = button(link, Color.TRANSPARENT, accent, 0);
+      item.setTextSize(14);
       item.setOnClickListener(v -> a.browse("https://pyyrho.github.io/revolutx/"
           + link.toLowerCase(java.util.Locale.ROOT) + ".html"));
       links.addView(item);
@@ -531,6 +555,7 @@ final class StudioControls {
     busy = false;
     oauth = null;
     browser = null;
+    emailCode = null;
   }
 
   void close() {

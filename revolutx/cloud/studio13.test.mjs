@@ -69,7 +69,7 @@ test("só há avisos com permissão, em segundo plano e para a conta ativa", asy
   await clearProgress("test");
   assert.ok(closed);
   await emit(true,"guest","nome privado",false);
-  assert.equal(events[1].label,"Revolutx · Resposta pronta");
+  assert.equal(events[1].label,"RevolutX · Resposta pronta");
   assert.doesNotMatch(JSON.stringify(events),/nome privado/);
   Notification.permission="denied";
   await emit();

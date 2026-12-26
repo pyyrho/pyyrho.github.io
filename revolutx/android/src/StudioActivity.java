@@ -240,14 +240,19 @@ public final class StudioActivity extends Activity {
   // No token or e-mail goes into the URL, only the short-lived challenge.
   private void googleTab(String challenge) {
     if (!challenge.matches("[a-f0-9]{64}")) return;
-    String target = START + "google-access.html?rx=13.3&app=android#android=" + challenge;
+    String target = START + "google-access.html?rx=13.4&app=android#android=" + challenge;
     try {
       int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
       new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)
-          .setToolbarCornerRadiusDp(24).setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+          .setToolbarCornerRadiusDp(16).setShareState(CustomTabsIntent.SHARE_STATE_OFF)
           .build().launchUrl(this, Uri.parse(target));
-    } catch (ActivityNotFoundException | SecurityException e) {
-      controls.error("Não foi possível abrir a aba segura. Tente outro navegador ou entre por e-mail.");
+    } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target))
+            .addCategory(Intent.CATEGORY_BROWSABLE));
+      } catch (ActivityNotFoundException | SecurityException unavailable) {
+        send("googleOpenError");
+      }
     }
   }
 
@@ -549,6 +554,13 @@ public final class StudioActivity extends Activity {
         return !(uri.toString().startsWith("about:") || uri.toString().startsWith("blob:"));
       if (uri.toString().equals(START) || uri.toString().startsWith(START + "#")) return false;
       if ("https".equals(uri.getScheme())) browse(uri.toString());
+      if ("mailto".equals(uri.getScheme()) && "revolutx.ai@gmail.com".equals(uri.getSchemeSpecificPart().split("[?]", 2)[0])) {
+        try {
+          startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:revolutx.ai@gmail.com")));
+        } catch (ActivityNotFoundException | SecurityException e) {
+          toast("Escreva para revolutx.ai@gmail.com");
+        }
+      }
       return true;
     }
 
@@ -626,7 +638,10 @@ public final class StudioActivity extends Activity {
         if (visible && ready() && "ajustes".equals(lastPage)) lightMode(false);
         break;
       case "login":
-        controls.login(msg.optBoolean("register"), msg.optBoolean("google"));
+        controls.login(msg.optBoolean("register"), msg.optBoolean("google"), msg.optBoolean("mail"));
+        break;
+      case "enableLoginMail":
+        controls.enableLoginMail();
         break;
       case "loginDone":
         controls.dismissLogin();
@@ -692,7 +707,7 @@ public final class StudioActivity extends Activity {
       case "print":
         PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
         if (printer != null)
-          printer.print("Revolutx", web.createPrintDocumentAdapter("Revolutx"), null);
+          printer.print("RevolutX", web.createPrintDocumentAdapter("RevolutX"), null);
         else toast("Impressão indisponível.");
         break;
       case "save":

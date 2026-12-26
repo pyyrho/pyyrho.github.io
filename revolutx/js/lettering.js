@@ -125,7 +125,7 @@ export async function mountArt(el, record, persist, attach) {
   preview.className = "open-art";
   preview.setAttribute("aria-label", "Abrir e ampliar imagem");
   const img = new Image();
-  img.alt = "Imagem criada pelo Revolutx";
+  img.alt = "Imagem criada pelo RevolutX";
   preview.append(img);
   const bar = document.createElement("div");
   bar.className = "art-actions";
@@ -170,9 +170,9 @@ export async function mountArt(el, record, persist, attach) {
   });
   const display = (url, text) => {
     img.src = url;
-    img.alt = text ? "Arte com texto. " + text : "Imagem criada pelo Revolutx";
+    img.alt = text ? "Arte com texto. " + text : "Imagem criada pelo RevolutX";
     link.href = url;
-    link.download = "Revolutx." + valid.exec(url)[1].replace("jpeg", "jpg");
+    link.download = "RevolutX." + valid.exec(url)[1].replace("jpeg", "jpg");
   };
   preview.onclick = () => openViewer(img.src, link.download);
   let saved = record.layer,

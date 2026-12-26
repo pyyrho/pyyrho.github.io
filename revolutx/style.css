@@ -1214,7 +1214,9 @@ dialog::backdrop {
   padding: 10px 15px;
   opacity: 0;
   pointer-events: none;
-  transition: 0.2s;
+  transition: opacity 0.18s, transform 0.18s;
+  height: fit-content;
+  overflow-wrap: anywhere;
   max-width: min(90vw, 550px);
   width: max-content;
 }

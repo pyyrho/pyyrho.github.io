@@ -15,7 +15,7 @@ export function selectorLabel(tier, effort) {
     modeKey(effort)
   ];
   return (
-    "<strong><span>Revolutx </span>" +
+    "<strong><span>RevolutX </span>" +
     name.split(" ")[1] +
     "</strong><span>" +
     label +

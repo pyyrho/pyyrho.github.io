@@ -50,10 +50,10 @@ final class ReleaseDownload {
     bar = new ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
     bar.setIndeterminate(true);
     row.addView(bar, -1, 28*dp);
-    dialog = new AlertDialog.Builder(host).setTitle("Revolutx " + version)
+    dialog = new AlertDialog.Builder(host).setTitle("RevolutX " + version)
         .setView(row).setNegativeButton("Cancelar", (d,w) -> close())
         .setOnCancelListener(d -> close()).show();
-    worker = new Thread(this::acquire, "Revolutx-apk");
+    worker = new Thread(this::acquire, "RevolutX-apk");
     worker.start();
   }
 
@@ -202,7 +202,7 @@ final class ReleaseDownload {
     worker = new Thread(() -> {
       try { write(uri); success(false); }
       catch (Exception e) { problem("Não foi possível salvar. Descarte o arquivo incompleto."); }
-    }, "Revolutx-save");
+    }, "RevolutX-save");
     worker.start();
   }
 

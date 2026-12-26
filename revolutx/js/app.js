@@ -4,6 +4,7 @@ import { themeEffect, discard, revealThread, celebrate } from "./gestures.js";
 import { labSample } from "./workspace.js";
 import {
   forgot,
+  emailCode,
   securityPanel,
   stripePanel,
   linkDialog,
@@ -33,7 +34,7 @@ import {
 } from "./mobile.js";
 import { drawer, highlightDrawer, morePage, tabFor, tabs } from "./navigation.js";
 import { updateRegion } from "./regions.js";
-import { googleClient, selectOwnerPlan } from "./hosting.js";
+import { googleClient, selectOwnerPlan, hasLoginMail } from "./hosting.js";
 import {
   displayName,
   avatar,
@@ -82,6 +83,8 @@ import {
   androidGoogle,
   androidBrowserGoogle,
   returnGoogle,
+  warmGoogle,
+  googleOpenFailed,
   cancelGoogle,
   mountGoogle,
   videoForm,
@@ -458,7 +461,7 @@ function header() {
       icon("menu") +
       '</button><a class="mobile-brand" href="#inicio">' +
       mark +
-      'Revolutx</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
+      'RevolutX</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
       pages[page][0] +
       '</b></div><div class="head-actions"><button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
       icon("search", 16) +
@@ -966,7 +969,7 @@ function memoryPage() {
   const nested = page === "ajustes";
   return (
     (nested ? sectionHeading("Memória") : layoutTitle("Contexto pessoal","Memória","Gerencie suas lembranças.")) +
-    '<p class="help">Peça ao Revolutx para lembrar algo ou adicione uma lembrança aqui.</p>' +
+    '<p class="help">Peça ao RevolutX para lembrar algo ou adicione uma lembrança aqui.</p>' +
     '<p class="memory-storage">' +
     icon("memory", 17) +
     "<span>" +
@@ -1025,11 +1028,11 @@ function about() {
   return (
     '<div class="about-hero"><div>' +
     layoutTitle(
-      "Revolutx Studio",
+      "RevolutX Studio",
       "Do Discord para a web.",
-      "O Revolutx começou como uma IA para conversar no Discord. Neste estúdio independente, cada pessoa tem espaço para desenvolver ideias no seu ritmo.",
+      "O RevolutX começou como uma IA para conversar no Discord. Neste estúdio independente, cada pessoa tem espaço para desenvolver ideias no seu ritmo.",
     ) +
-    '</div><img src="./art/emblem-studio.webp" alt="Emblema metálico do Revolutx"></div>' +
+    '</div><img src="./art/emblem-studio.webp" alt="Emblema metálico do RevolutX"></div>' +
     '<section class="section"><div class="section-header"><h2>Como o estúdio trabalha</h2></div><div class="list">' +
     setting(
       "Conversa com contexto",
@@ -1046,7 +1049,7 @@ function about() {
       "As mensagens são processadas pelo modelo do seu plano. A resposta aparece conforme o texto chega.",
       button("go", "Ver planos", "layers", "outline", "planos"),
     ) +
-    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta Revolutx. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
+    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta RevolutX. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
   );
 }
 function sectionHeading(title) {
@@ -1127,14 +1130,14 @@ function settings() {
       setting("Google",user ? "Gerencie o vínculo com sua conta." : "Entre para sincronizar entre dispositivos.",
         user ? button("security","Segurança","lock") : button("login","Entrar","user")));
     case "app": return panel("Aplicativo e versão",
-      setting("Versão do aplicativo", "Revolutx " + release + '<span id="update-available" hidden> · Atualização disponível</span>',
+      setting("Versão do aplicativo", "RevolutX " + release + '<span id="update-available" hidden> · Atualização disponível</span>',
         button("update-app","Verificar atualizações","refresh")) +
       '<div class="install-setting">' +
       setting("Aplicativo",offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra pela tela inicial ou pelo menu de aplicativos.",
         button("install",offerApk ? "Baixar APK" : "Instalar","smartphone")) + '</div>' +
       (window.RxAndroid ? setting("Modo leve","Use o editor de texto simplificado.",
         button("light-mode","Abrir modo leve","file")) : "") +
-      setting("Sobre o Revolutx","Conheça o estúdio.",button("go","Sobre","spark","outline","sobre")));
+      setting("Sobre o RevolutX","Conheça o estúdio.",button("go","Sobre","spark","outline","sobre")));
     default: return settingsHub();
   }
 }
@@ -1518,7 +1521,7 @@ function render(panelOnly = false) {
   if (changed) refreshHomeGreeting();
   if (quick) drawVoice();
   void thumbnails(db.scope, attachment);
-  document.title = pages[page][0] + " · Revolutx";
+  document.title = pages[page][0] + " · RevolutX";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
   resizePrompt();
@@ -1535,7 +1538,7 @@ function render(panelOnly = false) {
         const mime = kind.split(":")[1].split(";")[0];
         const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
         await attachFiles([
-          new File([bytes], "Revolutx." + mime.split("/")[1], { type: mime }),
+          new File([bytes], "RevolutX." + mime.split("/")[1], { type: mime }),
         ]);
         if (db.scope !== scope || attachment === previous || !attachment)
           return;
@@ -1592,14 +1595,15 @@ async function login(purpose = "", register = false) {
   if (user) return account();
   if (authBusy) return;
   openMenu(false);
-  const previousEmail = modal.open ? $("#auth-form [name=email]")?.value : "";
+  const previousEmail = modal.open ? $("#dialog-body [name=email]")?.value : "";
   authPurpose = purpose;
   if (window.RxAndroid?.ready && !modal.open) {
-    window.RxAndroid.send("login", { register, google: !!googleClient() });
+    window.RxAndroid.send("login", { register, google: !!googleClient(), mail: hasLoginMail() });
     return;
   }
-  show(register ? "Criar sua conta" : "Entrar no Revolutx", authForm(register));
+  show(register ? "Criar sua conta" : "Entrar no RevolutX", authForm(register));
   if (previousEmail) $("#auth-form [name=email]").value = previousEmail;
+  warmGoogle();
   const target = $("#google-entry");
   if (!googleClient()) await discovering;
   await mountGoogle(target, (credential) => signin("google", { credential }));
@@ -2680,7 +2684,7 @@ function apkDialog(info) {
   const download = updating
     ? button("download-apk", "Baixar atualização", "install", "primary", version)
     : packageControls(info);
-  return '<div class="install-panel"><p class="help">Revolutx '+esc(version)+' · '+size+' MB · Android '+(info.minSdk === 26 ? '8 ou superior' : 'API '+info.minSdk+' ou superior')+'</p>' +
+  return '<div class="install-panel"><p class="help">RevolutX '+esc(version)+' · '+size+' MB · Android '+(info.minSdk === 26 ? '8 ou superior' : 'API '+info.minSdk+' ou superior')+'</p>' +
     (updating ? '<p>O aplicativo vai baixar e verificar o APK. Em Downloads, abra o arquivo e toque em <strong>Atualizar</strong>. Mantenha a versão atual instalada.</p>' :
     '<p>Baixe o arquivo, aguarde a verificação e toque em <strong>Salvar</strong>. Depois, abra o APK em Downloads.</p>') +
     download +
@@ -2701,7 +2705,7 @@ async function showAndroidRelease() {
     const info = await androidRelease();
     if (!active()) return;
     if (window.RxAndroid && info.code <= buildCode) {
-      slot.textContent = "O Revolutx " + release + " está atualizado neste aparelho.";
+      slot.textContent = "O RevolutX " + release + " está atualizado neste aparelho.";
       return;
     }
     if (window.RxAndroid && Number(window.RxAndroid.sdk) < info.minSdk) {
@@ -3582,10 +3586,10 @@ async function dispatch(act, key = "", target) {
         plans[key].name,
         '<div class="rx-security"><div class="rx-identity"><strong>' +
           esc(amount) +
-          ' por mês</strong><p class="help">Renovação mensal automática até o cancelamento. Você vai conferir o valor e confirmar a compra na Stripe.</p></div><p class="help">Para interromper a renovação, abra Gerenciar assinatura ou fale com o atendimento em ph5652115@gmail.com. Desinstalar o aplicativo mantém a assinatura.</p><a href="./termos.html#cancelamento" target="_blank" rel="noopener">Cancelamento, reembolso e atendimento</a>' +
+          ' por mês</strong><p class="help">Renovação mensal automática até o cancelamento. Você vai conferir o valor e confirmar a compra na Stripe.</p></div><p class="help">Para interromper a renovação, abra <strong>Gerenciar assinatura</strong> ou escreva para <a href="mailto:revolutx.ai@gmail.com">revolutx.ai@gmail.com</a>. Desinstalar o aplicativo mantém a assinatura.</p><a href="./termos.html#cancelamento" target="_blank" rel="noopener">Cancelamento, reembolso e atendimento</a>' +
           button(
             "continue-payment",
-            "Continuar para a Stripe",
+            "Revisar e pagar na Stripe",
             "arrow",
             "primary",
             key,
@@ -3854,6 +3858,14 @@ async function dispatch(act, key = "", target) {
       input.type = reveal ? "text" : "password";
       button.setAttribute("aria-pressed", String(reveal));
       button.textContent = reveal ? "Ocultar" : "Mostrar";
+      break;
+    }
+    case "email-code": {
+      const field = $("#auth-form [name=email]");
+      if (!authBusy && hasLoginMail() && field?.reportValidity()) {
+        cancelGoogle();
+        emailCode(show, field.value.trim(), signin);
+      }
       break;
     }
     case "forgot":
@@ -4412,7 +4424,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 window.addEventListener("appinstalled", () => {
   installEvent = null;
   document.documentElement.toggleAttribute("data-installed", true);
-  notice("Revolutx instalado.");
+  notice("RevolutX instalado.");
 });
 let refreshDue = false;
 function updateFromCloud() {
@@ -4536,6 +4548,11 @@ async function init() {
       cancelGoogle();
       if (!authBusy) authPurpose = "";
     }
+    if (m.type === "googleOpenError") googleOpenFailed();
+    if (m.type === "emailCode" && !user && !authBusy && hasLoginMail()) {
+      cancelGoogle();
+      emailCode(show, m.email || "", signin);
+    }
     if (m.type === "forgot") {
       cancelGoogle();
       forgot(show, m.email || "");
@@ -4554,6 +4571,11 @@ async function init() {
   if (window.RxAndroid) watchAndroidRelease();
   else installUpdates();
   void discovering.then(() => {
+    if (!user && hasLoginMail()) {
+      const option = $('#dialog [data-act="email-code"]');
+      if (option) option.hidden = false;
+      window.RxAndroid?.send("enableLoginMail");
+    }
     if (!job && !$("#prompt:focus") && !modal.open) render();
   });
   if (user)
@@ -4573,6 +4595,6 @@ async function init() {
 }
 init().catch(() => {
   main.innerHTML =
-    '<div class="page-head"><h1>Armazenamento indisponível</h1><p>Para guardar suas conversas, abra o Revolutx em uma aba que permita o armazenamento do site.</p></div>';
+    '<div class="page-head"><h1>Armazenamento indisponível</h1><p>Para guardar suas conversas, abra o RevolutX em uma aba que permita o armazenamento do site.</p></div>';
   window.dispatchEvent(new Event("rx-first-view"));
 });

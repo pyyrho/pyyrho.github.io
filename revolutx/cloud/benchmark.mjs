@@ -133,7 +133,7 @@ suite("Conversação e saudações", 150, (t) => {
     "Oii",
     "Olá!",
   ])
-    for (const last of ["", " chat", " Revolutx", " tudo bem?", " como vai?"]) {
+    for (const last of ["", " chat", " RevolutX", " tudo bem?", " como vai?"]) {
       const q = first + last;
       t("receber " + q, () => assert(instantGreeting(q)));
       t("histórico " + q, () =>

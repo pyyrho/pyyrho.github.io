@@ -1,6 +1,6 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "13.3";
+const release = "13.4";
 const base = new URL("./", self.location.href);
 const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
 const page = (path) => new URL(path, base);
@@ -158,8 +158,8 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push",event=>{
   // The server sends only a version signal. Never render network input.
-  event.waitUntil(self.registration.showNotification("Revolutx · Atualização disponível",{
-    body:"Há uma nova versão. Abra o Revolutx para conferir.",
+  event.waitUntil(self.registration.showNotification("RevolutX · Atualização disponível",{
+    body:"Há uma nova versão. Abra o RevolutX para conferir.",
     icon:page("icon-192.png").href, tag:"rx-update",renotify:false,data:{release:true}
   }));
 });

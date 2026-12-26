@@ -662,3 +662,92 @@ test("Inscrições de atualização exigem sessão e permanecem fora do históri
  await call("auth/logout",{},token);
  await call("release-alerts",body,token,401);
 });
+
+const mailConfig = { RESEND_API_KEY: "fixture", RECOVERY_FROM: "support@example.invalid" };
+const digits = item => item.text.match(/\b\d{6}\b/)[0];
+test("entrada por e-mail não cadastra contas, não troca a senha e consome o código uma vez", async t => {
+  const { call, jobs, accounts, outbox } = fixture(t, mailConfig);
+  assert.equal((await call("status")).emailLogin, true);
+  const blank = await call("auth/code-request", { email });
+  assert.equal(outbox.length, 0);
+  const original = await call("auth/register", { email, password });
+  assert.deepEqual(await call("auth/code-request", { email }), blank);
+  await call("auth/code-request", { email });
+  await Promise.all(jobs);
+  assert.equal(outbox.length, 1);
+  const code = digits(outbox[0]);
+  assert.deepEqual(outbox[0].to, [email]);
+  assert.equal(outbox[0].reply_to, "revolutx.ai@gmail.com");
+  const sql = accounts.get("native:" + await digest("email:" + email)).ctx.storage.sql;
+  const stored = JSON.parse(sql.exec("SELECT value FROM identity_meta WHERE name='loginOtp'").toArray()[0].value);
+  assert.ok(stored.proof && !stored.code);
+  await call("auth/code-login", { email: "another@example.org", code }, null, 401);
+  await call("auth/code-login", { email, code: original.code }, null, 401);
+  const flow = await Promise.all([
+    call("auth/code-login", { email, code }),
+    call("auth/code-login", { email, code }, null, 401),
+  ]);
+  assert.equal(flow[0].user.uuid, original.user.uuid);
+  assert.equal((await call("auth/login", { email, password })).user.uuid, original.user.uuid);
+  await call("account", null, flow[0].token);
+});
+test("entrada por e-mail limita tentativas e envios, expira e revoga códigos", async t => {
+  const { call, jobs, outbox } = fixture(t, mailConfig);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const user = await call("auth/register", { email, password });
+  async function send() {
+    await call("auth/code-request", { email });
+    await Promise.all(jobs);
+    return digits(outbox.at(-1));
+  }
+  const check = code => call("auth/code-login", {email, code}, null, 401);
+  let code = await send();
+  for (let i = 0; i < 5; i++) await check(code === "000000" ? "000001" : "000000");
+  await check(code);
+  now += 61000;
+  code = await send();
+  now += 600000;
+  await check(code);
+  code = await send();
+  await call("security",{action:"revoke",password},user.token);
+  await check(code);
+  for (let i = 0; i < 3; i++) { now += 61000; await send(); }
+  assert.equal(outbox.length, 5);
+});
+test("apenas sessão Google verificada pode selecionar plano de proprietário", async t => {
+  const { call, jobs, outbox } = fixture(t, {
+    ...mailConfig, REVOLUTX_OWNER_DIGEST: await digest("revolutx:owner:v1:" + email),
+  });
+  const google = await call("auth/google", { credential: await sign() });
+  await call("auth/code-request", { email });
+  await Promise.all(jobs);
+  const mail = await call("auth/code-login", {email, code: digits(outbox[0]), googleLogin:true, verified:true});
+  assert.equal(mail.user.uuid, google.user.uuid);
+  await call("owner-plan", {tier:"prisma"}, mail.token, 403);
+  await call("owner-plan", {tier:"prisma"}, google.token);
+});
+test("login por código não é anunciado nem processado sem remetente", async t => {
+  const { call } = fixture(t);
+  assert.equal((await call("status")).emailLogin, false);
+  await call("auth/code-request", { email }, null, 503);
+  await call("auth/code-login", { email, code:"000000" }, null, 503);
+});
+test("reenviar invalida o código anterior e trocar a senha invalida o novo", async t => {
+  const { call, jobs, outbox } = fixture(t, mailConfig);
+  const user = await call("auth/register", {email,password});
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const send = async () => {
+    await call("auth/code-request", {email});
+    await Promise.all(jobs);
+    return digits(outbox.at(-1));
+  };
+  const first = await send();
+  now += 62000;
+  const second = await send();
+  assert.equal(outbox.length, 2);
+  if (first !== second) await call("auth/code-login", {email, code:first}, null, 401);
+  await call("auth/reset", {email, code:user.code, password:crypto.randomUUID()});
+  await call("auth/code-login", {email, code:second}, null, 401);
+});

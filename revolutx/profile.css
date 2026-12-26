@@ -19,7 +19,7 @@
   max-width: 100%;
   border-radius: 6px;
 }
-:is(#google-entry, #rx-link-google, #rx-check-google) .google-direct {
+:is(#google-entry, #rx-link-google, #rx-check-google, #rx-reset-google) .google-direct {
   display: grid;
   grid-template-columns: 20px 1fr 20px;
   align-items: center;
@@ -38,13 +38,13 @@
     sans-serif;
 }
 :root[data-theme="dark"]
-  :is(#google-entry, #rx-link-google, #rx-check-google)
+  :is(#google-entry, #rx-link-google, #rx-check-google, #rx-reset-google)
   .google-direct {
   color: #e3e3e3;
   background: #131314;
   border-color: #8e918f;
 }
-:is(#google-entry, #rx-link-google, #rx-check-google)
+:is(#google-entry, #rx-link-google, #rx-check-google, #rx-reset-google)
   .google-direct:focus-visible {
   outline-offset: -3px;
 }
@@ -652,7 +652,7 @@
 [data-android] button {
   touch-action: manipulation;
 }
-:where(#google-entry, #rx-link-google, #rx-check-google) .google-direct {
+:where(#google-entry, #rx-link-google, #rx-check-google, #rx-reset-google) .google-direct {
   min-height: 44px;
 }
 @media (max-width: 380px) {
@@ -699,3 +699,5 @@
 .rx-download [data-save] { overflow-wrap:anywhere }
 
 .rx-google-loading{display:grid;place-items:center;min-height:44px;width:100%;font-size:.85rem;color:var(--muted)}
+.rx-gsi-slot .google-direct.rx-google-loading {border-radius:24px;opacity:.75;pointer-events:none}
+.google-page main p a {color:var(--text);font-weight:700}

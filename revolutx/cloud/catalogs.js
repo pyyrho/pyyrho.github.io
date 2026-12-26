@@ -112,7 +112,7 @@ async function readCatalog(query, kind, signal, diagnostic) {
     redirect: "manual",
     signal,
     headers: {
-      "User-Agent": "Revolutx-Studio (+https://pyyrho.github.io/revolutx/)",
+      "User-Agent": "RevolutX-Studio (+https://pyyrho.github.io/revolutx/)",
       Accept: repo ? "application/vnd.github+json" : "application/json",
     },
   });

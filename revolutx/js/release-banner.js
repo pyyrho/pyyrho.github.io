@@ -13,7 +13,7 @@ export function refreshRelease(){
     panel.id="release-banner";
     panel.className="release-banner";
     panel.setAttribute("aria-label","Atualização do aplicativo");
-    panel.innerHTML=icon("refresh",19)+'<div role="status"><strong>Atualização disponível</strong><small>Revolutx '+version+'</small></div><button class="primary" data-act="update-app">Ver</button><button class="icon" aria-label="Lembrar na próxima abertura">'+icon("close",18)+'</button>';
+    panel.innerHTML=icon("refresh",19)+'<div role="status"><strong>Atualização disponível</strong><small>RevolutX '+version+'</small></div><button class="primary" data-act="update-app">Ver</button><button class="icon" aria-label="Lembrar na próxima abertura">'+icon("close",18)+'</button>';
     panel.querySelector(".icon").onclick=()=>{dismissed=version;panel.remove();};
     document.body.append(panel);
   }
@@ -30,7 +30,7 @@ async function notify(version,scope){
     if(localStorage.getItem("rx-alerted-release")===version)return;
     const reg=await navigator.serviceWorker.getRegistration("./");
     if(!reg?.active||scope!==db.scope||notificationState(scope,"updates")!=="on")return;
-    await reg.showNotification("Revolutx · Atualização disponível",{
+    await reg.showNotification("RevolutX · Atualização disponível",{
       body:"A versão "+version+" está pronta. Abra o aplicativo para atualizar.",
       tag:"rx-update",icon:new URL("icon-192.png",reg.scope).href,data:{release:true}
     });

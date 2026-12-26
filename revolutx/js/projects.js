@@ -363,7 +363,7 @@ export function projectContext(messages, kind, base, notes = "") {
   if (spec) {
     const file = base && base.projectKind === kind ? base.source : "";
     appendix +=
-      "\nO usuário abriu o editor de projetos do Revolutx. O aplicativo extrai o arquivo da resposta, mostra uma prévia e oferece exportação local. Não alegue que publicou, testou ou criou um link. Se faltarem dados essenciais, pergunte sem bloco de código. Para entregar, retorne exatamente um único bloco delimitado por três crases com a linguagem " +
+      "\nO usuário abriu o editor de projetos do RevolutX. O aplicativo extrai o arquivo da resposta, mostra uma prévia e oferece exportação local. Não alegue que publicou, testou ou criou um link. Se faltarem dados essenciais, pergunte sem bloco de código. Para entregar, retorne exatamente um único bloco delimitado por três crases com a linguagem " +
       spec.ext +
       ", com o arquivo inteiro mesmo na revisão. " +
       spec.help +

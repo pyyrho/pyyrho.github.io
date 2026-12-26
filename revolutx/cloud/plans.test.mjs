@@ -1544,7 +1544,7 @@ test("a visão geral acompanha a hora local, inclusive na virada da madrugada", 
 test("a saudação imediata não intercepta perguntas nem altera um assunto em curso", async () => {
   const { instantGreeting } = await import("../js/greeting.js");
   assert.equal(
-    instantGreeting("Olá, Revolutx!", [], "Ana Silva"),
+    instantGreeting("Olá, RevolutX!", [], "Ana Silva"),
     "Olá, Ana! Como posso ajudar?",
   );
   assert.ok(instantGreeting("Oi 👋"));
@@ -2025,7 +2025,7 @@ test("o seletor e a atividade de conversas antigas usam apenas a identidade do p
         model: "GPT-OSS 120B",
         times: { generating: 150 },
       });
-    assert.match(html, /Revolutx/);
+    assert.match(html, /RevolutX/);
     assert.match(html, /Automático/);
     assert.match(html, /Instantâneo/);
     assert.match(html, /Máximo/);

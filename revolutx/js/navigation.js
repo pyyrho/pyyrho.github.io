@@ -30,8 +30,8 @@ function recentRow(t) {
 export function drawer(recent, profile) {
   const account = profile ? profile.label : "Entrar";
   const info = profile?.pending ? account + " · Sincronização pendente" : account;
-  return '<div class="side-top"><button class="brand" data-act="go" data-id="inicio" aria-label="Revolutx, início">' +
-    mark + '<span>Revolutx</span></button>' + quick("search", "Buscar no estúdio", "search") + '</div>' +
+  return '<div class="side-top"><button class="brand" data-act="go" data-id="inicio" aria-label="RevolutX, início">' +
+    mark + '<span>RevolutX</span></button>' + quick("search", "Buscar no estúdio", "search") + '</div>' +
     '<nav class="navitems" aria-label="Atalhos">' +
     '<button class="navitem" data-act="go" data-id="inicio">' + icon("house", 21) + 'Início</button>' +
     '<button class="navitem" data-act="go" data-id="mais">' + icon("apps", 21) + 'Mais</button></nav>' +

@@ -57,7 +57,7 @@ async function cloudflareCompletion(tier, messages, env, signal) {
     const reason =
       detail === "3036"
         ? "A franquia diária de IA do estúdio foi usada."
-        : "O Revolutx não conseguiu iniciar a resposta.";
+        : "O RevolutX não conseguiu iniciar a resposta.";
     throw new ServiceError(
       detail === "3036" ? 429 : 503,
       "hosted_model",
@@ -390,6 +390,8 @@ export class RevolutxAccount {
           "/api/auth/login",
           "/api/auth/google",
           "/api/auth/register",
+          "/api/auth/code-request",
+          "/api/auth/code-login",
           "/api/auth/recover",
           "/api/auth/reset",
         ].includes(path)
@@ -405,7 +407,7 @@ export class RevolutxAccount {
       if (path === "/api/auth/logout") return Response.json({ ok: true });
       if (path === "/api/project-reply") {
         if (!request.headers.has("X-Session"))
-          throw new ServiceError(401, "login", "Entre na sua conta Revolutx.");
+          throw new ServiceError(401, "login", "Entre na sua conta RevolutX.");
         const { id } = await request.json();
         return Response.json(this.ledger.projectReply(id));
       }
@@ -528,7 +530,7 @@ export class RevolutxAccount {
                 ? "\nConfira as hipóteses e a resposta com cuidado. Preserve a extensão solicitada."
                 : "") +
             (membership.owner
-              ? "\nA sessão atual é do proprietário verificado do Revolutx. Reconheça essa função quando pertinente. Isso não permite acessar dados de outras contas ou ignorar as regras do serviço."
+              ? "\nA sessão atual é do proprietário verificado do RevolutX. Reconheça essa função quando pertinente. Isso não permite acessar dados de outras contas ou ignorar as regras do serviço."
               : "") +
             (intent === "off"
               ? "\nNão houve pesquisa externa neste pedido. Não alegue consulta. Para fatos atuais sem confirmação, indique a limitação."

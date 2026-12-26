@@ -192,6 +192,7 @@ export default {
           androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),
           recoveryEmail: mailReady(env),
+          emailLogin: mailReady(env),
           sandbox: sandboxReady(env),
           billing: canBill(env),
           billingApex: canBill(env, "apex"),
@@ -213,6 +214,8 @@ export default {
             "/api/sandbox",
             "/api/profile",
             "/api/checkout",
+            "/api/auth/code-request",
+            "/api/auth/code-login",
             "/api/auth/recover",
             "/api/auth/reset",
             "/api/auth/register",
@@ -313,6 +316,8 @@ export default {
             authorization = request.headers.get("Authorization");
           if (
             [
+              "/api/auth/code-request",
+              "/api/auth/code-login",
               "/api/auth/recover",
               "/api/auth/reset",
               "/api/auth/register",
@@ -355,11 +360,12 @@ export default {
               const email = String(form?.email || "")
                   .trim()
                   .toLowerCase(),
-                password = form?.password;
+                byCode = path.endsWith('/code-request') || path.endsWith('/code-login'),
+                password = byCode ? undefined : form?.password;
               if (
                 email.length > 254 ||
                 !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-                (!path.endsWith("/recover") &&
+                (!byCode && !path.endsWith("/recover") &&
                   (typeof password !== "string" ||
                     !password.length ||
                     password.length > 256 ||
@@ -433,7 +439,7 @@ export default {
               throw new ServiceError(
                 401,
                 "login",
-                "Entre na sua conta Revolutx.",
+                "Entre na sua conta RevolutX.",
               );
             owner = "puter:" + (await identity(request));
           }
@@ -576,6 +582,8 @@ export default {
             alias &&
             [
               "/api/auth/login",
+              "/api/auth/code-request",
+              "/api/auth/code-login",
               "/api/auth/recover",
               "/api/auth/reset",
             ].includes(path) &&

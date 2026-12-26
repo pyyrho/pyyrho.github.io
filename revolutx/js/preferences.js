@@ -118,7 +118,7 @@ const tabs = {
   conversa: [
     "Conversa",
     "Uma voz mais sua.",
-    "Ajuste como o Revolutx se dirige a você e desenvolve suas respostas.",
+    "Ajuste como o RevolutX se dirige a você e desenvolve suas respostas.",
   ],
   mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você na abertura e durante as respostas."],
   comportamento: [
@@ -259,7 +259,7 @@ export function preferencesPage(section, motion, mascots) {
           row(
             "opening",
             "Abertura da marca",
-            "Escolha quando exibir a animação do Revolutx.",
+            "Escolha quando exibir a animação do RevolutX.",
           ) +
           '<div class="pref-row"><div><h3>Animações</h3><p>O ajuste de movimento reduzido do aparelho tem prioridade.</p></div><div class="pref-options"><button class="subbutton" data-act="motion" role="switch" aria-checked="' +
           motion +

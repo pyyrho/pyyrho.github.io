@@ -1,8 +1,8 @@
 {
   "applicationId": "app.revolutx.android",
-  "versionCode": 13003,
-  "versionName": "13.3",
+  "versionCode": 13004,
+  "versionName": "13.4",
   "minSdk": 26,
   "bytes": 3742688,
-  "sha256": "48db2f384974917dd50714d9fcecdf458f9a68e2adbc78f9ae166c85baf0abd2"
+  "sha256": "b9eda16c405d00f17f27786de74abc192e5604b4f8cc3e7bc47d700a0ba97817"
 }

@@ -27,14 +27,14 @@ const status = document.querySelector("#login-status");
 const discovery = discoverWorker();
 if (!googleClient()) await discovery;
 if (android) {
-  document.querySelector("h1").textContent = "Entrar no Revolutx";
+  document.querySelector("h1").textContent = "Entrar no RevolutX";
   document.querySelector("main > p").textContent =
     "Escolha uma conta para voltar ao aplicativo.";
   document.querySelector("#go-back").hidden = true;
 }
 if (android && !challenge)
   status.textContent =
-    "Esta entrada expirou. Reabra o Revolutx no celular e toque em Entrar.";
+    "Esta entrada expirou. Reabra o RevolutX no celular e toque em Entrar.";
 else if (!googleClient())
   status.textContent =
     "O Google está indisponível. Volte para entrar com e-mail.";

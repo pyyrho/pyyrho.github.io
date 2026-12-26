@@ -1,7 +1,7 @@
 import { icon } from "./icons.js";
 
 // Use a separate top-layer dialog. Browser Back dismisses only the preview.
-export function openViewer(src, name = "Revolutx.jpg", text = "") {
+export function openViewer(src, name = "RevolutX.jpg", text = "") {
   if (document.querySelector(".rx-view")) return;
   const box = document.createElement("dialog");
   box.className = "rx-view";

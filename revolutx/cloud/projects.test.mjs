@@ -65,7 +65,7 @@ test("Planilhas mantêm códigos, decimais locais e texto entre aspas", () => {
 });
 test("Alterações simples não acionam a web e o código e as notas ficam fora da consulta", () => {
   const turn = (content) => [
-    { role: "system", content: "Revolutx" },
+    { role: "system", content: "RevolutX" },
     { role: "user", content },
   ];
   assert.equal(projectSearch(turn("Agora mude o título")), "off");

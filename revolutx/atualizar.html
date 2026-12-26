@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#080809">
-<title>Atualizar o Revolutx</title>
+<title>Atualizar o RevolutX</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:28px;background:#080809;color:#f5f5f6;font:16px/1.55 system-ui,sans-serif}
 main{width:min(100%,370px)}img{width:64px}h1{letter-spacing:-.05em;font-size:1.8rem;margin-bottom:8px}p{margin:0 0 26px;color:#b7b7bb}
@@ -14,12 +14,12 @@ a,button{font:inherit;text-align:center;text-decoration:none;display:block;width
 </style>
 </head>
 <body class="busy"><main>
-<img src="./art/emblem.svg" alt="Revolutx">
+<img src="./art/emblem.svg" alt="RevolutX">
 <h1>Atualizando o aplicativo</h1>
 <p role="status">Aguarde enquanto verificamos os arquivos. Suas conversas e sua conta serão mantidas.</p>
 <a href="./#nova" hidden>Abrir conversa</a>
 <button type="button" hidden>Tentar novamente</button>
-<small>Use o mesmo navegador em que instalou o Revolutx.</small>
+<small>Use o mesmo navegador em que instalou o RevolutX.</small>
 </main>
 <script>
 const title=document.querySelector("h1"), text=document.querySelector("p"), retry=document.querySelector("button"), openApp=document.querySelector("a");
@@ -39,8 +39,8 @@ async function update(){
        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)};
        worker.postMessage("rx-version",[channel.port2]);
      });
-     if(v && Number.parseFloat(v)>=13.3){
-       title.textContent="Revolutx "+v+" pronto";
+     if(v && Number.parseFloat(v)>=13.4){
+       title.textContent="RevolutX "+v+" pronto";
        text.textContent="Se o aplicativo já estava aberto, feche a janela antiga nos apps recentes e abra pelo ícone de novo.";
        openApp.hidden=false;
        return;

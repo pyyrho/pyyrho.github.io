@@ -317,7 +317,7 @@ test("estado real do servidor e cotas orientam as capacidades", () => {
   const tools = { ...env, AI: {}, GEMINI_API_KEY: "dummy-key" };
   const text = toolContext(tools, "prisma", "auto", "web", usage, false);
   assert.equal(availableTools(tools).image, true);
-  assert.match(text, /Revolutx Prisma/);
+  assert.match(text, /RevolutX Prisma/);
   assert.match(text, /restante hoje 1\./);
   assert.match(text, /vídeo indisponível/);
   assert.doesNotMatch(text, /dummy-key|test-only/);

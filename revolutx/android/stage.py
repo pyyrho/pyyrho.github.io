@@ -91,7 +91,7 @@ def main():
             temp = path.with_suffix(".tmp")
             temp.write_bytes(content)
             temp.replace(path)
-    print(f"Revolutx {version} · {count} recursos compartilhados conferidos · {len(data)} bytes")
+    print(f"RevolutX {version} · {count} recursos compartilhados conferidos · {len(data)} bytes")
 
 
 if __name__ == "__main__":

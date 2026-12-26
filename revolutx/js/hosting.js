@@ -8,7 +8,8 @@ let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false,
   billingApex = false;
-let mail = false;
+let mail = false, loginMail = false;
+export const hasLoginMail = () => loginMail;
 let catalogReady = false;
 let projectReplyReady = false;
 export const canRecoverReply = () =>
@@ -197,6 +198,7 @@ export async function discoverWorker() {
       backend = url.origin;
       ready = status.ready === true;
       mail = status.recoveryEmail === true;
+      loginMail = status.emailLogin === true;
       batchSync = status.securityVersion >= 2;
       billing = status.billing === true;
       billingApex = status.billingApex === true;
@@ -207,7 +209,7 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
   if (!backend)
     throw new Error("O serviço de planos está indisponível neste momento.");
   // Browser handoff belongs exclusively to the Android installation.
-  const token = path.startsWith("auth/android-") ? null : savedSession()?.token;
+  const token = path.startsWith("auth/android-") || path.startsWith("auth/code-") ? null : savedSession()?.token;
   const response = await fetch(backend + "/api/" + path, {
     method,
     body: blob || (body ? JSON.stringify(body) : undefined),
@@ -349,7 +351,7 @@ export async function hostedReply(
     signal,
   });
   const tier = response.headers.get("X-Revolutx-Plan");
-  onModel(plans[tier]?.name || "Revolutx", tier);
+  onModel(plans[tier]?.name || "RevolutX", tier);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {

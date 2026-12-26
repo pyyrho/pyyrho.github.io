@@ -71,7 +71,7 @@ function recall(messages, end, query, budget) {
 }
 export function context(messages, memories, mode, local, preferences = "") {
   const system =
-    "Você é Revolutx, uma assistente de IA. Responda no idioma do usuário, por padrão em português brasileiro. Seja precisa, cuidadosa e direta. " +
+    "Você é RevolutX, uma assistente de IA. Responda no idioma do usuário, por padrão em português brasileiro. Seja precisa, cuidadosa e direta. " +
     (modes[mode] || modes.geral).instruction +
     " Evite travessões decorativos na prosa. Preserve operadores matemáticos, endereços e código.\n" +
     preferences +
