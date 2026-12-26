@@ -1,4 +1,7 @@
 const paths = {
+  house: '<path d="m3 10 8-7a1.5 1.5 0 0 1 2 0l8 7v9a2 2 0 0 1-2 2h-4v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5a2 2 0 0 1-2-2z"/>',
+  apps: '<g fill="currentColor" stroke="none"><circle cx="7" cy="7" r="4"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><circle cx="17" cy="17" r="4"/></g>',
+  gear: '<path d="m10 2-.8 2.2-2.1 1.2-2.3-.3-2.1 3.6 1.4 1.9V13.4l-1.4 1.9 2.1 3.6 2.3-.3 2.1 1.2L10 22h4l.8-2.2 2.1-1.2 2.3.3 2.1-3.6-1.4-1.9v-2.8l1.4-1.9-2.1-3.6-2.3.3-2.1-1.2L14 2Z"/><circle cx="12" cy="12" r="3.6"/>',
   bell: '<path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20q2 2 4 0"/>',
   logout: '<path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4"/>',

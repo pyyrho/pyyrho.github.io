@@ -163,6 +163,7 @@ export function projectGallery(threads, all, guest, runningId) {
     });
   return (
     '<div class="rx-launch">' +
+    btn("new", "Criar projeto", "plus", "", "outline") +
     '<p class="help">' +
     (guest
       ? "Seus projetos ficam neste dispositivo."

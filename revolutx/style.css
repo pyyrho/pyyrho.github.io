@@ -174,28 +174,10 @@ button.icon {
 .brand .mark {
   width: 33px;
 }
-.new {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border-radius: 8px;
-  background: linear-gradient(110deg, #f4f3ef, #cbcaca);
-  color: #1b1c1c;
-  font-weight: 750;
-  font-size: 0.88rem;
-  padding: 12px 10px;
-  box-shadow:
-    inset 0 1px 0 white,
-    0 2px 8px #0002;
-}
-.new:hover,
 .primary:hover,
 .send:hover {
   filter: brightness(1.09);
 }
-.navlabel,
 .eyebrow,
 .mono,
 .tag,
@@ -204,13 +186,6 @@ button.icon {
 kbd {
   font-family: var(--mono);
   font-weight: 500;
-}
-.navlabel {
-  color: #979799;
-  font-size: 0.72rem;
-  letter-spacing: 1.35px;
-  text-transform: uppercase;
-  margin: 32px 12px 11px;
 }
 .navitems {
   display: grid;
@@ -231,70 +206,6 @@ kbd {
 .navitem:hover {
   background: #202123;
   color: #f2f2ef;
-}
-.navitem.active {
-  background: linear-gradient(100deg, #322d29, #252525);
-  color: #f3ece4;
-  font-weight: 650;
-}
-.navitem.active svg {
-  color: var(--amber);
-}
-.navitem.active:after {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--amber);
-  margin-left: auto;
-}
-.side-bottom {
-  margin-top: auto;
-  padding-top: 34px;
-}
-.side-bottom .navitem {
-  width: 100%;
-}
-.side-account {
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 18px 6px;
-  width: 100%;
-  text-align: left;
-  margin-top: 14px;
-}
-.avatar {
-  height: 34px;
-  width: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid #404143;
-  background: linear-gradient(140deg, #393a3d, #202123);
-  border-radius: 10px;
-}
-.account-info {
-  min-width: 0;
-}
-.account-info strong,
-.account-info small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.account-info strong {
-  font-size: 0.84rem;
-}
-.account-info small {
-  font-size: 0.76rem;
-  color: var(--muted);
-  margin-top: 2px;
-}
-.side-account > .ico:last-child {
-  margin-left: auto;
-  color: var(--muted);
 }
 .side-hint {
   border-top: 1px solid var(--line);
@@ -1895,9 +1806,6 @@ button[hidden],
 @media (max-height: 680px) {
   #sidebar {
     overflow-y: auto;
-  }
-  .side-bottom {
-    padding-top: 10px;
   }
   #sidebar .navitem {min-height:38px}
   #sidebar .brand {margin-bottom:14px}

@@ -158,9 +158,6 @@ body.still #main .view,body.still #main .view * {animation:none!important;transi
   #main .view,#main .view * {animation:none!important;transition:none!important}
 }
 #mobile-dock {display:none}
-.create-option {display:flex;align-items:center;gap:14px;min-height:56px;width:100%;padding:14px;text-align:start}
-.create-option:not(:last-child) {border-bottom:1px solid var(--line)}
-.create-option .ico {color:var(--amber)}
 @media(max-width:735px){
   :root:not([data-android]) body:not(.chat-screen) .shell {
     --dock-height:calc(65px + env(safe-area-inset-bottom));
@@ -177,8 +174,8 @@ body.still #main .view,body.still #main .view * {animation:none!important;transi
     color:var(--soft);padding:2px;font-size:clamp(.64rem,2.9vw,.76rem);font-weight:610;border-radius:15px}
   .dock-tab[aria-current] {color:var(--brand-ink);background:var(--tint)}
   .dock-tab .ico {height:23px;width:23px}
-  .dock-tab[data-act="create"] {color:var(--text);gap:1px}
-  .dock-tab[data-act="create"] .ico {width:33px;height:33px;border-radius:50%;padding:5px;color:white;background:var(--brand)}
+  .dock-tab[data-id="mais"] {color:var(--text);gap:1px}
+  .dock-tab[data-id="mais"] .ico {width:33px;height:33px;border-radius:50%;padding:5px;color:white;background:var(--brand)}
   #sidebar,.shell,.chat-screen .messages {touch-action:pan-y pinch-zoom}
   #sidebar {contain:layout paint;transform:translate3d(-100%,0,0)}
   #scrim {will-change:opacity}
@@ -189,6 +186,16 @@ body.still #main .view,body.still #main .view * {animation:none!important;transi
 }
 /* Keep the swipe response local to the content panel. */
 html[data-android] #mobile-dock {display:none}
+/* The native dock overlays the page. Its clearance belongs to the content,
+   never to the full-height mobile drawer or the background scrim. */
+html[data-android] body:not(.chat-screen) .shell {
+  box-sizing:border-box;
+  padding-bottom:var(--native-dock,67px);
+}
+html[data-android] body:not(.chat-screen) #toast {bottom:calc(var(--native-dock,67px) + 16px)}
+@media(min-width:736px) {
+  html[data-android] body:not(.chat-screen) #sidebar {bottom:var(--native-dock,67px)}
+}
 #main[data-arriving] .view :is(.settings-detail,.settings-hub,.pref-panels){animation:none}
 .chat-screen .empty-start #welcome-pet {justify-self:center;margin:0 auto 14px}
 .chat-screen .empty-start #welcome-pet .mark {margin:0}
@@ -269,3 +276,111 @@ body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {a
 #dialog:has(#auth-form) .google-feedback,#dialog:has(#auth-form) .google-recovery {text-align:center}
 #dialog:has(#auth-form) .google-direct {border-radius:24px}
 #dialog:has(#auth-form) #google-entry [hidden] {display:none}
+
+/* Conversation drawer */
+#sidebar {padding-top:max(12px,env(safe-area-inset-top));overflow-x:hidden}
+#sidebar .side-top,#sidebar .side-bottom {
+  display:flex;align-items:center;justify-content:space-between;gap:5px;
+}
+#sidebar .brand {
+  margin:0;padding:6px 9px;gap:8px;font-size:1.21rem;letter-spacing:-.055em;
+}
+#sidebar .brand .mark {width:25px;height:27px}
+#sidebar button.icon {width:40px;height:42px;border-radius:14px}
+#sidebar .navitems {margin-top:12px;gap:3px}
+#sidebar .navitem,#sidebar .side-all {
+  display:flex;align-items:center;gap:14px;border-radius:15px;width:100%;min-height:45px;
+  font-size:.965rem;font-weight:590;padding:9px 12px;color:var(--text);
+}
+#sidebar .navitem[aria-current],#sidebar .side-all[aria-current],#sidebar .side-bottom [aria-current]{
+  color:var(--brand-ink);background:var(--tint)
+}
+#sidebar .side-hint {
+  display:flex;flex-flow:column;flex:1 0 100px;min-height:0;margin-top:12px;padding-top:7px;
+}
+#sidebar .side-all {font-size:.87rem;color:var(--soft);font-weight:650;gap:5px;flex:none}
+#sidebar .side-all:hover {background:var(--field)}
+#sidebar .recent-scroll {min-height:0;flex:1;overscroll-behavior-y:contain}
+#sidebar .empty-recents {margin:0;font:400 .89rem/1.55 var(--reading);color:var(--muted)}
+#sidebar .recent-item {border-radius:14px}
+#sidebar .recent-item .mini-thread {color:var(--text);padding:9px 6px 9px 12px;font:450 .93rem/1.4 var(--reading)}
+#sidebar .thread-pin {display:inline-flex;color:var(--brand-ink);flex:none}
+#sidebar .recent-item:has([aria-current]) {background:var(--tint)}
+#sidebar .recent-item .icon {color:var(--muted)}
+#sidebar .recent-item .icon .ico {width:16px;height:16px}
+@media(hover:hover) and (pointer:fine){
+  #sidebar .recent-item:not(:hover):not(:focus-within) .icon {opacity:0}
+}
+#sidebar .side-bottom {
+  margin:0;padding:10px 0 max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);
+}
+#sidebar .side-bottom .icon {padding:0;position:relative;color:var(--soft)}
+#sidebar .side-account .rx-avatar {width:30px;height:30px;font-size:11px}
+:root[data-new-release] #sidebar [data-id="ajustes"]::after,#sidebar .pending::after {
+  position:absolute;content:"";width:7px;height:7px;top:6px;right:6px;border-radius:50%;background:var(--brand-ink);
+}
+#sidebar .side-compose {
+  display:flex;align-items:center;justify-content:center;gap:8px;flex:1;font:640 .9rem/1.15 var(--reading);
+  min-height:45px;padding:9px 7px;border-radius:22px;color:white;background:linear-gradient(115deg,#6554d8,#4d40bb);
+}
+#sidebar .side-compose:hover {background:#5543cc}
+@media(min-width:736px) and (max-width:1180px) {
+  #sidebar .side-bottom {display:grid;grid-template-columns:1fr auto}
+  #sidebar .side-compose {grid-column:span 2}
+  #sidebar .brand {font-size:1rem;gap:5px;padding-inline:3px}
+  #sidebar .brand .mark {width:20px}
+}
+@media(min-width:1181px) {
+  :root {--rail:270px}
+}
+@media(max-height:470px) {
+  #sidebar {padding-top:max(4px,env(safe-area-inset-top))}
+  #sidebar .navitems {margin-top:2px;grid-template-columns:1fr 1fr}
+  #sidebar .navitem {padding-inline:3px;justify-content:center;gap:7px;min-height:40px}
+  #sidebar .side-hint {flex-basis:94px;margin-top:4px;padding-top:2px}
+  #sidebar .side-all {min-height:38px}
+  #sidebar .side-bottom {padding-block:4px}
+  #sidebar .recent-scroll {overscroll-behavior-y:auto}
+  @media(min-width:736px) and (max-width:1180px) {
+    #sidebar .navitem svg {display:none}
+    #sidebar .side-bottom {display:flex}
+    #sidebar .side-compose {font-size:0;gap:0}
+  }
+}
+@media(max-width:735px) {
+  #sidebar {padding-bottom:0}
+}
+html[data-android] body:not(.chat-screen) #sidebar .side-bottom {padding-bottom:10px}
+
+/* Mais */
+.tool-hub {max-width:830px;margin:0 auto}
+.tool-hub header,.tool-hub h2 {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tool-hub h1 {font-size:clamp(1.58rem,3vw,2rem);letter-spacing:-.045em;margin:0}
+.tool-hub header .outline {color:var(--text);font-size:.845rem;min-height:42px;background:var(--surface);border-radius:23px;gap:8px}
+.tool-hub h2 {font-size:1.035rem;font-weight:620;margin:27px 0 0;letter-spacing:-.02em}
+.tool-hub h2 small {font:500 .78rem/1.35 var(--reading);letter-spacing:0;color:var(--soft)}
+.hub-grid {display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.hub-tile {
+  display:flex;align-items:flex-start;justify-content:space-between;flex-direction:column;gap:18px;
+  min-height:132px;padding:18px 16px;text-align:start;border-radius:21px;border:1px solid var(--line);
+  background:var(--surface);font-size:1rem;letter-spacing:-.025em;font-weight:620;line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.hub-tile span {width:42px;height:42px;display:grid;place-items:center;border-radius:14px;
+  background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:var(--tone)}
+.hue-sky {--tone:#60b8ff}.hue-gold {--tone:#efbb65}.hue-rose {--tone:#f291be}.hue-aqua {--tone:#50d4c6}
+.hue-blue {--tone:#85a5ff}.hue-iris {--tone:#af95ff}.hue-mint {--tone:#76d6a5}.hue-lilac {--tone:#cf98ff}
+:root[data-theme="light"] .hub-tile span {color:color-mix(in srgb,var(--tone) 55%,#10102d)}
+@media(hover:hover) {
+  .hub-tile:hover {border-color:color-mix(in srgb,var(--tone) 52%,var(--line))}
+}
+.hub-tile:active {background:var(--field)}
+@media(max-width:1000px) {
+  .hub-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .hub-tile {min-height:clamp(104px,14dvh,136px);padding:15px;gap:13px}
+}
+@media(max-width:365px),(max-height:685px) and (max-width:735px) {
+  .hub-grid {gap:9px}
+  .hub-tile {padding:12px;min-height:97px;font-size:.935rem}
+  .hub-tile span {width:35px;height:35px;border-radius:12px}
+}

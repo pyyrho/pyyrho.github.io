@@ -15,7 +15,8 @@
   }
   function state() {
     if (!document.body || !port || !ready) return;
-    const page = document.querySelector("#main .view")?.dataset.page || "";
+    const view = document.querySelector("#main .view");
+    const page = view?.dataset.page || "";
     const hidden =
       !page ||
       ["chat", "nova"].includes(page) ||
@@ -26,8 +27,10 @@
       !matchMedia("(prefers-reduced-motion:reduce)").matches;
     const config = {
       page,
+      tab: view?.dataset.tab || page,
       hidden,
-      overlay: document.body.classList.contains("menu-open") || !!document.querySelector("dialog[open]"),
+      overlay: document.body.classList.contains("menu-open") ||
+        document.body.classList.contains("dragging-menu") || !!document.querySelector("dialog[open]"),
       light: root.dataset.theme === "light",
       palette: root.dataset.palette || "system",
       opening: root.dataset.opening || "always",
@@ -172,6 +175,12 @@
     port = e.ports[0];
     port.onmessage = ({ data }) => {
       const value = JSON.parse(data);
+      if (value.type === "dockInset") {
+        const height = Number(value.height);
+        if (Number.isFinite(height) && height >= 0 && height <= 240)
+          root.style.setProperty("--native-dock", height + "px");
+        return;
+      }
       if (value.type === "firstFrame") {
         window.dispatchEvent(new Event("rx-visual-ready"));
         return;

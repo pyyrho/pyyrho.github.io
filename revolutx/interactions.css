@@ -62,14 +62,14 @@
 .pet-fox .pet-figure{background-position:0% 100%}
 .pet-bunny .pet-figure{background-position:50% 100%}
 .pet-penguin .pet-figure{background-position:100% 100%}
-.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.2")}
-.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.2")}
-.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.2")}
-.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.2")}
-.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.2")}
-.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.2")}
-.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.2")}
-.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.2")}
+.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.3")}
+.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.3")}
+.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.3")}
+.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.3")}
+.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.3")}
+.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.3")}
+.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.3")}
+.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.3")}
 .move-still .pet-body{animation:none}
 @media (prefers-reduced-motion:no-preference){
  body:not(.still) .move-float .pet-figure{animation:pet-hover 3.2s ease-in-out infinite}
@@ -86,7 +86,6 @@
 .release-banner small{color:var(--soft);margin-top:2px}
 .release-banner .primary{min-height:38px;padding:0 16px}
 .release-banner .icon{flex:none}
-[data-new-release] .release-link{color:var(--amber)}
 .menu-open .release-banner{display:none}
 @media(max-width:390px){.release-banner{gap:8px;padding:10px;left:12px;right:12px;max-width:none}.release-banner>svg{display:none}.release-banner div{flex:1}.release-banner .primary{padding:0 11px}}
 @media(prefers-reduced-motion:no-preference){body:not(.still) .release-banner{animation:rx-panel .23s ease-out}}

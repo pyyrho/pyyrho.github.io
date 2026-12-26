@@ -19,27 +19,28 @@ final class StudioControls {
   final StudioActivity a;
   private final LinearLayout dock;
   private final LinearLayout[] tabs = new LinearLayout[5];
-  private final String[] routes = {"inicio", "conversas", "new", "projetos", "ajustes"};
-  private final String[] labels = {"Início", "Conversas", "Criar", "Projetos", "Ajustes"};
+  private final String[] routes = {"inicio", "conversas", "mais", "projetos", "ajustes"};
+  private final String[] labels = {"Início", "Conversas", "Mais", "Projetos", "Ajustes"};
   private final int[] drawables = {
     R.drawable.home, R.drawable.chat, R.drawable.add, R.drawable.folder, R.drawable.settings
   };
   private boolean light, hidden = true, overlay, typing, motion;
+  private int sentDockInset = -1;
   private int bg, ink, dim, fill, line, accent;
   private String page = "";
-  private Dialog auth, sheet;
+  private Dialog auth;
   private TextView error;
   private Button submit, oauth, browser;
   private boolean busy, passThroughGoogle;
   private final SharedPreferences prefs;
 
-  StudioControls(StudioActivity activity, LinearLayout parent) {
+  StudioControls(StudioActivity activity, FrameLayout parent) {
     prefs = activity.getSharedPreferences("appearance", 0);
     a = activity;
     dock = linear(false);
     dock.setPadding(dp(4), dp(4), dp(4), dp(5));
     dock.setElevation(dp(9));
-    dock.setVisibility(View.GONE);
+    dock.setVisibility(View.INVISIBLE);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = linear(true);
       tabs[i] = tab;
@@ -61,13 +62,13 @@ final class StudioControls {
       tab.setOnClickListener(
           v -> {
             tap(v);
-            if (n == 2) createSheet();
-            else a.send("tab", "value", routes[n]);
+            a.send("tab", "value", routes[n]);
           });
       tab.setFocusable(true);
       dock.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
     }
-    parent.addView(dock, -1, -2);
+    parent.addView(dock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    dock.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> publishDockInset());
     boolean system =
         (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             != Configuration.UI_MODE_NIGHT_YES;
@@ -132,10 +133,20 @@ final class StudioControls {
     visibility();
   }
 
+  private void publishDockInset() {
+    if (!a.ready() || dock.getHeight() == 0) return;
+    // Only page content clears the dock. Keep its position during a swipe.
+    float density = a.getResources().getDisplayMetrics().density;
+    int inset = typing ? 0 : (int) Math.ceil(dock.getHeight() / density);
+    if (sentDockInset == inset) return;
+    sentDockInset = inset;
+    a.send("dockInset", "height", Integer.toString(inset));
+  }
+
   void visibility() {
-    // A transient overlay must never resize WebView while the drawer slides.
-    int next = hidden ? View.GONE : overlay ? View.INVISIBLE : typing ? View.GONE : View.VISIBLE;
+    int next = hidden || typing || overlay ? View.INVISIBLE : View.VISIBLE;
     if (dock.getVisibility() != next) dock.setVisibility(next);
+    publishDockInset();
   }
 
   void update(JSONObject msg) {
@@ -161,9 +172,10 @@ final class StudioControls {
     if ("navy".equals(palette)) { fill = 0xff182f4d; accent = 0xff9bcaff; }
     if (before.isEmpty() || oldBg != bg || oldLight != light) a.colors(light, bg);
     if (before.isEmpty() || oldBg != bg) dock.setBackgroundColor(bg);
+    String activeTab = msg.optString("tab", page);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = tabs[i];
-      boolean selected = routes[i].equals(page);
+      boolean selected = routes[i].equals(activeTab);
       if (!before.isEmpty() && oldBg == bg && tab.isSelected() == selected) continue;
       int color = selected ? accent : dim;
       tab.setSelected(selected);
@@ -293,98 +305,6 @@ final class StudioControls {
     row.addView(close, dp(44), dp(44));
     row(card, row, 0);
     return titleText;
-  }
-
-  private void createSheet() {
-    if (sheet != null && sheet.isShowing()) return;
-    LinearLayout card = linear(true);
-    sheet = panel(card);
-    heading(card, sheet, "Criar no chat");
-    String[] kinds = {
-      "chat",
-      "site",
-      "workspace",
-      "document",
-      "sheet",
-      "slides",
-      "python",
-      "mini",
-      "science",
-      "logic",
-      "visual",
-      "report",
-      "lite"
-    };
-    String[] captions = {
-      "Nova conversa",
-      "Site",
-      "Estúdio de código",
-      "Documento",
-      "Planilha",
-      "Apresentação",
-      "Python",
-      "Miniapp",
-      "Cálculo científico",
-      "Lógica",
-      "Visualização",
-      "Relatório de pesquisa",
-      "Modo leve"
-    };
-    String[] hints = {
-      "Comece com uma pergunta",
-      "HTML e CSS com prévia",
-      "Vários arquivos, prévia e ZIP",
-      "Texto, fórmulas e PDF",
-      "Dados, gráficos e Excel",
-      "Slides e PowerPoint",
-      "Código e execução local",
-      "Quiz, jogo da memória ou tarefas",
-      "SymPy, NumPy e SciPy",
-      "Fórmulas e verificação com Z3",
-      "Diagramas, gráficos e cenas 3D",
-      "Evidências e fontes em Word",
-      "Texto e arquivos sem WebView"
-    };
-    int[] images = {
-      R.drawable.chat,
-      R.drawable.web,
-      R.drawable.code,
-      R.drawable.document,
-      R.drawable.grid,
-      R.drawable.screen,
-      R.drawable.code,
-      R.drawable.grid,
-      R.drawable.code,
-      R.drawable.code,
-      R.drawable.screen,
-      R.drawable.search,
-      R.drawable.document
-    };
-    for (int i = 0; i < kinds.length; i++) {
-      final String value = kinds[i];
-      if (i == 1) card.addView(label("PROJETOS  ·  PRISMA E ÁPICE", 12, dim, true));
-      if (value.equals("lite")) card.addView(label("ACESSIBILIDADE E RECUPERAÇÃO", 12, dim, true));
-      LinearLayout entry = linear(false);
-      entry.setGravity(Gravity.CENTER_VERTICAL);
-      entry.setPadding(dp(14), dp(10), dp(14), dp(10));
-      entry.setBackground(ripple(fill, 0, 16));
-      entry.addView(icon(images[i], accent), dp(23), dp(23));
-      LinearLayout caption = linear(true);
-      caption.setPadding(dp(14), 0, dp(8), 0);
-      caption.addView(label(captions[i], 16, ink, true));
-      caption.addView(label(hints[i], 13, dim, false));
-      entry.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
-      entry.addView(icon(R.drawable.next, dim), dp(16), dp(16));
-      entry.setOnClickListener(
-          v -> {
-            tap(v);
-            sheet.dismiss();
-            if (value.equals("lite")) a.lightMode(false);
-            else a.send("create", "value", value);
-          });
-      row(card, entry, 7);
-    }
-    sheet.show();
   }
 
   private EditText field(String hint, int type) {
@@ -614,7 +534,6 @@ final class StudioControls {
   }
 
   void close() {
-    if (sheet != null) sheet.dismiss();
     dismissLogin();
   }
 }

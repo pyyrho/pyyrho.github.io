@@ -47,6 +47,7 @@ const choices = {
     inicio: "Visão geral",
     nova: "Nova conversa",
     conversas: "Histórico",
+    mais: "Mais",
     biblioteca: "Biblioteca",
   },
   opening: {

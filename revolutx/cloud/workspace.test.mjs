@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
+import { tabs, morePage } from "../js/navigation.js";
+import { icon, esc } from "../js/icons.js";
 import {
   detectProject,
   extractProject,
@@ -25,25 +28,26 @@ import { outgoingSearch } from "../js/research.js";
 test("Estúdio de código disponível no Android e no site", async () => {
   const read = (name) =>
     readFile(new URL("../" + name, import.meta.url), "utf8");
-  const menu = (await read("android/src/StudioControls.java"))
-    .split("private void createSheet()")[1]
-    .split("for (int i")[0];
-  const array = (name) =>
-    Array.from(
-      menu
-        .match(new RegExp(name + " = \\{([^}]+)\\}"))[1]
-        .matchAll(/"([^"]+)"/g),
-      (m) => m[1],
-    );
-  const keys = array("kinds"),
-    names = array("captions");
-  assert.equal(keys.length, names.length);
-  assert.equal(keys.length, array("hints").length);
-  assert.equal(keys.length, menu.match(/R\.drawable\./g).length);
-  for (const [key, value] of Object.entries(formats))
-    assert.equal(names[keys.indexOf(key)], value.name);
-  const [page, cache] = await Promise.all([read("index.html"), read("sw.js")]);
+  const [native, app, workbench, page, cache] = await Promise.all([
+    "android/src/StudioControls.java", "js/app.js", "js/workbench.js", "index.html", "sw.js"
+  ].map(read));
+  const nativeRoutes = native.match(/String\[\] routes = (\{[^}]+\})/)[1];
+  assert.deepEqual(JSON.parse("[" + nativeRoutes.slice(1,-1) + "]"), tabs.map(([id]) => id));
+  assert.match(native, /a.send\("tab", "value", routes\[n\]\)/);
+  assert.equal(tabs[2][0], "mais");
+  assert.match(app, /mais: morePage/);
+  assert.match(morePage(), /data-act="project-new"/);
+  assert.match(app, /case "project-new":\s*if \(premiumAccess\(\)\) show\("Criar no chat", projectMenu\(\)\)/);
+  // The native menu and browser now use the same renderer and format catalog.
+  const source = workbench.slice(workbench.indexOf("function projectMenu()"),workbench.indexOf("export function projectBar"));
+  const html = runInNewContext(source + "\nprojectMenu()", { formats, icon, esc, btn: () => "" });
+  for (const [key, value] of Object.entries(formats)) {
+    assert.ok(html.includes('data-act="project-pick" data-id="' + key + '"'));
+    assert.ok(html.includes(value.name));
+    assert.ok(html.includes(value.label));
+  }
   for (const f of [
+    "navigation",
     "workspace",
     "adaptive",
     "project-progress",

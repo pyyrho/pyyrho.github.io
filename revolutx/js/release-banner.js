@@ -8,8 +8,6 @@ export function refreshRelease(){
   const version=latest?.version;
   if(!valid(version))return;
   if (window.RxAndroid?.sdk && window.RxAndroid.sdk<latest.minSdk) return;
-  const label=document.querySelector(".release-link span");
-  if(label)label.textContent="Atualização disponível";
   if(version!==dismissed&&!document.getElementById("release-banner")){
     const panel=document.createElement("aside");
     panel.id="release-banner";

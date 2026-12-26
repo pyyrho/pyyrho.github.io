@@ -74,7 +74,6 @@ body:not(.still) .sculpt img {
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.navitem.active,
 .option.selected,
 .tab.current,
 .subbutton.selected {
@@ -448,7 +447,6 @@ body:not(.still) .sculpt img {
     .hero p,
     .mode-card p,
     .mode-card .tag,
-    .navlabel,
     .mini-thread,
     .toolbutton,
     .textlink,
@@ -494,7 +492,6 @@ body:not(.still) .sculpt img {
     .login:hover,
     .side-account:hover,
     .tile-icon,
-    .avatar,
     .msg.user,
     .msg-text pre,
     .msg-text code
@@ -507,7 +504,6 @@ body:not(.still) .sculpt img {
   :is(
     .option.selected,
     .tab.current,
-    .navitem.active,
     .subbutton.selected,
     .filechip,
     .offline-banner
@@ -515,7 +511,7 @@ body:not(.still) .sculpt img {
   background: var(--tint);
   color: var(--amber);
 }
-:root[data-theme="light"] :is(.new, .send, .primary) {
+:root[data-theme="light"] :is(.send, .primary) {
   background: linear-gradient(120deg, #373c3e, #222627);
   color: white;
   border-color: #282e2e;

@@ -634,12 +634,7 @@ body:has(.compact-compose) #toast {
 #sidebar > * {
   flex: none;
 }
-#sidebar .side-hint {
-  display: block;
-  min-height: fit-content;
-}
 #sidebar .recent-scroll {
-  max-height: clamp(150px, 33dvh, 470px);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -677,23 +672,6 @@ body:has(.compact-compose) #toast {
   display: inline !important;
 }
 @media (max-width: 735px) {
-  #sidebar .brand {
-    margin-bottom: 16px;
-  }
-  #sidebar .navlabel {
-    margin-block: 15px 5px;
-  }
-  #sidebar .navitem {
-    min-height: 42px;
-    padding-block: 8px;
-  }
-  #sidebar .side-bottom {
-    padding-top: 12px;
-  }
-  #sidebar .side-hint {
-    margin-top: 12px;
-    padding-top: 10px;
-  }
   .chat-screen #main {
     padding-inline: max(14px, env(safe-area-inset-left));
   }
@@ -738,7 +716,7 @@ body:has(.compact-compose) #toast {
       box-shadow 0.2s;
   }
   body:not(.still)
-    :is(.new, .send, .primary, .icon, .toolbutton, .chat-option):active {
+    :is(.side-compose, .send, .primary, .icon, .toolbutton, .chat-option):active {
     transform: scale(0.955);
   }
   body:not(.still) .limit-card {
@@ -764,9 +742,6 @@ body:has(.compact-compose) #toast {
   }
 }
 
-:root:not([data-new-release]):not([data-android]) .release-link {
-  display: none;
-}
 .chat-screen [data-act="studio-tools"],
 .chat-screen [data-act="quick-voice"] {
   align-self: center;

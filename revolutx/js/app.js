@@ -31,6 +31,7 @@ import {
   toggleNotifications,
   notifyReply, clearProgress,
 } from "./mobile.js";
+import { drawer, highlightDrawer, morePage, tabFor, tabs } from "./navigation.js";
 import { updateRegion } from "./regions.js";
 import { googleClient, selectOwnerPlan } from "./hosting.js";
 import {
@@ -169,13 +170,14 @@ const $ = (s) => document.querySelector(s),
 const pages = {
   inicio: ["Início", "home"],
   conversas: ["Conversas", "chat"],
+  mais: ["Mais", "apps"],
   projetos: ["Projetos", "folder"],
   biblioteca: ["Biblioteca", "library"],
   memoria: ["Memória", "memory"],
   personalizacao: ["Personalização", "sliders"],
   pesquisa: ["Pesquisa", "globe"],
   planos: ["Planos e uso", "layers"],
-  ajustes: ["Configurações", "settings"],
+  ajustes: ["Ajustes", "settings"],
   sobre: ["Sobre o estúdio", "spark"],
   nova: ["Nova conversa", "chat"],
   chat: ["Conversa", "chat"],
@@ -243,17 +245,6 @@ const toggle = (action, label, on, arg = "") =>
   '" data-id="' +
   esc(arg) +
   '"><span></span></button>';
-const nav = (action, label, ico, active) =>
-  '<button class="navitem ' +
-  (active ? "active" : "") +
-  '" data-act="go" data-id="' +
-  action +
-  '" ' +
-  (active ? 'aria-current="page"' : "") +
-  ">" +
-  icon(ico) +
-  label +
-  "</button>";
 const safeStorage = {
   get(k) {
     try {
@@ -339,7 +330,8 @@ function route(p, arg = "") {
   // still owns Back/Forward through hashchange, including external deep links.
   if (location.hash.slice(1) !== hash) {
     try {
-      window.history.pushState(null, "", "#" + hash);
+      const fromHub = page === "mais" && ["biblioteca","pesquisa","projetos","nova"].includes(p);
+      window.history.pushState(fromHub ? {rxFromHub:true} : null, "", "#" + hash);
     } catch {
       location.hash = hash;
       return;
@@ -408,7 +400,7 @@ function readRoute(restore = false) {
   const subsection = !destinationChanged && restore !== true &&
     ["personalizacao", "ajustes"].includes(page) && main.dataset.screen;
   if (previousSection !== nextSection) {
-    const sections = ["inicio","conversas","projetos","ajustes"];
+    const sections = tabs.map(([id]) => id);
     const returning = (page === "ajustes" && !arg && previousSection.includes("/")) ||
       (sections.includes(page) && sections.indexOf(previousPage) > sections.indexOf(page));
     main.style.setProperty("--arrival-x", returning ? "-9px" : "9px");
@@ -422,113 +414,22 @@ let sidebarInputs;
 function side() {
   const last = settingValue("recent") === "yes" ? threads() : null;
   const aside = $("#sidebar");
-  const inputs = [last, user, user && avatar(), user && displayName(), syncState,
-    offerApk, document.documentElement.hasAttribute("data-new-release"), db.scope];
-  // Tab changes only move the active marker. Do not parse 18 recent rows and
-  // their icons (or replace a focused control) on every route or sync event.
-  if (sidebarInputs && inputs.every((value,i) => value === sidebarInputs[i])) {
-    const current = page === "chat" ? "conversas" : page;
-    const old = aside.querySelector(".navitem.active");
-    if (old?.dataset.id === current) return;
-    old?.classList.remove("active");
-    old?.removeAttribute("aria-current");
-    const next = aside.querySelector('.navitem[data-act="go"][data-id="' + current + '"]');
-    next?.classList.add("active");
-    next?.setAttribute("aria-current", "page");
-    return;
+  const photo = user && avatar(), label = user && displayName();
+  const inputs = [last, user, photo, label, syncState, db.scope];
+  if (!sidebarInputs || inputs.some((value,i) => value !== sidebarInputs[i])) {
+    sidebarInputs = inputs;
+    const profile = user && { avatar:photo, label, pending:syncState !== "ok" };
+    updateRegion(aside, drawer(last, profile));
   }
-  sidebarInputs = inputs;
-  updateRegion(
-    $("#sidebar"),
-    '<a class="brand" href="#inicio" aria-label="Revolutx, início">' +
-      mark +
-      "<span>Revolutx</span></a>" +
-      button("new", "Nova conversa", "plus", "new") +
-      '<div class="navlabel">Estúdio</div><nav class="navitems">' +
-      [
-        "inicio",
-        "conversas",
-        "projetos",
-        "biblioteca",
-        "pesquisa",
-        "memoria",
-        "personalizacao",
-        "planos",
-      ]
-        .map((key) =>
-          nav(
-            key,
-            pages[key][0],
-            pages[key][1],
-            page === key || (key === "conversas" && page === "chat"),
-          ),
-        )
-        .join("") +
-      "</nav>" +
-      (last?.length
-        ? '<div class="side-hint"><p>Recentes</p>' +
-          '<div class="recent-scroll">' +
-          last.slice(0, 18)
-            .map(
-              (t) =>
-                '<div class="recent-item"><button class="mini-thread" data-act="thread" data-id="' +
-                esc(t.id) +
-                '">' +
-                icon(t.pinned ? "pin" : "chat", 16) +
-                "<span>" +
-                esc(t.title) +
-                "</span></button>" +
-                smallButton(
-                  "thread-more",
-                  "Opções de " + t.title,
-                  "more",
-                  t.id,
-                ) +
-                "</div>",
-            )
-            .join("") +
-          "</div></div>"
-        : "") +
-      '<div class="side-bottom">' +
-      nav("sobre", "Sobre o estúdio", "spark", page === "sobre") +
-      nav("ajustes", "Configurações", "settings", page === "ajustes") +
-      '<button class="navitem release-link" data-act="update-app">' +
-      icon("refresh", 17) +
-      "<span>"+ (document.documentElement.hasAttribute("data-new-release")
-        ? "Atualização disponível"
-        : "Verificar atualizações") + "</span></button>" +
-      '<button class="navitem" data-act="install">' +
-      icon("smartphone") +
-      (offerApk ? "Baixar APK" : "Instalar aplicativo") +
-      '</button><button class="side-account" data-act="' +
-      (user ? "account" : "login") +
-      '"><span class="avatar">' +
-      (user ? avatar() : icon("user", 18)) +
-      '</span><span class="account-info"><strong>' +
-      esc(user ? displayName() : "Espaço pessoal") +
-      "</strong><small>" +
-      esc(
-        user
-          ? syncState === "ok"
-            ? "Conta conectada"
-            : "Sincronização pendente"
-          : "Neste dispositivo",
-      ) +
-      "</small></span>" +
-      icon("down", 14) +
-      "</button></div>",
-  );
+  highlightDrawer(aside, page, cid);
 }
 function updateDock() {
   const dock = $("#mobile-dock");
   if (!dock || window.RxAndroid) return;
   if (!dock.childElementCount) {
-    dock.innerHTML = [
-      ["inicio", "Início", "home"], ["conversas", "Conversas", "chat"],
-      ["create", "Criar", "plus"], ["projetos", "Projetos", "folder"], ["ajustes", "Ajustes", "settings"]
-    ].map(([key,label,glyph]) => button(key === "create" ? "create" : "go", label, glyph, "dock-tab", key)).join("");
+    dock.innerHTML = tabs.map(([key,label,glyph]) => button("go", label, glyph, "dock-tab", key)).join("");
   }
-  const current = ["personalizacao","planos","sobre","memoria"].includes(page) ? "ajustes" : page;
+  const current = tabFor(page);
   for (const tab of dock.children) {
     if (tab.dataset.id === current) {
       if (!tab.hasAttribute("aria-current")) tab.setAttribute("aria-current", "page");
@@ -1160,17 +1061,18 @@ function settingsHub() {
     '<div class="settings-section">' +
     link("ajustes/conta","user","Conta",user ? displayName() : "Entrar") +
     link("planos","layers","Planos e uso", plans[currentTier()].name) +
-    '</div><h2>Preferências</h2><div class="settings-section">' +
+    '</div><h2>Personalização</h2><div class="settings-section">' +
     link("personalizacao/aparencia","sliders","Aparência") +
     link("personalizacao/conversa","chat","Respostas") +
     link("personalizacao/mascotes","spark","Mascotes") +
     link("personalizacao/comportamento","settings","Comportamento") +
+    '</div><h2>Aplicativo</h2><div class="settings-section">' +
     link("ajustes/avisos","bell","Notificações") +
+    link("ajustes/app","smartphone","Aplicativo e versão") +
     '</div><h2>Ferramentas e dados</h2><div class="settings-section">' +
     link("ajustes/recursos","globe","Recursos e conexões") +
     link("ajustes/memoria","memory","Memória") +
     link("ajustes/dados","lock","Dados e privacidade") +
-    link("ajustes/app","smartphone","Aplicativo e versão") +
     '</div>' + (user ? button("logout","Sair da conta","logout","signout") : "") + '</section>';
 }
 function alertsSetting() {
@@ -1230,6 +1132,8 @@ function settings() {
       '<div class="install-setting">' +
       setting("Aplicativo",offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra pela tela inicial ou pelo menu de aplicativos.",
         button("install",offerApk ? "Baixar APK" : "Instalar","smartphone")) + '</div>' +
+      (window.RxAndroid ? setting("Modo leve","Use o editor de texto simplificado.",
+        button("light-mode","Abrir modo leve","file")) : "") +
       setting("Sobre o Revolutx","Conheça o estúdio.",button("go","Sobre","spark","outline","sobre")));
     default: return settingsHub();
   }
@@ -1532,6 +1436,7 @@ function render(panelOnly = false) {
   const views = {
     inicio: home,
     conversas: history,
+    mais: morePage,
     projetos: () =>
       layoutTitle(
         "Estúdio",
@@ -1590,7 +1495,7 @@ function render(panelOnly = false) {
   }
   updateRegion(
     main,
-    '<div class="view" data-page="' +
+    '<div class="view" data-tab="' + tabFor(page) + '" data-page="' +
       page +
       '">' +
       (!navigator.onLine
@@ -1923,7 +1828,11 @@ function searchResults(q = "") {
     ...[
       "inicio",
       "conversas",
+      "mais",
       "projetos",
+      "pesquisa",
+      "personalizacao",
+      "planos",
       "biblioteca",
       "memoria",
       "ajustes",
@@ -3232,11 +3141,13 @@ async function dispatch(act, key = "", target) {
       }
       if (key) await submit(false, key, act === "project-batch" ? 2 : 0);
       break;
-    case "create":
-      show("Criar", '<div class="settings-section">' +
-        button("new","Nova conversa","compose","create-option") +
-        button("project-new",isPaid(currentTier()) ? "Site ou projeto" : "Site ou projeto · Prisma e Ápice","folder","create-option") +
-        button("library","Explorar roteiros","library","create-option") + "</div>");
+    case "light-mode":
+      if (job || quick || readingFiles || audioPending || attachment) {
+        notice("Termine a atividade ou remova o anexo antes de abrir o modo leve.");
+        break;
+      }
+      commitDraft();
+      window.RxAndroid?.send("lightMode");
       break;
     case "project-new":
       if (premiumAccess()) show("Criar no chat", projectMenu());
@@ -3337,7 +3248,7 @@ async function dispatch(act, key = "", target) {
         notice("Conclua a atividade em andamento antes de atualizar.");
         break;
       }
-      const control = $('#main [data-act="update-app"]') || $(".release-link");
+      const control = $('#main [data-act="update-app"]');
       if (control) control.disabled = true;
       try {
         const result = await checkUpdate();
@@ -3563,6 +3474,7 @@ async function dispatch(act, key = "", target) {
       if (message?.video) scheduleVideo(message, 0);
       break;
     }
+    case "start-image":
     case "image-mode":
       if (!toolReady("image")) {
         show(
@@ -3572,12 +3484,21 @@ async function dispatch(act, key = "", target) {
         break;
       }
       if (
-        !imageMode &&
+        (act === "start-image" ? draftKey === "new" : !imageMode) &&
         attachment &&
         entries(attachment).some((f) => f.mime !== "image/jpeg")
       ) {
         dismiss();
         notice("Para criar uma imagem, use apenas fotos como referência.");
+        break;
+      }
+      if (act === "start-image") {
+        changeDraft("new");
+        projectMode = "";
+        imageMode = true;
+        mode = settingValue("defaultMode");
+        route("nova");
+        $("#prompt")?.focus();
         break;
       }
       projectMode = "";
@@ -3775,6 +3696,8 @@ async function dispatch(act, key = "", target) {
     case "new":
       mode = settingValue("defaultMode");
       changeDraft("new");
+      projectMode = "";
+      imageMode = false;
       route("nova");
       setTimeout(() => $("#prompt")?.focus(), 50);
       break;
@@ -3782,6 +3705,7 @@ async function dispatch(act, key = "", target) {
       route("chat", key);
       break;
     case "search":
+      openMenu(false);
       searchDialog();
       break;
     case "category": {
@@ -3885,6 +3809,7 @@ async function dispatch(act, key = "", target) {
       }
       break;
     case "account":
+      openMenu(false);
       user ? account() : void login();
       break;
     case "login":
@@ -4467,9 +4392,11 @@ navigator.serviceWorker?.addEventListener("message", (event) => {
 });
 document.addEventListener("visibilitychange", refreshPermission);
 window.addEventListener("hashchange", readRoute);
-matchMedia("(max-width:735px)").addEventListener("change", () =>
-  openMenu(false),
-);
+matchMedia("(max-width:735px)").addEventListener("change", () => {
+  openMenu(false);
+  // A closed drawer becomes a permanent, interactive sidebar on wide screens.
+  menuAccess();
+});
 window.addEventListener("online", () => {
   header();
   render();
@@ -4580,6 +4507,7 @@ async function init() {
     if (m.type === "back") {
       if (modal.open) dismiss();
       else if (document.body.classList.contains("menu-open")) openMenu(false);
+      else if (window.history.state?.rxFromHub) window.history.back();
       else if (page === "personalizacao" || (page === "ajustes" && location.hash.includes("/")) ||
                page === "planos" || page === "sobre") route("ajustes");
       else if (page === "inicio") window.RxAndroid.send("exit");
@@ -4589,23 +4517,8 @@ async function init() {
     }
     if (m.type === "action" && ["menu", "search", "account"].includes(m.value))
       void dispatch(m.value);
-    if (
-      m.type === "tab" &&
-      ["inicio", "conversas", "projetos", "biblioteca", "ajustes"].includes(
-        m.value,
-      )
-    )
+    if (m.type === "tab" && tabs.some(([id]) => id === m.value))
       route(m.value);
-    if (m.type === "create") {
-      if (m.value === "chat") void dispatch("new");
-      else if (validKind(m.value) && premiumAccess()) {
-        changeDraft("new");
-        projectMode = m.value;
-        imageMode = false;
-        route("nova");
-        setTimeout(() => $("#prompt")?.focus(), 60);
-      }
-    }
     if (m.type === "auth" && ["register", "login"].includes(m.method))
       await signin(m.method, { email: m.email, password: m.password });
     if (["beginGoogle", "browserGoogle"].includes(m.type) && !authBusy) {

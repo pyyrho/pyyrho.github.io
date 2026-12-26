@@ -100,7 +100,7 @@ public final class StudioActivity extends Activity {
   }
 
   void send(String type, String... pairs) {
-    if (!ready() && (type.equals("action") || type.equals("tab") || type.equals("create"))) {
+    if (!ready() && (type.equals("action") || type.equals("tab"))) {
       pending = obj(type, pairs).toString();
       toast("Abrindo o estúdio…");
       return;
@@ -240,7 +240,7 @@ public final class StudioActivity extends Activity {
   // No token or e-mail goes into the URL, only the short-lived challenge.
   private void googleTab(String challenge) {
     if (!challenge.matches("[a-f0-9]{64}")) return;
-    String target = START + "google-access.html?rx=13.2&app=android#android=" + challenge;
+    String target = START + "google-access.html?rx=13.3&app=android#android=" + challenge;
     try {
       int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
       new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)
@@ -405,11 +405,10 @@ public final class StudioActivity extends Activity {
     view.setBackgroundColor(
         getSharedPreferences("appearance", 0).getBoolean("light", false) ? 0xfff5f4f1 : 0xff000000);
     view.setSaveEnabled(false);
-    // The dock can change height as the first route is resolved. Place it
-    // behind the cover so this never moves the center of the launch symbol.
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    content.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+    // Layer both views under the launch cover. The drawer and its scrim need
+    // the full inset-safe viewport even when the native tabs are invisible.
+    FrameLayout content = new FrameLayout(this);
+    content.addView(view, new FrameLayout.LayoutParams(-1, -1));
     surface.addView(content, 0, new FrameLayout.LayoutParams(-1, -1));
     controls = new StudioControls(this, content);
     WebSettings settings = view.getSettings();
@@ -622,6 +621,9 @@ public final class StudioActivity extends Activity {
           pending = null;
           channel.postMessage(new WebMessage(action));
         }
+        break;
+      case "lightMode":
+        if (visible && ready() && "ajustes".equals(lastPage)) lightMode(false);
         break;
       case "login":
         controls.login(msg.optBoolean("register"), msg.optBoolean("google"));

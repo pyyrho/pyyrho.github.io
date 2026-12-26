@@ -2,7 +2,13 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
-## Novidades da versão 13.2
+## Novidades da versão 13.3
+
+Na lateral, toque em **Mais** ou use o **+** central da barra inferior. A grade reúne projetos, biblioteca, imagens, pesquisa e criação de arquivos. Em **Todos os formatos** você também encontra os modelos. O **+** da mensagem abre os anexos e as ferramentas da conversa. A engrenagem leva a **Ajustes**, onde ficam as opções de personalização, memória, conta e versão.
+
+No Android, o menu lateral ocupa a altura disponível até a área de gestos do sistema. A barra de abas fica sobre o conteúdo e desaparece ao arrastar ou abrir o menu, sem redimensionar a conversa. A caixa de mensagem continua acima das abas quando o menu fecha.
+
+### Alterações da versão 13.2
 
 Na tela de entrada, escolha Google ou avance com seu e-mail para ver o campo de senha. O formulário do Revolutx aceita capturas de tela. Evite mostrar senhas durante uma gravação. O Android ou o Google podem ocultar janelas sob controle próprio.
 
@@ -71,7 +77,7 @@ No Android, o JobScheduler usa rede e bateria disponível para uma verificação
 
 Prisma e Ápice incluem a criação de projetos e os mascotes. A validação do plano acontece no servidor antes da reserva de cota e do envio da solicitação a um provedor. O Essencial mantém leitura e download do histórico que já existe. Arquivos baixados e versões antigas instaladas podem continuar funcionando localmente.
 
-Peça um projeto na própria conversa ou use **Ferramentas → Criar projeto**. No APK, o X abre os atalhos. **Projetos** reúne o histórico. Para experimentar sem usar uma mensagem, abra o modelo de **Estúdio de código**. O exemplo Orla tem duas páginas, uma folha de estilo, um módulo Python e dois testes.
+Peça um projeto na própria conversa ou use **Ferramentas → Criar projeto**. No APK, o + central abre **Mais**. **Projetos** reúne o histórico. Para experimentar sem usar uma mensagem, abra o modelo de **Estúdio de código**. O exemplo Orla tem duas páginas, uma folha de estilo, um módulo Python e dois testes.
 
 Dentro do computador do projeto, use **Prévia**, **Código** e **Terminal**. Experimente `tree`, `open colecao.html`, `python main.py`, `test`, `deps`, `check` e `diff`. Edite uma cópia usando `cp main.py exemplo.py`. O comando `undo` desfaz a última edição desta sessão. Use **Salvar** para criar uma versão. Em projetos com vários arquivos, **Textos** altera trechos da página e **Arquivos** organiza os nomes e as instruções.
 
@@ -120,7 +126,7 @@ Os avisos locais de resposta são opcionais por perfil e funcionam com o process
 
 O aplicativo `app.revolutx.android` usa o mesmo início, campo de mensagem, menus e artes do site, incluídos localmente no APK. A barra inferior, os controles de arquivos e o formulário de entrada usam recursos do Android. Ele requer Android 8 ou posterior e um Android System WebView atualizado para os recursos completos. A abertura do estúdio não depende do GitHub Pages. A geração com IA, o login e a pesquisa exigem conexão. O Google usa o seletor de contas do Android. Na alternativa manual pelo navegador, o app usa uma troca de código temporário. O retorno tenta reabrir o APK pelo pacote e oferece um botão de retorno quando o navegador exige um toque. O estúdio pode retomar uma entrada normal após o encerramento do processo com um verificador efêmero protegido pelo Android Keystore. Confirmações de operações sensíveis precisam ser reiniciadas. O APK usa armazenamento próprio. Projetos de visitante do navegador permanecem no navegador.
 
-Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Criar → Modo leve**, o rascunho de texto fica disponível sem WebView. Entre com e-mail e senha para conversar. Os modelos de site, planilha e Python exigem confirmação do plano pago. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
+Se a abertura do estúdio demorar, é possível aguardar ou tocar em **Modo leve**. Em **Ajustes → Aplicativo e versão → Modo leve**, o rascunho de texto fica disponível sem WebView. Entre com e-mail e senha para conversar. Os modelos de site, planilha e Python exigem confirmação do plano pago. Ele funciona como recuperação em caso de falha do componente do Android. Nessa modalidade, exporte os rascunhos antes de voltar ao estúdio. O histórico temporário não é sincronizado com a conta. Apenas uma instalação de APK assinado com a mesma chave atualiza a parte Android.
 
 Para conferir uma versão pronta sem modificar arquivos, execute `python3 android/stage.py --check` em `revolutx/`. O comando compara o conteúdo dos recursos do site com os incluídos no APK, verifica a ponte nativa e confere as versões, o tamanho e o SHA-256 do download. O preparo com `RX_STAGE_RELEASE=1` também recusa recursos divergentes antes de substituir o pacote. A assinatura é verificada pelo `apksigner` durante a compilação.
 
@@ -142,7 +148,7 @@ Cada resposta traz **Copiar**, **Compartilhar** e **Mais opções**. **Ouvir** d
 
 O chat usa [KaTeX 0.19.1](https://katex.org/docs/supported.html) localmente, com MathML e fontes WOFF2 incluídas no aplicativo. Escreva `$x$` ou `\(x\)` para uma expressão curta e `$$x^2$$` ou `\[x^2\]` para um bloco. Use crases para mostrar o código literal. A expressão aparece quando recebe o fechamento. Se for larga, deslize sobre a fórmula. A cópia da resposta preserva o LaTeX. Comandos incompatíveis podem aparecer em texto. O renderizador limita o tamanho e a expansão de macros.
 
-Segure o texto de uma mensagem para abrir as ações. Na lateral, segure o título em **Recentes** ou toque nos três pontos. Em **Configurações → Memória** é possível conferir o armazenamento, editar, desativar e excluir lembranças. Para saudações isoladas no início de uma conversa geral, o aplicativo dá as boas-vindas de imediato, sem uma chamada de IA ou consumo da cota. Perguntas, anexos e conversas com instruções personalizadas seguem para o servidor.
+Segure o texto de uma mensagem para abrir as ações. Na lateral, segure o título em **Conversas** ou toque nos três pontos. Em **Ajustes → Memória** é possível conferir o armazenamento, editar, desativar e excluir lembranças. Para saudações isoladas no início de uma conversa geral, o aplicativo dá as boas-vindas de imediato, sem uma chamada de IA ou consumo da cota. Perguntas, anexos e conversas com instruções personalizadas seguem para o servidor.
 
 ## Ativar pelo celular
 
