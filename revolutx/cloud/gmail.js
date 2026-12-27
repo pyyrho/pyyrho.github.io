@@ -71,6 +71,7 @@ async function token(env, params) {
   });
   const data = await response.json();
   if (!response.ok || !data.access_token) {
+    if (data.error === "invalid_client") throw Error("client");
     if (data.error === "invalid_grant") throw Error("revoked");
     throw Error("oauth");
   }
@@ -102,24 +103,48 @@ const cacheAccess = (a, data) => {
   a.gmailAccess = { value: data.access_token, until: Date.now() + (Number(data.expires_in) - 90) * 1000 };
 };
 
+// Only fixed categories cross the internal boundary. Never forward the provider's
+// response, the OAuth code, the identity token or the client credentials.
+function failedGrant(reason) {
+  return new Response(null, { status: 400, headers: { "X-RX-Gmail": reason } });
+}
+async function connectToken(env, fields) {
+  try {
+    return await token(env, fields);
+  } catch (error) {
+    if (error.message === "client") return failedGrant("client");
+    if (error.message === "scope") return failedGrant("permission");
+    if (error.message === "revoked" && fields.grant_type === "authorization_code")
+      return failedGrant("code");
+    return failedGrant(fields.grant_type === "refresh_token" ? "renew" : "exchange");
+  }
+}
+
 // Invoked only through the internal namespace, serialized by RevolutxAccount.fetch.
 export async function gmailAction(a, action, request) {
   const { env, ctx: { storage } } = a;
   if (!configured(env)) return result(503);
   if (action === "connect") {
     const { code, verifier, nonce } = await request.json();
-    const data = await token(env, {
+    const data = await connectToken(env, {
       grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: callback,
     });
-    const owner = await googleIdentity(data.id_token, env.GMAIL_CLIENT_ID, nonce);
+    if (data instanceof Response) return data;
+    const owner = await googleIdentity(data.id_token, env.GMAIL_CLIENT_ID, nonce).catch(() => null);
+    if (!owner) return failedGrant("identity");
     if (owner.email.toLowerCase() !== sender || owner.issuedAt * 1000 < Date.now() - 600000)
       return result(403);
-    if (!data.refresh_token) return result(409);
+    if (!data.refresh_token) return failedGrant("offline");
     const expiry = data.refresh_token_expires_in
       ? Date.now() + Number(data.refresh_token_expires_in) * 1000 : Number.MAX_SAFE_INTEGER;
     // Verify offline access before enabling login. A failed reconnect leaves the prior grant intact.
-    const fresh = await token(env, { grant_type: "refresh_token", refresh_token: data.refresh_token });
-    await storage.put("gmailGrant", await seal(env, fresh.refresh_token || data.refresh_token, expiry));
+    const fresh = await connectToken(env, { grant_type: "refresh_token", refresh_token: data.refresh_token });
+    if (fresh instanceof Response) return fresh;
+    try {
+      await storage.put("gmailGrant", await seal(env, fresh.refresh_token || data.refresh_token, expiry));
+    } catch {
+      return failedGrant("storage");
+    }
     cacheAccess(a, fresh);
     return result(204);
   }
@@ -183,8 +208,23 @@ function setupPage(title, info, status = 200, connect = false) {
   } });
 }
 const tryAgain = '<a href="/api/gmail/connect">Voltar à autorização</a>';
-const denied = () => setupPage("Autorização não concluída",
-  "Inicie a autorização novamente no mesmo navegador e use o Gmail oficial. " + tryAgain, 400);
+const issues = {
+  client: "O Google não reconheceu as credenciais de envio. Confira se o ID e o segredo salvos na Cloudflare pertencem ao mesmo cliente OAuth.",
+  code: "O Google não aceitou o código de autorização. Inicie uma nova conexão sem recarregar a página de retorno.",
+  permission: "Faltou permitir o envio de e-mails. Ao conectar o Gmail oficial, marque a opção de enviar e-mails em seu nome.",
+  exchange: "O servidor não conseguiu trocar o código de autorização com o Google. Tente novamente em instantes.",
+  identity: "Não foi possível validar a identidade da conta Google. Inicie a conexão novamente com o Gmail oficial.",
+  offline: "O Google não concedeu acesso para envio em segundo plano. Autorize novamente o Gmail oficial.",
+  renew: "Não foi possível renovar o acesso ao Gmail. Tente conectar a conta novamente.",
+  storage: "O servidor não conseguiu salvar a autorização do Gmail. Tente novamente em instantes.",
+  callback: "O Google não retornou um código de autorização válido. Inicie a conexão novamente.",
+  service: "O serviço de conexão do RevolutX está indisponível. Tente novamente em instantes.",
+};
+function denied(reason) {
+  const issue = Object.hasOwn(issues, reason) ? reason : "service";
+  return setupPage("Autorização não concluída", issues[issue] +
+    " <small>(GMAIL-" + issue.toUpperCase() + ")</small></p><p>" + tryAgain, 400);
+}
 
 // The OAuth verifier never leaves the browser's HttpOnly cookie except over TLS
 // to this origin and, in the back-channel token request, to Google.
@@ -229,14 +269,14 @@ export async function gmailSetup(request, env) {
   if (url.searchParams.get("error") === "access_denied")
     return setupPage("O Google não concedeu a permissão",
       "Use " + sender + " e permita o envio de e-mails. Se o projeto estiver em teste, confira se esse endereço consta nos usuários de teste do cliente de envio. " + tryAgain, 400);
-  if (url.searchParams.has("error") || !code || code.length > 4096) return denied();
+  if (url.searchParams.has("error") || !code || code.length > 4096) return denied("callback");
   try {
     const response = await internal(env, "connect", { code, verifier, nonce: await digest("nonce:" + verifier) });
     if (response.status === 403)
       return setupPage("Conta diferente", "Selecione " + sender + " para continuar. " + tryAgain, 403);
-    if (response.status !== 204) return denied();
+    if (response.status !== 204) return denied(response.headers.get("X-RX-Gmail"));
     return setupPage("Gmail conectado", "O envio de códigos foi autorizado. Reabra o RevolutX e teste a entrada com um e-mail já cadastrado.");
   } catch {
-    return denied();
+    return denied("service");
   }
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
 import worker, { RevolutxAccount } from "./worker.js";
 import { digest } from "./identity.js";
 import { checkPrices } from "./billing.js";
@@ -198,8 +199,8 @@ function fixture(t, vars = {}, gmailMock) {
       });
     throw Error("Unexpected endpoint " + path);
   });
-  async function call(path, body, token, expected = 200) {
-    const res = await worker.fetch(
+  function request(path, body, token) {
+    return worker.fetch(
       new Request(site + "api/" + path, {
         method: body ? "POST" : "GET",
         headers: {
@@ -211,11 +212,14 @@ function fixture(t, vars = {}, gmailMock) {
       }),
       env,
     );
+  }
+  async function call(path, body, token, expected = 200) {
+    const res = await request(path, body, token);
     const data = await res.json();
     assert.equal(res.status, expected, path + " " + (data.code || ""));
     return data;
   }
-  return { env, call, accounts, jobs, outbox, api, subscriptions, sessions };
+  return { env, call, request, accounts, jobs, outbox, api, subscriptions, sessions };
 }
 test("e-mail e Google exigem os dois acessos e preservam histórico, cliente e pagamento", async (t) => {
   const { call, subscriptions, api } = fixture(t);
@@ -669,7 +673,7 @@ test("Inscrições de atualização exigem sessão e permanecem fora do históri
 const mailConfig = { RESEND_API_KEY: "fixture", RECOVERY_FROM: "support@example.invalid" };
 const digits = item => item.text.match(/\b\d{6}\b/)[0];
 test("entrada por e-mail não cadastra contas, não troca a senha e consome o código uma vez", async t => {
-  const { call, jobs, accounts, outbox } = fixture(t, mailConfig);
+  const { call, request, jobs, accounts, outbox } = fixture(t, mailConfig);
   assert.equal((await call("status")).emailLogin, true);
   const blank = await call("auth/code-request", { email });
   assert.equal(outbox.length, 0);
@@ -686,13 +690,16 @@ test("entrada por e-mail não cadastra contas, não troca a senha e consome o c�
   assert.ok(stored.proof && !stored.code);
   await call("auth/code-login", { email: "another@example.org", code }, null, 401);
   await call("auth/code-login", { email, code: original.code }, null, 401);
-  const flow = await Promise.all([
-    call("auth/code-login", { email, code }),
-    call("auth/code-login", { email, code }, null, 401),
+  // Either request can reach the account first. Exactly one must succeed.
+  const attempts = await Promise.all([
+    request("auth/code-login", { email, code }),
+    request("auth/code-login", { email, code }),
   ]);
-  assert.equal(flow[0].user.uuid, original.user.uuid);
+  assert.deepEqual(attempts.map(res => res.status).sort(), [200, 401]);
+  const flow = await attempts.find(res => res.ok).json();
+  assert.equal(flow.user.uuid, original.user.uuid);
   assert.equal((await call("auth/login", { email, password })).user.uuid, original.user.uuid);
-  await call("account", null, flow[0].token);
+  await call("account", null, flow.token);
 });
 test("entrada por e-mail limita tentativas e envios, expira e revoga códigos", async t => {
   const { call, jobs, outbox } = fixture(t, mailConfig);
@@ -762,19 +769,28 @@ const sendScope = "https://www.googleapis.com/auth/gmail.send";
 const official = "revolutx.ai@gmail.com";
 const client = "gmail-test-client";
 const gmailEnv = { GMAIL_CLIENT_ID: client, GMAIL_CLIENT_SECRET: "fixture-only-client-secret" };
+test("Worker permite rejeitar redirecionamentos antes de enviar credenciais", async () => {
+  const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+  const flags = config.compatibility_flags || [];
+  assert.ok(config.compatibility_date >= "2026-12-22" || flags.includes("fetch_redirect_error"));
+  assert.ok(!flags.includes("no_fetch_redirect_error"));
+});
 function gmailFixture(t, config = {}) {
   const mock = { calls: [], messages: [], sender: official, sendStatus: [] };
   async function googleAPI(url, opts) {
     if (url.host === "oauth2.googleapis.com") {
       const fields = Object.fromEntries(opts.body);
       mock.calls.push(fields);
+      if (opts.redirect !== "error") throw Error("redirect");
+      if (mock.failure === fields.grant_type)
+        return Response.json({ error: mock.reason, error_description: "private-google-detail" }, { status: 400 });
       if (mock.revoked) return Response.json({ error: "invalid_grant" }, { status: 400 });
       return Response.json({
         scope: mock.scope || "openid email " + sendScope,
         access_token: "access-" + mock.calls.length,
         expires_in: 3600,
         ...(fields.grant_type === "authorization_code" ? {
-          refresh_token: "offline-test-refresh",
+          refresh_token: mock.noRefresh ? undefined : "offline-test-refresh",
           id_token: await sign(mock.sender, 0, mock.nonce, client),
         } : {}),
       });
@@ -869,6 +885,47 @@ test("Gmail exige configuração separada, origem oficial, cookie, estado, remet
   assert.equal((await request("connect")).status, 503);
   delete env.GMAIL_CLIENT_ID;
   assert.equal((await call("status")).recoveryEmail, false);
+  assert.equal(mock.messages.length, 0);
+});
+test("Gmail diferencia falhas do Google sem expor dados do provedor nem substituir uma conexão ativa", async t => {
+  const { begin, mock, call, accounts } = gmailFixture(t);
+  assert.equal((await (await begin()).finish()).status, 200);
+  const store = accounts.get("gmail:official:v1").ctx.storage;
+  const previous = await store.get("gmailGrant");
+  async function expectFailure(flow, label) {
+    const res = await flow.finish();
+    assert.equal(res.status, 400);
+    const html = await res.text();
+    assert.ok(html.includes("(GMAIL-" + label + ")"), label);
+    assert.doesNotMatch(html, /private-google-detail|fixture-only-client-secret|offline-test-refresh|temporary/);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
+    assert.equal(res.headers.get("X-RX-Gmail"), null);
+    assert.deepEqual(await store.get("gmailGrant"), previous);
+  }
+  for (const [step, reason, label] of [
+    ["authorization_code", "invalid_client", "CLIENT"],
+    ["authorization_code", "invalid_grant", "CODE"],
+    ["authorization_code", "unexpected", "EXCHANGE"],
+    ["refresh_token", "invalid_grant", "RENEW"],
+  ]) {
+    mock.failure = step;
+    mock.reason = reason;
+    await expectFailure(await begin(), label);
+  }
+  mock.failure = null;
+  mock.noRefresh = true;
+  await expectFailure(await begin(), "OFFLINE");
+  mock.noRefresh = false;
+  mock.scope = "openid email";
+  await expectFailure(await begin(), "PERMISSION");
+  mock.scope = null;
+  const mismatch = await begin();
+  mock.nonce = "wrong";
+  await expectFailure(mismatch, "IDENTITY");
+  t.mock.method(store, "put", async () => { throw Error("private-google-detail"); });
+  await expectFailure(await begin(), "STORAGE");
+  assert.equal((await call("status")).emailLogin, true);
   assert.equal(mock.messages.length, 0);
 });
 test("Gmail guarda o token cifrado, envia o código de entrada uma vez e permite recuperar a senha", async t => {
