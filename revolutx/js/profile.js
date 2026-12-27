@@ -164,7 +164,7 @@ async function resizePhoto(file) {
     if (!safePhoto(photo)) throw Error();
     return photo;
   } catch {
-    throw Error("Não consegui ler essa foto. Escolha outra imagem.");
+    throw Error("Não foi possível abrir a foto. Escolha outra imagem.");
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -227,7 +227,7 @@ export async function editProfile(show, dismiss, notice) {
       '<label>Avatar do perfil<select name="portrait">' +
       options(portraits, draft.portrait) +
       "</select></label>" +
-      '<p class="profile-note">Os mascotes ficam em Personalização → Mascotes.</p>' +
+      '<p class="profile-note">Para escolher um mascote, abra Ajustes → Mascotes.</p>' +
       '<p id="profile-result" role="status"></p><button type="submit" class="primary">Salvar perfil</button></form><div class="dialog-foot account-links"><button class="textlink" data-act="security">Conta e segurança</button><button class="textlink" data-act="sync">Sincronizar</button><button class="textlink" data-act="logout">Sair da conta</button></div>',
   );
   const form = document.querySelector("#rx-profile"),

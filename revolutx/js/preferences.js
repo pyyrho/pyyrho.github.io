@@ -44,7 +44,7 @@ const choices = {
     analise: "Análise",
   },
   landing: {
-    inicio: "Visão geral",
+    inicio: "Início",
     nova: "Nova conversa",
     conversas: "Histórico",
     mais: "Mais",
@@ -112,19 +112,19 @@ export function writingPreferences() {
 const tabs = {
   aparencia: [
     "Aparência",
-    "Seu estúdio, do seu jeito.",
-    "Escolha a luz, o acabamento e o ritmo de leitura.",
+    "Aparência do RevolutX",
+    "Ajuste o tema, as cores e a exibição do texto.",
   ],
   conversa: [
     "Conversa",
-    "Uma voz mais sua.",
-    "Ajuste como o RevolutX se dirige a você e desenvolve suas respostas.",
+    "Preferências de conversa",
+    "Escolha como o RevolutX deve chamar você e organizar as respostas.",
   ],
   mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você na abertura e durante as respostas."],
   comportamento: [
     "Comportamento",
-    "No seu ritmo.",
-    "Decida o que acontece ao abrir o estúdio, escrever e navegar.",
+    "Navegação no aplicativo",
+    "Configure a abertura, a rolagem e o envio de mensagens.",
   ],
 };
 const group = (title, content) =>
@@ -198,27 +198,27 @@ export function preferencesPage(section, motion, mascots) {
   if (key === "aparencia")
     panels =
       group(
-        "Tema e acabamento",
+        "Tema e cores",
         row(
           "theme",
           "Tema",
-          "Sistema acompanha o aparelho. Galáxia, Ciano e Oceano estão incluídos no Prisma e no Ápice.",
+          "Selecione Sistema para usar o tema do dispositivo.",
           "themes",
         ) +
           row(
             "accent",
             "Cor de destaque",
-            "Aplicada aos controles e às seleções.",
+            "Escolha a cor dos botões e itens selecionados.",
           ),
       ) +
       group(
         "Leitura",
-        row("font", "Tamanho do texto", "Ajusta a leitura em todo o estúdio.") +
-          row("density", "Densidade", "Escolha o espaço entre os itens.") +
+        row("font", "Tamanho do texto", "Ajuste o tamanho das letras na interface e nas conversas.") +
+          row("density", "Densidade", "Ajuste o espaço entre os itens da tela.") +
           row(
             "width",
             "Largura da conversa",
-            "Define a área de leitura em telas grandes.",
+            "Ajuste a largura do texto em telas grandes.",
           ),
       );
   else if (key === "mascotes") panels = mascots();
@@ -229,23 +229,23 @@ export function preferencesPage(section, motion, mascots) {
         row(
           "format",
           "Organização",
-          "No modo natural, as respostas usam parágrafos curtos e listas só quando ajudam.",
+          "O estilo natural combina parágrafos curtos com listas quando necessário.",
         ) +
-          row("tone", "Tom", "Orienta a linguagem usada na conversa.") +
-          row("detail", "Extensão", "Define o nível de detalhe preferido.") +
+          row("tone", "Tom", "Escolha o tom das respostas.") +
+          row("detail", "Extensão", "Escolha quanto detalhe deseja nas respostas.") +
           row(
             "defaultMode",
             "Modo inicial",
-            "Aplicado quando você abre uma nova conversa.",
+            "Escolha o modo usado em novas conversas.",
           ),
       ) +
       group(
         "Instruções pessoais",
         '<form id="voice-profile" class="stack"><label class="field">Como a IA deve chamar você?<input name="name" maxlength="60" autocomplete="off" value="' +
           esc(settingValue("name")) +
-          '"></label><label class="field">O que a IA deve considerar?<textarea name="instructions" rows="3" maxlength="1600" placeholder="Por exemplo, explique os conceitos com exemplos práticos.">' +
+          '"></label><label class="field">O que a IA deve considerar?<textarea name="instructions" rows="3" maxlength="1600" placeholder="Explique os conceitos com exemplos práticos.">' +
           esc(settingValue("instructions")) +
-          '</textarea></label><p>Essas instruções acompanham os próximos pedidos ao motor escolhido.</p><button class="primary">Salvar instruções</button></form>',
+          '</textarea></label><p>A IA receberá estas instruções junto com suas próximas mensagens.</p><button class="primary">Salvar instruções</button></form>',
       );
   else
     panels =
@@ -254,14 +254,14 @@ export function preferencesPage(section, motion, mascots) {
         row(
           "landing",
           "Página inicial",
-          "Escolha o destino ao entrar pelo ícone do aplicativo.",
+          "Escolha a primeira tela que aparece ao abrir o aplicativo.",
         ) +
           row(
             "opening",
-            "Abertura da marca",
+            "Animação de abertura",
             "Escolha quando exibir a animação do RevolutX.",
           ) +
-          '<div class="pref-row"><div><h3>Animações</h3><p>O ajuste de movimento reduzido do aparelho tem prioridade.</p></div><div class="pref-options"><button class="subbutton" data-act="motion" role="switch" aria-checked="' +
+          '<div class="pref-row"><div><h3>Animações</h3><p>Se a opção de reduzir movimentos estiver ativa no dispositivo, ela terá prioridade.</p></div><div class="pref-options"><button class="subbutton" data-act="motion" role="switch" aria-checked="' +
           motion +
           '">' +
           (motion ? "Ativadas" : "Desativadas") +
@@ -274,7 +274,7 @@ export function preferencesPage(section, motion, mascots) {
         row(
           "sendKey",
           "Tecla de envio",
-          "No telefone, o botão de envio mantém o teclado disponível.",
+          "Escolha o atalho para enviar mensagens com o teclado físico.",
         ) +
           row(
             "autoScroll",
@@ -284,7 +284,7 @@ export function preferencesPage(section, motion, mascots) {
           row(
             "recent",
             "Conversas recentes",
-            "Controle a exibição dos títulos no menu lateral.",
+            "Mostre os títulos das conversas recentes no menu lateral.",
           ),
       );
   return (

@@ -134,7 +134,7 @@ final class NativeMode {
     scroll.addView(body, -1, -2);
     root.addView(scroll, -1, -1);
     if (failed)
-      a.toast("O editor completo não abriu. Atualize o Android System WebView quando puder.");
+      a.toast("Não foi possível abrir o editor completo. Atualize o Android System WebView e tente novamente.");
     render(0);
     new Thread(() -> {
       JSONObject latest = UpdateJob.available(a.getApplicationContext());
@@ -172,7 +172,7 @@ final class NativeMode {
               capture();
               new android.app.AlertDialog.Builder(a)
                   .setTitle("Voltar ao estúdio?")
-                  .setMessage("Salve antes de sair. O modo leve usa apenas a memória desta sessão.")
+                  .setMessage("Salve o arquivo no dispositivo antes de sair para não perder suas alterações.")
                   .setNegativeButton("Ficar", null)
                   .setPositiveButton(
                       "Voltar",
@@ -202,7 +202,7 @@ final class NativeMode {
     if (tab == 0) {
       body.addView(text("Rascunhos locais", 21, true));
       body.addView(
-          text("Edite sem internet. Salve no aparelho para manter uma cópia ao sair.", 15, false));
+          text("Edite sem conexão e salve o arquivo no dispositivo antes de sair.", 15, false));
       Context theme = new ContextThemeWrapper(a, android.R.style.Theme_Material_Light_NoActionBar);
       Spinner list = new Spinner(theme);
       list.setContentDescription("Tipo de arquivo");

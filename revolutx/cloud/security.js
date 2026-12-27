@@ -88,7 +88,7 @@ async function sendCode(a, email) {
     fail(
       503,
       "mail",
-      "O envio por e-mail ainda não está configurado. Use seu código de recuperação ou entre pelo Google vinculado.",
+      "O envio por e-mail está indisponível. Use seu código de recuperação ou entre com a conta do Google vinculada.",
     );
   const sql = sqlOf(a),
     person = personOf(sql);
@@ -668,7 +668,7 @@ export async function sandbox(a, request, owner) {
     fail(
       503,
       "setup",
-      "Configure STRIPE_TEST_SECRET_KEY nos segredos do Worker para testar sem cobranças.",
+      "O ambiente de teste de pagamentos está indisponível.",
     );
   const data = await request.json();
   const env = testSettings(a.env);

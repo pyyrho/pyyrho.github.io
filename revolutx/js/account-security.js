@@ -67,7 +67,7 @@ export function recoveryCard(show, code, title, exit) {
     title,
     '<div class="rx-security">' +
       help(
-        "Guarde este código em um local seguro fora do aplicativo. Ele só aparece agora e serve para redefinir sua senha uma vez. O código anterior perdeu a validade.",
+        "Guarde este código em um local seguro fora do aplicativo. Ele só é exibido uma vez e permite redefinir a senha uma única vez. O código anterior foi invalidado.",
       ) +
       '<code class="rx-rescue" tabindex="0">' +
       esc(code) +
@@ -168,7 +168,7 @@ export function forgot(show, email = "") {
         '<div id="rx-reset-google"></div></section>',
     ) +
     '<details class="rx-legal"><summary>Precisa de ajuda?</summary>' +
-      '<p>Use o código salvo ao criar a conta ou gere outro em <strong>Conta e segurança</strong> em um aparelho conectado.</p>' +
+      '<p>Use seu último código de recuperação ou gere um novo em <strong>Conta e segurança</strong> em um dispositivo conectado.</p>' +
       '<p>Nunca compartilhe senhas ou códigos.</p>' + support + '</details>' +
     ordinary("Voltar ao login", "auth-login", "textlink") + '</div>',
   );
@@ -377,9 +377,9 @@ export async function securityPanel(show, signin, deleted, changed) {
       title,
       help(
         revoking
-          ? "Confirme sua identidade. Outros aplicativos e navegadores precisarão entrar de novo para sincronizar. Este acesso será mantido."
+          ? "Confirme sua identidade para encerrar as outras sessões. Você permanecerá conectado neste dispositivo."
           : removing
-            ? "A exclusão é permanente. Ela remove o perfil, as conversas, as memórias e as preferências da conta. Se quiser uma cópia, exporte seus dados em Configurações antes. Uma assinatura ativa precisa ser encerrada primeiro."
+            ? "A exclusão é permanente. Ela remove o perfil, as conversas, as memórias e as preferências da conta. Se quiser uma cópia, exporte seus dados em Ajustes antes de continuar. Uma assinatura ativa precisa ser encerrada primeiro."
             : act === "password"
               ? "A alteração encerra suas outras sessões e gera um novo código de recuperação."
               : "Guarde o novo código fora do RevolutX. O anterior será invalidado.",
@@ -478,7 +478,7 @@ export async function securityPanel(show, signin, deleted, changed) {
 export async function stripePanel(show, enabled) {
   const explanation = enabled
     ? "Ambiente de teste da Stripe. Nenhum valor real será cobrado. As compras de teste não alteram seu plano."
-    : "Adicione STRIPE_TEST_SECRET_KEY aos segredos do Worker. Use a chave de teste da mesma área em que criou os preços de teste. A chave de produção continua separada.";
+    : "Os testes de pagamento estão indisponíveis. Você pode testar os recursos de cada plano em Planos e uso.";
   show(
     "Testar Stripe",
     '<div class="rx-security">' +

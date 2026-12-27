@@ -33,7 +33,7 @@ export async function videoJob(sql, env, request, tier, day) {
     throw new ServiceError(
       503,
       "setup",
-      "A geração de vídeo aguarda ativação.",
+      "A criação de vídeos está indisponível no momento.",
     );
   const { id, prompt, aspect, action } = await request.json();
   if (
@@ -76,7 +76,7 @@ export async function videoJob(sql, env, request, tier, day) {
     throw new ServiceError(
       422,
       "video_failed",
-      "O provedor não entregou um vídeo reproduzível.",
+      "Não foi possível reproduzir o vídeo gerado. Tente novamente.",
     );
   }
   if (

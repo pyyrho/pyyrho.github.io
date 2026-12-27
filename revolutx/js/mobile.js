@@ -187,11 +187,11 @@ export function notificationState(scope,kind="replies") {
   return !wantsAlerts(scope,kind) ? "off" : allowed ? "on" : "pending";
 }
 export const notificationHelp={
-  on:"Acompanhe o progresso e a conclusão enquanto o aplicativo estiver em execução. O conteúdo da conversa fica oculto.",
-  off:"Receba um aviso quando a resposta ficar pronta em segundo plano.",
+  on:"Acompanhe o andamento da resposta enquanto o aplicativo estiver em execução. As notificações ocultam o conteúdo da conversa.",
+  off:"Receba um aviso quando a resposta estiver pronta, mesmo em segundo plano.",
   pending:"Sua escolha está salva. Autorize as notificações neste dispositivo para recebê-las.",
   blocked:"O sistema bloqueou os avisos. Confira as permissões de notificação deste dispositivo.",
-  unsupported:"No iPhone, adicione o site à Tela de Início pelo Safari e abra o ícone. É preciso um navegador com suporte a notificações."
+  unsupported:"No iPhone, use o Safari para adicionar o site à Tela de Início e abra o aplicativo pelo ícone. O navegador precisa aceitar notificações."
 };
 export async function toggleNotifications(scope,kind="replies",forget=false){
   if(!["replies","updates"].includes(kind)||db.scope!==scope)return;

@@ -23,10 +23,20 @@ jobs:
       - name: Identify this package
         id: package-name
         run: echo "name=github-pages-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Stage public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/public-site"
+          mkdir -p "$dest/revolutx"
+          cp index.html "$dest/"
+          cp -R .well-known "$dest/"
+          cp -R revolutx/{art,downloads,fonts,js,vendor} "$dest/revolutx/"
+          cp revolutx/{*.html,*.css,*.png,icon.svg,sw.js,manifest.webmanifest,android-release.json} "$dest/revolutx/"
       - uses: actions/upload-pages-artifact@v3
         with:
           name: ${{ steps.package-name.outputs.name }}
-          path: '.'
+          path: ${{ runner.temp }}/public-site
 
   deploy:
     needs: package

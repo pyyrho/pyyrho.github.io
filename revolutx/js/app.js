@@ -609,10 +609,10 @@ function premiumAccess(feature="Projetos") {
   if (user && isPaid(currentTier())) return true;
   show(feature + " · Prisma e Ápice",
     '<p class="help">' + (feature === "Temas"
-      ? "Escolha Galáxia, Ciano ou Oceano com animações próprias a partir do Prisma. Sistema, Claro e Escuro continuam gratuitos."
+      ? "Escolha entre os temas Galáxia, Ciano e Oceano."
       : feature === "Mascotes"
-      ? "Personalize o companheiro, o nome, a cor e os movimentos na sua conta."
-      : "A partir do Prisma (R$ 20 por mês), crie sites, arquivos e apresentações e use o computador local do projeto. Seus trabalhos anteriores continuam disponíveis para leitura e download.") +
+      ? "Escolha um mascote e personalize o apelido, a cor e os movimentos."
+      : "Crie sites, documentos e apresentações. Use o editor e o terminal para trabalhar nos arquivos do projeto. Você pode consultar e baixar projetos anteriores em qualquer plano.") +
     '</p><div class="dialog-foot">' +
     (!user ? button("login", "Entrar na conta") : button("close", "Voltar")) +
     button("go","Ver planos","layers","primary","planos") + "</div>");
@@ -854,7 +854,7 @@ function historyList() {
         historyQuery || pinsOnly
           ? "Nenhuma conversa encontrada"
           : "Sua primeira conversa",
-        "Escreva no console ou escolha um ponto de partida na biblioteca.",
+        historyQuery ? "Tente buscar por outro título ou trecho de mensagem." : pinsOnly ? "Fixe uma conversa para encontrá-la aqui." : "Envie uma mensagem ou escolha um roteiro na Biblioteca.",
         "new",
         "Nova conversa",
       );
@@ -864,7 +864,7 @@ function history() {
     layoutTitle(
       "Seu estúdio",
       "Conversas",
-      "Retome uma ideia de onde parou. Busque pelo título ou pelo conteúdo de uma mensagem.",
+      "Encontre uma conversa pelo título ou por um trecho de mensagem.",
     ) +
     searchField("history-search", historyQuery, "Buscar nas conversas") +
     '<div class="filters">' +
@@ -936,7 +936,7 @@ function library() {
       : layoutTitle(
           "Pontos de partida",
           "Biblioteca",
-          "Escolha um roteiro, adapte o pedido ao seu projeto e leve o texto para a conversa.",
+          "Escolha um roteiro e edite o texto antes de enviar.",
         );
   return (
     head +
@@ -969,17 +969,17 @@ function memoryPage() {
   const nested = page === "ajustes";
   return (
     (nested ? sectionHeading("Memória") : layoutTitle("Contexto pessoal","Memória","Gerencie suas lembranças.")) +
-    '<p class="help">Peça ao RevolutX para lembrar algo ou adicione uma lembrança aqui.</p>' +
+    '<p class="help">Salve informações que o RevolutX deve considerar em conversas futuras.</p>' +
     '<p class="memory-storage">' +
     icon("memory", 17) +
     "<span>" +
     (user
-      ? "As lembranças ficam neste dispositivo e são sincronizadas com a sua conta."
-      : "As lembranças deste perfil de visitante ficam só neste navegador.") +
+      ? "Suas lembranças ficam salvas neste dispositivo e são sincronizadas com sua conta."
+      : "As lembranças de visitantes ficam salvas apenas neste navegador.") +
     " Excluir a conversa não apaga as lembranças.</span></p>" +
     '<div class="actions">' +
     button("add-memory", "Adicionar memória", "plus", "primary") +
-    '</div><div class="list"><div class="settings-row"><div><strong>Usar memória nas respostas</strong><p>Inclui as lembranças ativas no contexto enviado ao modelo.</p></div>' +
+    '</div><div class="list"><div class="settings-row"><div><strong>Usar memória nas respostas</strong><p>Use as lembranças ativas para personalizar as respostas.</p></div>' +
     toggle(
       "use-memory",
       "Usar memória nas respostas",
@@ -1029,27 +1029,27 @@ function about() {
     '<div class="about-hero"><div>' +
     layoutTitle(
       "RevolutX Studio",
-      "Do Discord para a web.",
-      "O RevolutX começou como uma IA para conversar no Discord. Neste estúdio independente, cada pessoa tem espaço para desenvolver ideias no seu ritmo.",
+      "Sobre o RevolutX",
+      "O RevolutX surgiu no Discord. No site e no aplicativo, você pode conversar com a IA, pesquisar e organizar seus projetos.",
     ) +
     '</div><img src="./art/emblem-studio.webp" alt="Emblema metálico do RevolutX"></div>' +
-    '<section class="section"><div class="section-header"><h2>Como o estúdio trabalha</h2></div><div class="list">' +
+    '<section class="section"><div class="section-header"><h2>Como funciona</h2></div><div class="list">' +
     setting(
       "Conversa com contexto",
-      "O modelo recebe as mensagens recentes que cabem no contexto e os anexos compatíveis enviados com o pedido.",
-      button("new", "Abrir console", "chat"),
+      "O RevolutX considera as mensagens recentes da conversa e os anexos compatíveis para elaborar a resposta.",
+      button("new", "Nova conversa", "chat"),
     ) +
     setting(
       "Memória sob seu controle",
-      "Só as lembranças que você salvar e ativar entram em novos pedidos. Desativar uma lembrança vale para as próximas respostas.",
+      "Você escolhe quais lembranças a IA pode usar. As alterações valem para as próximas respostas.",
       button("go", "Ver memória", "memory", "outline", "memoria"),
     ) +
     setting(
-      "Onde a IA responde",
-      "As mensagens são processadas pelo modelo do seu plano. A resposta aparece conforme o texto chega.",
+      "Modelos e planos",
+      "Seu plano define o modelo de IA e os limites diários de uso.",
       button("go", "Ver planos", "layers", "outline", "planos"),
     ) +
-    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">No espaço de visitante, conversas e rascunhos ficam neste navegador. Depois de entrar, o histórico e as memórias da conta são sincronizados na sua conta RevolutX. O bot do Discord tem seu próprio histórico. Para guardar uma cópia do estúdio, use a exportação nas configurações.</p></section>'
+    '</div></section><section class="section"><div class="section-header"><h2>Onde seus dados ficam</h2></div><p class="about-note">Como visitante, você mantém suas conversas e rascunhos apenas neste navegador. Ao entrar no RevolutX, você pode acessar o histórico e as lembranças da sua conta em outros dispositivos. O histórico do Discord é separado. Para baixar uma cópia dos seus dados, abra Ajustes e selecione Exportar dados.</p></section>'
   );
 }
 function sectionHeading(title) {
@@ -1083,8 +1083,8 @@ function alertsSetting() {
     const state=notificationState(db.scope,kind);
     const updates=kind==="updates";
     const info=updates && (state==="on"||state==="off")
-      ? (window.RxAndroid ? "O Android pode verificar novas versões em segundo plano. A instalação sempre pede sua confirmação." :
-        "Receba um aviso de nova versão enquanto o aplicativo estiver aberto.")
+      ? (window.RxAndroid ? "Verifique se há atualizações em segundo plano. A instalação exige sua confirmação." :
+        "Receba avisos de atualização enquanto o aplicativo estiver aberto.")
       :notificationHelp[state];
     const disabled=["blocked","unsupported"].includes(state);
     const action=disabled ? (window.RxAndroid ? button("notification-settings","Abrir permissões","settings") : "")
@@ -1092,15 +1092,15 @@ function alertsSetting() {
        : toggle("notifications", title,state==="on",kind);
     const remote=updates && pushCapable() && state==="on";
     return setting(title,remote ? (pushActive(db.scope)
-      ? "Avisos com o aplicativo fechado estão ativados enquanto a sessão estiver válida."
-      : "Com o app aberto, os avisos são locais. Para recebê-los com o app fechado, autorize o envio pelo serviço de notificações do navegador. O endereço de entrega será vinculado à sua sessão.") : info,'<div class="rx-alert-controls">'+
+      ? "Você receberá avisos mesmo com o aplicativo fechado enquanto sua conta estiver conectada."
+      : "Com o aplicativo aberto, os avisos aparecem no dispositivo. Para recebê-los com o aplicativo fechado, permita as notificações no navegador. O endereço de entrega ficará vinculado à sua sessão.") : info,'<div class="rx-alert-controls">'+
       (remote && !pushActive(db.scope) ? button("push-updates","Ativar com o app fechado"):"")+
       (window.RxAndroid && state==="on" && !updates ? button("test-alert","Testar aviso") : "")+action+
       ((disabled||state==="pending")&&wantsAlerts(db.scope,kind) ? button("alert-off","Desativar na conta","","textlink",kind) : "")+"</div>");
   };
   return make("replies","Notificações de respostas")+make("updates","Avisos de atualização")+
     (window.RxAndroid ? setting("Permissões do Android",
-      "O microfone é solicitado ao gravar. Você escolhe os arquivos que deseja anexar.",
+      "Ao gravar, permita o acesso ao microfone. Para anexar arquivos, selecione o que deseja compartilhar.",
       button("app-settings","Gerenciar","settings")) : "");
 }
 function settings() {
@@ -1113,31 +1113,31 @@ function settings() {
     case "conta": return panel("Conta",
       setting("Perfil", user ? esc(displayName()) : "Suas conversas ficam neste dispositivo.",
         button(user ? "account" : "login", user ? "Editar perfil" : "Entrar", "user")) +
-      (user ? setting("Segurança", "Senha, acessos, recuperação e exclusão da conta.",button("security","Gerenciar acessos","lock")) +
+      (user ? setting("Segurança", "Gerencie sua senha, os dispositivos conectados e as opções de recuperação e exclusão da conta.",button("security","Gerenciar acessos","lock")) +
         setting("Sincronização", syncState === "ok" ? "Histórico e preferências sincronizados." : "Há alterações aguardando conexão.",button("sync","Sincronizar","refresh")) : "") +
-      setting("Assinatura", "Consumo, planos, cancelamento e reembolso.",button("go","Ver planos","layers","outline","planos")) +
+      setting("Assinatura", "Consulte seu uso, compare planos e veja como cancelar ou solicitar um reembolso.",button("go","Ver planos","layers","outline","planos")) +
       (user ? button("logout","Sair da conta","logout","signout") : ""));
     case "dados": return panel("Dados e privacidade",
       setting("Controles de dados","Escolha quando usar memórias e consultar fontes externas.", button("privacy-settings","Minhas escolhas","settings")) +
-      setting("Exportar dados","Baixe conversas e memórias em formato JSON.", button("export","Exportar","install")) +
+      setting("Exportar dados","Baixe uma cópia das conversas e lembranças em formato JSON.", button("export","Exportar","install")) +
       setting("Privacidade e termos","Consulte as políticas e saiba como excluir sua conta.",
         '<div class="rx-links"><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="./termos.html" target="_blank" rel="noopener">Termos</a><a href="./excluir-conta.html" target="_blank" rel="noopener">Exclusão</a></div>'));
     case "recursos": return panel("Recursos e conexões",
       setting("Pesquisa na web",esc(searchModes[db.pref("search-mode", "auto")]),button("search-settings","Configurar","globe")) +
       setting("Bases de pesquisa","Consulte fontes públicas e especializadas.",button("go","Explorar","library","outline","pesquisa")) +
-      setting("Projetos","Sites, documentos, código e terminal a partir do Prisma.",button("go","Abrir projetos","folder","outline","projetos")) +
-      setting("Voz e arquivos","Use o microfone ou o botão + na conversa para gravar e anexar arquivos.",button("new","Nova conversa","compose")) +
-      setting("Google",user ? "Gerencie o vínculo com sua conta." : "Entre para sincronizar entre dispositivos.",
+      setting("Projetos","Crie sites e documentos, edite código e use o terminal nos planos Prisma e Ápice.",button("go","Abrir projetos","folder","outline","projetos")) +
+      setting("Voz e arquivos","Na conversa, toque no microfone para gravar ou em + para anexar arquivos.",button("new","Nova conversa","compose")) +
+      setting("Google",user ? "Gerencie o vínculo com sua conta." : "Entre para acessar suas conversas em outros dispositivos.",
         user ? button("security","Segurança","lock") : button("login","Entrar","user")));
     case "app": return panel("Aplicativo e versão",
       setting("Versão do aplicativo", "RevolutX " + release + '<span id="update-available" hidden> · Atualização disponível</span>',
         button("update-app","Verificar atualizações","refresh")) +
       '<div class="install-setting">' +
-      setting("Aplicativo",offerApk ? "Baixe o aplicativo assinado para Android 8 ou mais recente." : "Abra pela tela inicial ou pelo menu de aplicativos.",
+      setting("Aplicativo",offerApk ? "Instale o aplicativo em dispositivos com Android 8 ou superior." : "Abra pela tela inicial ou pelo menu de aplicativos.",
         button("install",offerApk ? "Baixar APK" : "Instalar","smartphone")) + '</div>' +
-      (window.RxAndroid ? setting("Modo leve","Use o editor de texto simplificado.",
+      (window.RxAndroid ? setting("Modo leve","Edite textos no modo leve.",
         button("light-mode","Abrir modo leve","file")) : "") +
-      setting("Sobre o RevolutX","Conheça o estúdio.",button("go","Sobre","spark","outline","sobre")));
+      setting("Sobre o RevolutX","Conheça os recursos do RevolutX.",button("go","Sobre","spark","outline","sobre")));
     default: return settingsHub();
   }
 }
@@ -1178,7 +1178,7 @@ function messageActions(key) {
   show(
     m.role === "user" ? "Sua mensagem" : "Resposta",
     (m.instant
-      ? '<p class="help">Saudação instantânea do aplicativo. Não usa a cota de mensagens.</p>'
+      ? '<p class="help">Esta saudação não conta para o limite diário de mensagens.</p>'
       : "") +
       '<div class="chat-options">' +
       button("copy", "Copiar", "copy", "chat-option", key) +
@@ -1444,7 +1444,7 @@ function render(panelOnly = false) {
       layoutTitle(
         "Estúdio",
         "Projetos",
-        "Reabra trabalhos, versões e conversas anteriores.",
+        "Acesse seus projetos, o histórico de versões e as conversas de origem.",
       ) +
       projectGallery(
         threads(),
@@ -1459,7 +1459,7 @@ function render(panelOnly = false) {
       layoutTitle(
         "Sua conta",
         "Planos e uso",
-        "Escolha a capacidade de que você precisa e acompanhe suas mensagens.",
+        "Consulte seu uso diário e compare os recursos de cada plano.",
       ) +
       '<div id="plan-details">' +
       planContents(
@@ -1471,7 +1471,7 @@ function render(panelOnly = false) {
       layoutTitle(
         "Fontes",
         "Pesquisa",
-        "Consulte índices públicos ou abra a mesma pergunta diretamente na base da sua escolha.",
+        "Pesquise em fontes públicas ou escolha uma base para consultar diretamente.",
       ) + researchPage(),
     ajustes: settings,
     sobre: about,
@@ -1546,7 +1546,7 @@ function render(panelOnly = false) {
         render();
         $("#prompt")?.focus();
       } catch {
-        notice("Não consegui preparar a imagem. Tente anexar a foto.");
+        notice("Não foi possível preparar a imagem. Tente anexar a foto novamente.");
       }
     });
     const box = $(".messages");
@@ -1567,7 +1567,7 @@ function resizePrompt() {
 function chooser() {
   show(
     "Modo de conversa",
-    '<p class="help">Escolha como a IA vai trabalhar neste pedido.</p><div class="option-list">' +
+    '<p class="help">Escolha como a IA deve responder a esta mensagem.</p><div class="option-list">' +
       Object.entries(modes)
         .map(
           ([key, m]) =>
@@ -1665,7 +1665,7 @@ async function signin(method, credentials) {
     if (wanted) {
       if (oldThread) {
         notice(
-          "Você entrou na sua conta. O histórico de visitante continua no espaço local.",
+          "Conta conectada. O histórico de visitante fica salvo neste dispositivo.",
         );
       }
       mode = pending.mode;
@@ -1685,7 +1685,7 @@ async function signin(method, credentials) {
     } else if (repeat && oldThread) {
       readRoute();
       notice(
-        "Conta conectada. As conversas de visitante continuam no espaço local.",
+        "Conta conectada. O histórico de visitante fica salvo neste dispositivo.",
       );
     } else {
       // Preserve an unsent guest draft without overwriting a saved account draft.
@@ -1910,7 +1910,7 @@ function confirmDelete(what, key) {
     '<p class="help">' +
       (thread
         ? "As mensagens e os anexos desta conversa serão removidos do seu histórico."
-        : "A lembrança será removida do seu espaço e deixará de entrar no contexto das próximas respostas.") +
+        : "A IA deixará de usar esta lembrança nas próximas respostas.") +
       '</p><div class="dialog-foot">' +
       button("close", "Cancelar") +
       button("confirm-" + what, "Excluir", "trash", "outline danger", key) +
@@ -2081,9 +2081,9 @@ async function recoverAnswer(key, button) {
         original.prior !== current.prior)
       return notice("A conversa mudou. Confira a versão mais recente.");
     if (result.state === "pending")
-      return notice("O servidor ainda está trabalhando. Confira de novo em instantes.");
+      return notice("A resposta está em andamento. Consulte novamente em instantes.");
     const restored = result.state === "done" && recoverText(current, result.answer);
-    if (!restored) return notice("Não há uma versão mais completa disponível no servidor.");
+    if (!restored) return notice("Esta é a versão mais completa disponível.");
     const { draft, prior, turn } = current;
     const base = latestProject(thread);
     const kind = turn.creation;
@@ -2222,7 +2222,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
           ? attachmentEdit(question)
           : imageRequest(question, cid ? msgs(cid) : [])));
   if (wantsImage && !toolReady("image")) {
-    notice("A criação de imagens depende da ativação do servidor do estúdio.");
+    notice("A criação de imagens está indisponível no momento.");
     return;
   }
   const artFiles = retry ? lastTurn?.file : attachment;
@@ -2232,7 +2232,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       : "";
   if (wantsImage && (artFiles || priorArt) && !toolReady("imageEdit")) {
     notice(
-      "A edição com referências está indisponível. A cota foi preservada.",
+      "A edição com imagens de referência está indisponível. Esta tentativa não conta para o limite diário.",
     );
     return;
   }
@@ -2438,7 +2438,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         messages.reduce((n, m) => n + m.content.length, 0) + suffix.length;
       while (total > 96000 && messages.length > 2)
         total -= messages.splice(1, 1)[0].content.length;
-      if (total > 96000) throw Error("O rascunho excede a janela de contexto.");
+      if (total > 96000) throw Error("O rascunho é muito longo. Reduza o texto e tente novamente.");
       last.content += suffix;
     } else if (creation) {
       if (search === "auto")
@@ -2556,7 +2556,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       throw new DOMException("Interrompido", "AbortError");
     if (db.scope !== request.scope) return;
     if (!request.text.trim())
-      throw new Error("O modelo retornou uma resposta vazia. Tente novamente.");
+      throw new Error("Não foi possível gerar uma resposta. Tente novamente.");
     refreshActivity(request, "complete");
     if (!db.own("thread", request.cid)) return;
     const source = creation ? extractProject(creation, request.text) : null;
@@ -2591,7 +2591,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
           received.trim() && !checkpoint.text.trimEnd().endsWith(received.trim())) {
         request.more = true;
       } else notice(
-        "A resposta terminou antes do arquivo. Você pode continuar o projeto.",
+        "O arquivo ficou incompleto. Peça à IA para continuar o projeto.",
       );
       return;
     }
@@ -2634,7 +2634,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       const message =
         typeof e?.message === "string"
           ? e.message
-          : "Confira a conexão e a disponibilidade do provedor.";
+          : "Verifique sua conexão e tente novamente em instantes.";
       show(
         "Não foi possível gerar a resposta",
         '<p class="help">' +
@@ -2686,7 +2686,7 @@ function apkDialog(info) {
     : packageControls(info);
   return '<div class="install-panel"><p class="help">RevolutX '+esc(version)+' · '+size+' MB · Android '+(info.minSdk === 26 ? '8 ou superior' : 'API '+info.minSdk+' ou superior')+'</p>' +
     (updating ? '<p>O aplicativo vai baixar e verificar o APK. Em Downloads, abra o arquivo e toque em <strong>Atualizar</strong>. Mantenha a versão atual instalada.</p>' :
-    '<p>Baixe o arquivo, aguarde a verificação e toque em <strong>Salvar</strong>. Depois, abra o APK em Downloads.</p>') +
+    '<p>Baixe o APK e aguarde a verificação. Toque em <strong>Salvar</strong> e abra o arquivo na pasta Downloads.</p>') +
     download +
     (updating ? "" : '<p class="help">Entre com a mesma conta para sincronizar o histórico. Rascunhos e conversas de visitante ficam no navegador.</p>') +
     '<details><summary>Conferir integridade do arquivo</summary><code>'+file+'</code><p>SHA-256 do arquivo</p><code>'+info.digest+'</code></details></div>';
@@ -2728,7 +2728,7 @@ function installHelp() {
       ? "No Safari, abra <strong>Arquivo</strong> e escolha <strong>Adicionar ao Dock</strong>. Se a opção não aparecer, abra o site no Chrome ou Edge."
       : "Abra o menu do Chrome ou Edge e escolha a opção de instalar esta página como aplicativo. Se a opção não estiver disponível, continue usando o site neste navegador.";
   show(apple ? "Adicionar à Tela de Início" : "Instalar no computador",
-    '<div class="install-panel"><p>'+help+'</p><p class="help">O aplicativo web abre pelo ícone e usa a mesma conta. O APK é exclusivo do Android.</p>'+
+    '<div class="install-panel"><p>'+help+'</p><p class="help">Use o ícone na tela de início para acessar sua conta. O arquivo APK é exclusivo para Android.</p>'+
     (!apple ? button("android-copy","Baixar para outro aparelho Android","smartphone","textlink") : "")+
     "</div>");
 }
@@ -2964,7 +2964,7 @@ async function quickVoice() {
         else
           fail(
             e.error === "no-speech"
-              ? "Não ouvi sua fala. Aproxime o microfone e tente novamente."
+              ? "Não foi possível reconhecer a fala. Aproxime-se do microfone e tente novamente."
               : e.error === "network"
                 ? "O ditado do navegador perdeu a conexão. Tente gravar novamente."
                 : "Confira a permissão do microfone e tente novamente.",
@@ -3016,11 +3016,11 @@ function voiceDialog() {
               : "") +
             button("pick-audio", "Transcrever arquivo de até 6 MB", "file")
           : button("login", "Entrar para transcrever", "login")
-        : '<p class="modal-note">O envio de arquivos de áudio ficará disponível com a ativação do servidor.</p>') +
+        : '<p class="modal-note">O envio de arquivos de áudio está indisponível no momento.</p>') +
       (recognition
         ? button("dictate", "Ditar pelo navegador", "mic")
         : '<p class="help">Você também pode ditar pela tecla de microfone do teclado do celular.</p>') +
-      '</div><p id="voice-state" class="help" aria-live="polite">A gravação e o arquivo são processados pela nuvem do estúdio. O ditado usa o serviço de voz do seu navegador.</p>',
+      '</div><p id="voice-state" class="help" aria-live="polite">O RevolutX processa gravações e arquivos de áudio na nuvem. O ditado usa o serviço de voz do navegador.</p>',
   );
 }
 function mergeTranscript(text) {
@@ -3415,16 +3415,16 @@ async function dispatch(act, key = "", target) {
         "Minhas escolhas",
         '<div class="rx-security"><p class="help">' +
           (user
-            ? "As escolhas acompanham sua conta quando os aparelhos sincronizam."
+            ? "Suas preferências são sincronizadas entre os dispositivos conectados à sua conta."
             : "As escolhas de visitante ficam neste aparelho.") +
-          '</p><div class="rx-privacy"><div><strong>Usar memórias</strong><p class="help">Inclui lembranças ativas nas próximas respostas. Desativar preserva as que você salvou.</p></div>' +
+          '</p><div class="rx-privacy"><div><strong>Usar memórias</strong><p class="help">Use as lembranças ativas nas próximas respostas. Desativar esta opção mantém as lembranças salvas.</p></div>' +
           toggle(
             "privacy-memory",
             "Usar memórias",
             db.pref("useMemory", true),
           ) +
           "</div>" +
-          '<div class="rx-privacy"><div><strong>Pesquisa externa</strong><p class="help">Permite enviar termos de busca a outras fontes nas novas perguntas. Você pode rever o modo de pesquisa na conversa.</p></div>' +
+          '<div class="rx-privacy"><div><strong>Pesquisa externa</strong><p class="help">Permita o envio de termos de pesquisa a fontes externas. Você pode ajustar o modo de pesquisa na conversa.</p></div>' +
           toggle("privacy-web", "Pesquisa externa", web) +
           "</div>" +
           '<p class="help">O serviço de IA recebe o pedido e o contexto necessário, mesmo com essas opções desligadas. Para revogar o microfone ou as notificações, use as permissões do aplicativo ou navegador.</p>' +
@@ -3483,7 +3483,7 @@ async function dispatch(act, key = "", target) {
       if (!toolReady("image")) {
         show(
           "Criar imagem",
-          '<p class="help">A criação de imagens será liberada quando o estúdio ativar o servidor. No Essencial há uma imagem por dia. No Prisma e no Ápice são cinco.</p>',
+          '<p class="help">A criação de imagens está indisponível no momento. O limite diário é de uma imagem no Essencial e cinco no Prisma e no Ápice.</p>',
         );
         break;
       }
@@ -3561,7 +3561,7 @@ async function dispatch(act, key = "", target) {
         accountLookup = null;
         bindProfile(user.uuid);
         await refreshPlan();
-        notice("Plano de teste atualizado. Seu consumo foi mantido.");
+        notice("Plano de teste alterado. O uso de hoje permanece o mesmo.");
       } catch (err) {
         notice(err.message);
       } finally {

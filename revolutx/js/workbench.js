@@ -70,7 +70,7 @@ export function projectMessage(m) {
 }
 export function projectMenu() {
   return (
-    '<p class="help">Descreva o projeto na conversa ou explore um modelo local sem usar mensagens.</p><div class="rx-choices">' +
+    '<p class="help">Descreva seu projeto no chat ou abra um exemplo no dispositivo sem gastar mensagens.</p><div class="rx-choices">' +
     Object.entries(formats)
       .map(
         ([k, f]) =>
@@ -89,7 +89,7 @@ export function projectMenu() {
           "</div>",
       )
       .join("") +
-    '</div><p class="help">Cada pedido à IA usa a cota normal do seu plano. Nada é publicado automaticamente.</p>'
+    '</div><p class="help">Cada pedido à IA conta para o limite diário de mensagens. A publicação é manual.</p>'
   );
 }
 export function projectBar(m, selected) {
@@ -166,19 +166,19 @@ export function projectGallery(threads, all, guest, runningId) {
     btn("new", "Criar projeto", "plus", "", "outline") +
     '<p class="help">' +
     (guest
-      ? "Seus projetos ficam neste dispositivo."
-      : "Os projetos acompanham o histórico da sua conta.") +
-    " Excluir a conversa também exclui suas versões.</p></div>" +
+      ? "Entre para acessar os projetos da sua conta."
+      : "Seus projetos ficam salvos nas conversas da sua conta.") +
+    " Ao excluir uma conversa, você também exclui as versões do projeto associado.</p></div>" +
     (cards.length
       ? '<div class="rx-grid">' + cards.join("") + "</div>"
-      : '<section class="rx-starters"><h2>Nenhum projeto salvo</h2><p class="help">Os projetos criados no chat aparecerão aqui, com as versões anteriores e a conversa de origem.</p></section>')
+      : '<section class="rx-starters"><h2>Nenhum projeto salvo</h2><p class="help">Crie um projeto no chat para acessar aqui a conversa de origem e o histórico de versões.</p></section>')
   );
 }
 
 export function readProject(m, title, show, notice) {
   const kind = m.projectKind;
   const fileTypes = exportsFor(kind).filter(x => x !== "pdf");
-  show(title, '<p class="help">Este projeto continua disponível para leitura e download. Para editar ou executar, use Prisma ou Ápice.</p><pre class="pc-readonly" tabindex="0">' +
+  show(title, '<p class="help">Você pode ler e baixar este projeto. A edição e a execução estão disponíveis nos planos Prisma e Ápice.</p><pre class="pc-readonly" tabindex="0">' +
     esc(m.source) + '</pre><div class="dialog-foot">' +
     fileTypes.map(x=>'<button type="button" class="outline" data-copy-file="'+x+'">Baixar .'+x+'</button>').join("") +
     '<button class="primary" data-act="go" data-id="planos">Ver planos</button></div>');
@@ -420,7 +420,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
       fileEditor?.stop();
       const all = history();
       $(".rx-versions").innerHTML =
-        '<h3>Histórico de versões</h3><p class="help">Abra uma versão para conferir. Restaurar cria uma cópia e mantém todo o histórico.</p>' +
+        '<h3>Histórico de versões</h3><p class="help">Selecione uma versão para visualizá-la. A restauração cria uma cópia e preserva o histórico.</p>' +
         all
           .map(
             (m, i) =>
@@ -468,7 +468,7 @@ export function openEditor({ scope, version, title, history, save, ask }) {
         "Informe o tema ao pedir à IA. A consulta segue as opções de pesquisa. As fontes usadas ficam no fim do relatório.",
       site: "Prévia isolada, sem scripts nem rede. Revise o código antes de abrir o HTML exportado.",
       python:
-        "Python básico · 6 s offline. Importar SymPy, NumPy, SciPy ou mpmath ativa o cálculo científico (até 42 MB no primeiro uso).",
+        "O Python básico funciona sem internet por até 6 segundos por execução. O primeiro uso de SymPy, NumPy, SciPy ou mpmath requer um download de até 42 MB.",
       document:
         "Markdown e LaTeX. Para preservar as fórmulas renderizadas, imprima em PDF.",
       sheet:

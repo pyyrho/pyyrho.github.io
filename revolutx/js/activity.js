@@ -3,10 +3,10 @@ import { plans, isPaid } from "./plan-catalog.js";
 import { modeKey, responseModes } from "./response-options.js";
 
 const descriptions = {
-  auto: "Ajusta o esforço à pergunta. Prioriza rapidez nas conversas do dia a dia.",
+  auto: "Adapta o tempo de análise à complexidade da pergunta.",
   instant:
-    "Usa o menor esforço disponível. Pesquisas ainda podem levar alguns segundos.",
-  max: "Usa o maior esforço do seu plano. Indicado para problemas complexos.",
+    "Prioriza respostas rápidas. Consultas a fontes externas podem levar mais tempo.",
+  max: "Dedica mais tempo à análise de problemas complexos.",
 };
 
 export function selectorLabel(tier, effort) {

@@ -91,7 +91,7 @@ final class ReleaseDownload {
       if (closed) return;
       progress("Verificando a assinatura…", -1);
       if (!matchesInstalledApp(meta.getInt("versionCode"))) {
-        problem("A assinatura, o pacote ou a versão não corresponde ao aplicativo. O arquivo foi descartado.");
+        problem("O arquivo de atualização foi descartado porque a assinatura, o pacote ou a versão não corresponde ao aplicativo instalado.");
         return;
       }
       if (Build.VERSION.SDK_INT >= 29) saveToDownloads();

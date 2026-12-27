@@ -126,7 +126,7 @@ export function petModel(type, finish = "silver", move = "float") {
 export function petPanel(info, paid, signed) {
   if (!paid)
     return (
-      '<section class="prefs-group pet-locked"><h2>Prisma e Ápice</h2><p class="help">Escolha uma das seis criaturas em 3D ou um dos três robôs para acompanhar a conversa. As escolhas ficam vinculadas ao seu perfil.</p>' +
+      '<section class="prefs-group pet-locked"><h2>Prisma e Ápice</h2><p class="help">Escolha um mascote para acompanhar suas conversas. Suas preferências ficam salvas no perfil.</p>' +
       (signed
         ? ""
         : '<button class="outline" data-act="login">Entrar na conta</button> ') +

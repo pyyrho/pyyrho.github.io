@@ -248,7 +248,7 @@ export default {
           throw new ServiceError(
             503,
             "setup",
-            "O estúdio ainda não ativou esse serviço.",
+            "Este serviço está indisponível no momento.",
           );
         if (
           !(

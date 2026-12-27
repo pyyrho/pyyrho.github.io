@@ -292,7 +292,7 @@ export async function mediaRequest(
   options = {},
 ) {
   if (!toolReady(kind))
-    throw new Error("O estúdio ainda não ativou esta ferramenta.");
+    throw new Error("Esta ferramenta está indisponível no momento.");
   const opts =
     kind === "audio"
       ? { blob: value }

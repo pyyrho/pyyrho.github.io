@@ -131,7 +131,7 @@ export function planContents(user, data = null, error = "") {
       Number(data.used) +
       " de " +
       Number(data.limit) +
-      " mensagens usadas</span><span>Renova à meia-noite de Brasília</span></div>";
+      " mensagens usadas</span><span>Limites renovados à meia-noite (horário de Brasília)</span></div>";
     if (data.tools?.image && data.tools?.audio)
       status +=
         "<p>Imagens: " +
@@ -164,10 +164,10 @@ export function planContents(user, data = null, error = "") {
       control("refresh-plan", "Tentar novamente");
   else if (!hasPlanBackend())
     status =
-      "<p>O servidor está temporariamente indisponível. Tente novamente em instantes.</p>";
+      "<p>Não foi possível consultar seu plano. Tente novamente em instantes.</p>";
   else if (!user)
     status =
-      "<p>Entre para consultar seu consumo e acessar as opções da sua conta.</p>" +
+      "<p>Entre para consultar seus limites e gerenciar seu plano.</p>" +
       control("login", "Entrar na conta");
   else status = '<p role="status">Consultando sua conta…</p>';
   if (data?.owner)
@@ -196,7 +196,7 @@ export function planContents(user, data = null, error = "") {
     if (data?.existing) return control("portal", "Gerenciar assinatura");
     if (data?.linkRequired) return control("security", "Vincular contas");
     if (!hasBilling(tier))
-      return control("checkout", "Assinaturas em preparação", true, true, tier);
+      return control("checkout", "Assinaturas indisponíveis", true, true, tier);
     if (!user) return control("login", "Entrar para assinar", true);
     return control(
       "checkout",
@@ -209,26 +209,26 @@ export function planContents(user, data = null, error = "") {
   const returning = location.hash === "#planos/retorno";
   return (
     (data?.owner
-      ? '<p class="plan-return" role="status"><strong>Acesso de proprietário</strong> · Teste qualquer plano sem assinar. O consumo do dia acompanha a conta e as APIs podem usar créditos.</p>'
+      ? '<p class="plan-return" role="status"><strong>Acesso de proprietário</strong> · Teste os recursos de cada plano sem contratar uma assinatura. O uso diário é compartilhado entre os testes, e os serviços externos podem consumir créditos.</p>'
       : "") +
     (returning && !premium && !data?.owner
-      ? '<p class="plan-return" role="status">Ao voltar do pagamento, seu acesso aparece assim que a assinatura for confirmada. Use Atualizar para consultar novamente.</p>'
+      ? '<p class="plan-return" role="status">Seu acesso será liberado após a confirmação do pagamento. Selecione Atualizar para verificar o status.</p>'
       : "") +
     '<div class="plan-grid">' +
     card(
       "essential",
-      "Respostas rápidas para estudar, escrever e resolver as perguntas do dia.",
+      "Tire dúvidas, revise textos e organize seus estudos.",
       ["Temas Sistema, Claro e Escuro", "Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia", "Leitura e download de projetos anteriores"],
       freeAction,
       data?.tier === "essential",
     ) +
     card(
       "prisma",
-      "Mais raciocínio para depurar código, analisar alternativas e desenvolver ideias em etapas.",
+      "Desenvolva projetos, revise código e compare alternativas.",
       [
         "Pesquisa com até 8 fontes",
         "5 imagens e 20 transcrições por dia",
-        "Modelo de maior capacidade",
+        "Raciocínio avançado",
         "Criação e edição de sites e projetos",
         "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",
@@ -239,7 +239,7 @@ export function planContents(user, data = null, error = "") {
     ) +
     card(
       "apex",
-      "Para investigar problemas de lógica, conferir demonstrações e trabalhar com matemática avançada.",
+      "Analise problemas complexos de lógica e matemática e confira demonstrações.",
       [
         "Raciocínio aprofundado",
         "Respostas mais longas",
@@ -255,6 +255,6 @@ export function planContents(user, data = null, error = "") {
     ) +
     '</div><section class="plan-usage" aria-label="Estado da conta">' +
     status +
-    '</section><details class="plan-support"><summary>Cancelamento, reembolso e suporte</summary>' + billingHelp() + '</details><p class="plan-fine">A cota vale para a nuvem do estúdio e acompanha sua conta em todos os aparelhos. Ao atingir o limite, você pode aguardar a renovação. Para gerenciar a assinatura, abra o portal ou use o atendimento acima. <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>'
+    '</section><details class="plan-support"><summary>Cancelamento, reembolso e suporte</summary>' + billingHelp() + '</details><p class="plan-fine">Os limites diários de uso da IA na nuvem são compartilhados entre os dispositivos da sua conta. Para gerenciar a assinatura, acesse o portal de pagamento ou fale com o suporte. <a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>'
   );
 }

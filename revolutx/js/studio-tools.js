@@ -54,7 +54,7 @@ export function sourceList(sources) {
 }
 export function searchSettings(current) {
   return (
-    '<p class="help">Na nuvem, a pesquisa automática consulta fontes para perguntas atuais ou acadêmicas. Uma pergunta curta pode retomar termos da anterior. Desligue a pesquisa ao tratar de dados privados.</p><div class="option-list">' +
+    '<p class="help">A pesquisa automática consulta fontes externas sobre temas atuais ou acadêmicos e pode incluir termos da pergunta anterior. Desative a pesquisa ao tratar de informações privadas.</p><div class="option-list">' +
     Object.entries(searchModes)
       .map(
         ([k, v]) =>
@@ -70,7 +70,7 @@ export function searchSettings(current) {
           v +
           "</strong><small>" +
           {
-            auto: "Escolhe pelo assunto da pergunta.",
+            auto: "Seleciona as fontes de acordo com o assunto.",
             academic: "Prioriza literatura e índices especializados.",
             web: "Busca fatos, versões e notícias.",
             community: "Busca experiências publicadas no Reddit.",
@@ -83,7 +83,7 @@ export function searchSettings(current) {
   );
 }
 export function researchPage() {
-  return '<form id="source-form" class="lookup"><label for="lookup-q">Pesquisar nas fontes</label><input id="lookup-q" name="query" maxlength="300" required placeholder="Ex.: lógica de primeira ordem"><label for="lookup-mode">Tipo de consulta</label><select name="mode" id="lookup-mode"><option value="academic">Literatura acadêmica</option><option value="web">Web e notícias</option><option value="github">Repositórios públicos do GitHub</option><option value="stackoverflow">Stack Overflow</option><option value="math">Mathematics Stack Exchange</option></select><button class="primary">Pesquisar</button><small class="help">Use só termos públicos. Para consultar uma comunidade, escreva palavras do título da pergunta, de preferência em inglês.</small></form><section id="lookup-results" aria-live="polite"></section>';
+  return '<form id="source-form" class="lookup"><label for="lookup-q">Pesquisar nas fontes</label><input id="lookup-q" name="query" maxlength="300" required placeholder="Ex.: lógica de primeira ordem"><label for="lookup-mode">Tipo de consulta</label><select name="mode" id="lookup-mode"><option value="academic">Literatura acadêmica</option><option value="web">Web e notícias</option><option value="github">Repositórios públicos do GitHub</option><option value="stackoverflow">Stack Overflow</option><option value="math">Mathematics Stack Exchange</option></select><button class="primary">Pesquisar</button><small class="help">Evite incluir dados pessoais. Para pesquisar em comunidades, use palavras do título da pergunta, de preferência em inglês.</small></form><section id="lookup-results" aria-live="polite"></section>';
 }
 const directories = [
   ["SEP", "https://plato.stanford.edu/search/searcher.py?query="],
@@ -159,8 +159,8 @@ export async function lookup(form) {
     (sources.length
       ? sourceList(sources).replace("<details ", "<details open ")
       : target
-        ? '<p>O índice público não trouxe resultados. Você pode abrir a pesquisa diretamente na fonte.</p><a class="primary" rel="noopener noreferrer" target="_blank" href="'+esc(target[1]+encodeURIComponent(q))+'">Pesquisar em '+target[0]+'</a>'
-        : "<p>O índice público não retornou resultados agora. Você pode continuar a mesma busca em uma das bases abaixo.</p>") +
+        ? '<p>Nenhum resultado encontrado. Tente consultar a fonte diretamente.</p><a class="primary" rel="noopener noreferrer" target="_blank" href="'+esc(target[1]+encodeURIComponent(q))+'">Pesquisar em '+target[0]+'</a>'
+        : "<p>Nenhum resultado encontrado. Tente outra busca ou consulte uma das fontes abaixo.</p>") +
     links(!sources.length);
 }
 export function imageMarkup(m) {

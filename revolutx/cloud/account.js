@@ -56,7 +56,7 @@ async function cloudflareCompletion(tier, messages, env, signal) {
     const detail = /\b(\d{4})\b/.exec(String(error.message))?.[1];
     const reason =
       detail === "3036"
-        ? "A franquia diária de IA do estúdio foi usada."
+        ? "O serviço de IA atingiu o limite diário de uso."
         : "O RevolutX não conseguiu iniciar a resposta.";
     throw new ServiceError(
       detail === "3036" ? 429 : 503,
@@ -601,7 +601,7 @@ export class RevolutxAccount {
           throw new ServiceError(
             r.status === 429 ? 429 : 503,
             "provider",
-            "O motor está ocupado ou indisponível. Sua mensagem não consumiu a cota.",
+            "A IA está indisponível no momento. Esta tentativa não consumiu sua cota de mensagens.",
           );
         return r;
       };

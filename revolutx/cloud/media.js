@@ -274,7 +274,7 @@ export async function handleMedia(request, kind, account, tier, day) {
       throw new ServiceError(
         503,
         "setup",
-        "A criação de imagens ainda não foi ativada.",
+        "A criação de imagens está indisponível no momento.",
       );
     const info = await request.json();
     prompt = info.prompt;

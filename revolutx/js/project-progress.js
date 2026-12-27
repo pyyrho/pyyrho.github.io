@@ -278,7 +278,7 @@ export function recoveryButton(target) {
     esc(target.turn.id) +
     '">' +
     icon("refresh", 16) +
-    "Recuperar resposta</button><small>Se o servidor terminou, recupere sem gastar outra mensagem. Disponível por até 15 minutos após o pedido.</small></div>"
+    "Recuperar resposta</button><small>Se a resposta estiver pronta, você pode recuperá-la até 15 minutos após o pedido, sem usar outra mensagem.</small></div>"
   );
 }
 export function pauseView(m, canResume, recover = "") {

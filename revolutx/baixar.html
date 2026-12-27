@@ -46,15 +46,15 @@
   <div id="transfer"></div>
   <section id="instructions">
     <ol>
-      <li>Toque em <b>Baixar e verificar APK</b>. Aguarde a conferência e toque em <b>Salvar</b>.</li>
+      <li>Toque em <b>Baixar e verificar APK</b>. Após a verificação, toque em <b>Salvar</b> ao lado do nome do arquivo.</li>
       <li>Abra <b>Meus Arquivos → Downloads</b> e toque no arquivo <strong id="file">RevolutX</strong>.</li>
-      <li>Confirme em <b>Atualizar</b>. No primeiro uso, escolha <b>Instalar</b>.</li>
+      <li>Selecione <b>Atualizar</b> ou, se for a primeira instalação, <b>Instalar</b>.</li>
     </ol>
     <aside>Mantenha o aplicativo instalado para preservar os dados locais. Se a assinatura não corresponder, interrompa a instalação.</aside>
     <details id="verify" hidden><summary>Conferir o arquivo</summary><p>SHA-256 da versão publicada</p><code id="hash"></code></details>
     <details><summary>O download não apareceu?</summary>
       <p>Confira o menu de três pontos do Chrome e abra Downloads. Se o arquivo não estiver lá, tente outro navegador ou o endereço alternativo.</p>
-      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-13.4.apk">Baixar direto do repositório</a>
+      <a rel="noreferrer" id="backup" href="https://raw.githubusercontent.com/pyyrho/pyyrho.github.io/main/revolutx/downloads/Revolutx-13.5.apk">Baixar direto do repositório</a>
     </details>
   </section>
   <footer><a href="https://pyyrho.github.io/revolutx/">Abrir o RevolutX na web ↗</a></footer>
@@ -63,7 +63,7 @@
   const byId = id => document.getElementById(id);
   const status = byId("version");
   try {
-    const api = await import("./js/distribution.js?rx=13.4");
+    const api = await import("./js/distribution.js?rx=13.5");
     if (api.platform(navigator) === "ios") {
       document.querySelector("h1").textContent = "Instalar no iPhone ou iPad";
       byId("instructions").hidden = true;
