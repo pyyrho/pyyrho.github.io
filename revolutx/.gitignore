@@ -1,4 +1,5 @@
 .dev.vars
+client_secret*.json
 .dev.vars.*
 .env
 .env.*

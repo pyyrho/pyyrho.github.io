@@ -1,3 +1,4 @@
+import { gmailAction } from "./gmail.js";
 import {pushSettings,checkPush,removeDisabled} from "./release-push.js";
 import { projectRequested } from "../js/project-intent.js";
 import {
@@ -364,7 +365,8 @@ export class RevolutxAccount {
   fetch(request) {
     const path = new URL(request.url).pathname;
     // Serialize identity and billing writes, without waiting for streaming AI or web searches.
-    if (["/api/chat", "/api/audio", "/api/image", "/api/video"].includes(path))
+    // A read-only readiness check must never wait for outgoing mail.
+    if (path === "/gmail/ready" || ["/api/chat", "/api/audio", "/api/image", "/api/video"].includes(path))
       return this.handle(request);
     const task = (this.exclusive || Promise.resolve()).then(() =>
       this.handle(request),
@@ -378,6 +380,8 @@ export class RevolutxAccount {
   async handle(request) {
     try {
       const path = new URL(request.url).pathname;
+      if (path.startsWith("/gmail/"))
+        return await gmailAction(this, path.slice(7), request);
       if (path === "/android-ticket")
         return androidTicket(this.ctx.storage, await request.json());
       const sql = this.ctx.storage.sql;

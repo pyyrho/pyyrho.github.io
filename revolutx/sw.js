@@ -2,7 +2,7 @@
 // account data. A new controller serves the next navigation immediately.
 const release = "13.5";
 const base = new URL("./", self.location.href);
-const key = "revolutx-studio-shell-v" + release + "@" + base.pathname;
+const key = "revolutx-studio-shell-v" + release + "-privacy2@" + base.pathname;
 const page = (path) => new URL(path, base);
 const optional = [
   "vendor/pptxgen.js",

@@ -6,7 +6,8 @@ import { modeKey, toneKey } from "../js/response-options.js";
 import { availableTools } from "./capabilities.js";
 import { configured, routing, verifyProviders } from "./providers.js";
 import { digest, googleIdentity } from "./identity.js";
-import { mailReady, sandboxReady, verifyCheckout } from "./security.js";
+import { sandboxReady, verifyCheckout } from "./security.js";
+import { mailReady, gmailSetup } from "./gmail.js";
 import { ServiceError, canBill } from "./billing.js";
 import { errorReply } from "./account.js";
 export { RevolutxAccount } from "./account.js";
@@ -120,6 +121,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/api/gmail/")) return gmailSetup(request, env);
     const origin = request.headers.get("Origin");
     const allowed = [
       url.origin,
@@ -166,6 +168,7 @@ export default {
             "busy",
             "Aguarde um instante para verificar novamente.",
           );
+        const emailEnabled = await mailReady(env);
         res = Response.json({
           service: "revolutx-ai",
           version: 4,
@@ -191,8 +194,8 @@ export default {
           agentVersion: 2,
           androidLogin: Boolean(env.GOOGLE_CLIENT_ID && env.ACCOUNTS),
           tools: availableTools(env),
-          recoveryEmail: mailReady(env),
-          emailLogin: mailReady(env),
+          recoveryEmail: emailEnabled,
+          emailLogin: emailEnabled,
           sandbox: sandboxReady(env),
           billing: canBill(env),
           billingApex: canBill(env, "apex"),

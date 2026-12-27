@@ -1,4 +1,6 @@
 cloud/
+client_secret*.json
+**/client_secret*.json
 wrangler.jsonc
 README.md
 netlify.toml

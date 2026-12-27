@@ -6,7 +6,18 @@ Estúdio de IA em português, independente do bot do Discord. Inclui conversa co
 
 O aviso de troca de plano ocupa a altura do texto. A aba segura do Android usa o raio aceito pela biblioteca e pode recorrer ao navegador padrão. A tela de recuperação separa código e Gmail. O atendimento usa revolutx.ai@gmail.com. O endereço de atendimento não concede acesso de proprietário.
 
-Para ativar **Receber código por e-mail**, configure o segredo RESEND_API_KEY e o remetente RECOVERY_FROM de um domínio verificado no Resend. Use LOGIN_CODE_SECRET como segredo independente opcional para autenticar os códigos. Sem ele, o serviço usa a chave do provedor. Confirme emailLogin e recoveryEmail em /api/status e teste a entrega com uma conta própria antes de anunciá-la. O código de entrada para uma conta existente vale 10 minutos e admite cinco tentativas. Há intervalo de um minuto entre envios e limite de cinco envios em 15 minutos. Somente o último código vale. O login por código não redefine a senha nem concede acesso de proprietário.
+## Códigos de entrada e recuperação
+
+O aplicativo consulta o servidor ao abrir. O acesso por código vale para contas existentes e não concede privilégios de proprietário. O código de entrada vale 10 minutos e admite cinco tentativas. Há intervalo de um minuto entre os envios e limite de cinco envios em 15 minutos. O código de recuperação de senha enviado por e-mail vale 15 minutos.
+
+### Gmail da conta oficial
+
+1. Ative a Gmail API no projeto do remetente. Em Google Auth Platform, configure o público e um cliente OAuth do tipo **Aplicativo da Web** exclusivo para o envio. Mantenha o cliente de login e o valor de GOOGLE_CLIENT_ID inalterados. Cadastre o URI de redirecionamento exato `https://revolutx-studio.isabellesophi77.workers.dev/api/gmail/callback`.
+2. No Worker de produção `revolutx-studio`, cadastre o ID e o segredo desse novo cliente como os segredos `GMAIL_CLIENT_ID` e `GMAIL_CLIENT_SECRET`. Publique ambos juntos. Nunca coloque credenciais no Git, nos arquivos do site, em pedidos de suporte ou no APK.
+3. Abra [Conectar o Gmail](https://revolutx-studio.isabellesophi77.workers.dev/api/gmail/connect) no navegador. Selecione apenas **revolutx.ai@gmail.com** e permita o envio. Os escopos são openid, email e gmail.send. A confirmação da conta e a renovação ocorrem no servidor. O token de renovação fica cifrado em um Durable Object exclusivo. Refaça a autorização após trocar o segredo, revogar o acesso ou expirar a concessão.
+4. Confira `emailLogin` e `recoveryEmail` em [status](https://revolutx-studio.isabellesophi77.workers.dev/api/status). Esses indicadores refletem a configuração local. Para comprovar a entrega, reabra o app e solicite um código para uma conta de teste existente sob seu controle. Confira a pasta de spam. Nunca compartilhe o código. No modo externo de teste do Google, inclua o remetente entre os usuários de teste. A autorização com gmail.send nesse modo expira em sete dias. Para uso contínuo, confira o status de produção e os requisitos do Google para o projeto.
+
+O envio pelo Gmail tem prioridade quando qualquer segredo GMAIL_CLIENT_* estiver presente. Um cliente incompleto ou sem autorização mantém o envio indisponível. Para desativá-lo, revogue o acesso do cliente na conta Google e remova os dois segredos do Worker. Se preferir Resend, configure apenas RESEND_API_KEY e RECOVERY_FROM com um domínio verificado. Não há reenvio automático por outro provedor. É possível definir LOGIN_CODE_SECRET como segredo independente para autenticar os códigos de entrada.
 
 ## Novidades da versão 13.3
 
@@ -355,7 +366,7 @@ O emblema foi fornecido pela pessoa responsável pelo RevolutX. A abertura e a e
 
 O Google confirma o identificador assinado. Se o e-mail já tem senha, o usuário confirma a senha antes de unir os registros sincronizados. O histórico usa as versões de cada item. Sincronize outros aparelhos e exporte uma cópia antes de vincular. Durante um conflito detectado, novas compras ficam bloqueadas. Se houver duas assinaturas em curso, resolva primeiro com o atendimento. A vinculação não cancela nem estorna cobranças.
 
-Guarde o código exibido no cadastro fora do aparelho. Ele é de uso único e pode ser substituído em **Conta e segurança**. Contas Gmail com senha também podem confirmar o mesmo endereço em uma autenticação recente pelo Google. Para enviar códigos por e-mail, cadastre no Worker o segredo RESEND_API_KEY e o remetente verificado RECOVERY_FROM. O app só oferece envio se ambos existirem. Nunca coloque valores secretos no repositório ou no navegador.
+Guarde o código exibido no cadastro fora do aparelho. Ele é de uso único e pode ser substituído em **Conta e segurança**. Contas Gmail com senha também podem confirmar o mesmo endereço em uma autenticação recente pelo Google. Para o envio por Gmail ou Resend, consulte [Códigos de entrada e recuperação](#códigos-de-entrada-e-recuperação).
 
 Consulte [Privacidade](./privacidade.html), [Termos](./termos.html) e [Exclusão](./excluir-conta.html). A exclusão exige senha ou confirmação recente da conta Google e a palavra EXCLUIR. Encerre a assinatura antes. A exclusão não remove o histórico financeiro na Stripe.
 

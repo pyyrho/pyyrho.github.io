@@ -1,3 +1,4 @@
+import { mailReady, sendMail } from "./gmail.js";
 import { ServiceError, Billing, canBill, checkPrices } from "./billing.js";
 import {
   random,
@@ -55,8 +56,6 @@ const sessionRequest = (body) =>
     method: "POST",
     body: JSON.stringify(body),
   });
-export const mailReady = (env) =>
-  Boolean(env.RESEND_API_KEY && env.RECOVERY_FROM);
 const actualOwner = (a) => a.ctx.id.toString();
 
 function invalidate(sql) {
@@ -84,12 +83,6 @@ async function replacePassword(a, password) {
   return code;
 }
 async function sendCode(a, email) {
-  if (!mailReady(a.env))
-    fail(
-      503,
-      "mail",
-      "O envio por e-mail está indisponível. Use seu código de recuperação ou entre com a conta do Google vinculada.",
-    );
   const sql = sqlOf(a),
     person = personOf(sql);
   const old = JSON.parse(get(sql, "reset") || "null"),
@@ -108,23 +101,8 @@ async function sendCode(a, email) {
 
 async function deliver(a, email, key, record, subject, text) {
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(8000),
-      headers: {
-        Authorization: "Bearer " + a.env.RESEND_API_KEY,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: a.env.RECOVERY_FROM,
-        to: [email],
-        reply_to: "revolutx.ai@gmail.com",
-        subject,
-        text: text + " Digite-o apenas no RevolutX. Se não solicitou, ignore este e-mail. Nunca compartilhe o código.",
-      }),
-    });
-    if (!res.ok) throw Error();
+    await sendMail(a.env, email, subject,
+      text + " Digite-o apenas no RevolutX. Se não solicitou, ignore este e-mail. Nunca compartilhe o código.");
   } catch {
     const sql = sqlOf(a);
     if (get(sql, key) === record) set(sql, key, null);
@@ -143,7 +121,7 @@ function loginDigits() {
 async function loginProof(env, email, sent, code) {
   const bytes = new TextEncoder();
   const key = await crypto.subtle.importKey(
-    "raw", bytes.encode(env.LOGIN_CODE_SECRET || env.RESEND_API_KEY),
+    "raw", bytes.encode(env.LOGIN_CODE_SECRET || env.GMAIL_CLIENT_SECRET || env.RESEND_API_KEY),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
   );
   const signature = await crypto.subtle.sign(
@@ -153,7 +131,7 @@ async function loginProof(env, email, sent, code) {
 }
 
 async function emailLogin(a, form, requestCode) {
-  if (!mailReady(a.env)) fail(503, "mail", "Envio indisponível. Use sua senha ou o Google.");
+  if (!(await mailReady(a.env))) fail(503, "mail", "Envio indisponível. Use sua senha ou o Google.");
   const sql = sqlOf(a), now = Date.now(), { email, code } = form;
   const known = personOf(sql)?.email === email;
   if (requestCode) {
@@ -543,7 +521,7 @@ export async function authAction(a, request, action) {
   if (action === "code-request" || action === "code-login")
     return emailLogin(a, form, action === "code-request");
   if (action === "recover") {
-    if (!mailReady(a.env))
+    if (!(await mailReady(a.env)))
       fail(
         503,
         "mail",
@@ -599,7 +577,7 @@ export async function securityAction(a, request) {
       recovery: !!get(sql, "recovery"),
       email: person.email,
       collision: conflictPresent(a),
-      mail: mailReady(a.env),
+      mail: await mailReady(a.env),
     });
   if (!["erase", "password", "code", "revoke"].includes(action)) invalid();
   if (form.verified) {

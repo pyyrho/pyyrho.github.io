@@ -19,7 +19,7 @@ const keys = await crypto.subtle.generateKey(
   ["sign", "verify"],
 );
 const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-async function sign(address = email, seconds = 0, nonce) {
+async function sign(address = email, seconds = 0, nonce, aud = "fixture") {
   const pack = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
   const now = Date.now() / 1000;
   const signed =
@@ -27,7 +27,7 @@ async function sign(address = email, seconds = 0, nonce) {
     "." +
     pack({
       iss: "https://accounts.google.com",
-      aud: "fixture",
+      aud,
       nonce,
       exp: now + 3600,
       iat: now - seconds,
@@ -69,6 +69,7 @@ function storage() {
       }
     },
     get: async (key) => kv.get(key),
+    delete: async (key) => kv.delete(key),
     put: async (key, value) => kv.set(key, value),
     getAlarm: async () => alarm,
     setAlarm: async (value) => {
@@ -82,7 +83,7 @@ const cardPrice = {
   active: true,
   recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
 };
-function fixture(t, vars = {}) {
+function fixture(t, vars = {}, gmailMock) {
   const accounts = new Map(),
     jobs = [],
     outbox = [],
@@ -121,6 +122,8 @@ function fixture(t, vars = {}) {
     const u = new URL(url);
     if (u.host === "www.googleapis.com")
       return Response.json({ keys: [{ ...jwk, kid: "fixture" }] });
+    if (gmailMock && ["oauth2.googleapis.com", "gmail.googleapis.com"].includes(u.host))
+      return gmailMock(u, opts);
     if (u.host === "api.resend.com") {
       assert.equal(opts.redirect, "manual");
       outbox.push(JSON.parse(opts.body));
@@ -750,4 +753,165 @@ test("reenviar invalida o código anterior e trocar a senha invalida o novo", as
   if (first !== second) await call("auth/code-login", {email, code:first}, null, 401);
   await call("auth/reset", {email, code:user.code, password:crypto.randomUUID()});
   await call("auth/code-login", {email, code:second}, null, 401);
+});
+
+import { workerOrigin } from "../js/service-config.js";
+import { sendMail } from "./gmail.js";
+
+const sendScope = "https://www.googleapis.com/auth/gmail.send";
+const official = "revolutx.ai@gmail.com";
+const client = "gmail-test-client";
+const gmailEnv = { GMAIL_CLIENT_ID: client, GMAIL_CLIENT_SECRET: "fixture-only-client-secret" };
+function gmailFixture(t, config = {}) {
+  const mock = { calls: [], messages: [], sender: official, sendStatus: [] };
+  async function googleAPI(url, opts) {
+    if (url.host === "oauth2.googleapis.com") {
+      const fields = Object.fromEntries(opts.body);
+      mock.calls.push(fields);
+      if (mock.revoked) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      return Response.json({
+        scope: mock.scope || "openid email " + sendScope,
+        access_token: "access-" + mock.calls.length,
+        expires_in: 3600,
+        ...(fields.grant_type === "authorization_code" ? {
+          refresh_token: "offline-test-refresh",
+          id_token: await sign(mock.sender, 0, mock.nonce, client),
+        } : {}),
+      });
+    }
+    const raw = JSON.parse(opts.body).raw;
+    const mime = Buffer.from(raw, "base64url").toString();
+    const [header, body] = mime.split("\r\n\r\n");
+    mock.messages.push({
+      header, raw, text: Buffer.from(body, "base64").toString(),
+      auth: opts.headers.Authorization, endpoint: url.href, redirect: opts.redirect,
+    });
+    return Response.json({ id: "fixture" }, { status: mock.sendStatus.shift() || 200 });
+  }
+  const base = fixture(t, { ...gmailEnv, ...config }, googleAPI);
+  const request = (path, opts) => worker.fetch(new Request(workerOrigin + "/api/gmail/" + path, opts), base.env);
+  async function begin() {
+    const r = await request("connect", { method: "POST", headers: { Origin: workerOrigin } });
+    assert.equal(r.status, 303);
+    const location = new URL(r.headers.get("Location"));
+    const params = location.searchParams;
+    assert.equal(location.origin, "https://accounts.google.com");
+    assert.equal(params.get("scope"), "openid email " + sendScope);
+    assert.equal(params.get("client_id"), client);
+    assert.equal(params.get("redirect_uri"), workerOrigin + "/api/gmail/callback");
+    assert.equal(params.get("access_type"), "offline");
+    assert.equal(params.get("login_hint"), official);
+    assert.equal(params.get("code_challenge_method"), "S256");
+    assert.doesNotMatch(location.href, /fixture-only-client-secret/);
+    assert.match(r.headers.get("Set-Cookie"), /Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax/);
+    const cookie = r.headers.get("Set-Cookie").split(";")[0];
+    const verifier = cookie.split("=")[1];
+    const proof = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    assert.equal(params.get("code_challenge"), Buffer.from(proof).toString("base64url"));
+    mock.nonce = params.get("nonce");
+    const path = "callback?code=temporary&state=" + params.get("state");
+    return { path, cookie, verifier, finish: () => request(path, { headers: { Cookie: cookie } }) };
+  }
+  return { ...base, request, begin, mock };
+}
+test("Gmail exige configuração separada, origem oficial, cookie, estado, remetente e escopo de envio", async t => {
+  const { request, begin, mock, call, env } = gmailFixture(t);
+  assert.equal((await call("status")).emailLogin, false);
+  assert.equal((await request("send")).status, 404);
+  assert.equal((await request("connect", {method: "POST", headers: {Origin: site}})).status, 403);
+  const initial = await begin();
+  assert.equal((await request(initial.path)).status, 400);
+  assert.equal((await request(initial.path + "0", { headers: { Cookie: initial.cookie } })).status, 400);
+  assert.equal(mock.calls.length, 0);
+  mock.sender = email;
+  assert.equal((await initial.finish()).status, 403);
+  mock.sender = official;
+  mock.scope = "openid email";
+  assert.equal((await (await begin()).finish()).status, 400);
+  mock.scope = null;
+  const badNonce = await begin();
+  mock.nonce = "mismatch";
+  assert.notEqual((await badNonce.finish()).status, 200);
+  assert.equal((await call("status")).emailLogin, false);
+  env.GMAIL_CLIENT_ID = env.GOOGLE_CLIENT_ID;
+  assert.equal((await request("connect")).status, 503);
+  delete env.GMAIL_CLIENT_ID;
+  assert.equal((await call("status")).recoveryEmail, false);
+  assert.equal(mock.messages.length, 0);
+});
+test("Gmail guarda o token cifrado, envia o código de entrada uma vez e permite recuperar a senha", async t => {
+  const { request, begin, mock, call, jobs, outbox, accounts } = gmailFixture(t, mailConfig);
+  const ready = await request("connect");
+  assert.match(await ready.text(), /Autorizar no Google/);
+  const flow = await begin();
+  const done = await flow.finish();
+  assert.equal(done.status, 200);
+  assert.match(done.headers.get("Set-Cookie"), /Max-Age=0/);
+  assert.doesNotMatch(await done.text(), /offline-test-refresh|access-1|fixture-only-client-secret/);
+  assert.equal(mock.calls[0].code_verifier, flow.verifier);
+  assert.equal(mock.calls[1].refresh_token, "offline-test-refresh");
+  assert.equal(mock.calls[1].client_secret, gmailEnv.GMAIL_CLIENT_SECRET);
+  const grant = await accounts.get("gmail:official:v1").ctx.storage.get("gmailGrant");
+  assert.ok(grant.bytes.byteLength > 16);
+  assert.doesNotMatch(JSON.stringify(grant), /offline-test-refresh/);
+  const status = await call("status");
+  assert.doesNotMatch(JSON.stringify(status), /offline-test-refresh|access-1|fixture-only-client-secret/);
+  assert.equal(status.emailLogin && status.recoveryEmail, true);
+  const original = await call("auth/register", { email, password });
+  const blank = await call("auth/code-request", { email: "unknown@example.invalid" });
+  assert.deepEqual(await call("auth/code-request", { email }), blank);
+  await call("auth/code-request", { email });
+  await Promise.all(jobs);
+  assert.equal(outbox.length, 0);
+  assert.equal(mock.messages.length, 1);
+  const m = mock.messages[0];
+  assert.match(m.raw, /^[\w-]+$/);
+  assert.match(m.header, /^From: RevolutX <revolutx\.ai@gmail\.com>\r\nTo: <tester-account@gmail\.com>\r\n/);
+  assert.equal(Buffer.from(m.header.match(/Subject: =\?UTF-8\?B\?([^?]+)/)[1], "base64").toString(), "Código de entrada no RevolutX");
+  assert.match(m.text, /código de entrada é \d{6}.*10 minutos/);
+  assert.equal(m.auth, "Bearer access-2");
+  assert.equal(m.endpoint, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+  assert.equal(m.redirect, "error");
+  const code = digits(m);
+  assert.equal((await call("auth/code-login", {email, code})).user.uuid, original.user.uuid);
+  await call("auth/code-login", {email, code}, null, 401);
+  await call("auth/recover", {email});
+  await Promise.all(jobs);
+  const reset = mock.messages[1].text;
+  assert.match(reset, /recuperação.*15 minutos/);
+  const next = crypto.randomUUID();
+  await call("auth/reset", {email, code:reset.match(/[A-F0-9]{12}/)[0], password:next});
+  await call("auth/login", {email, password:next});
+  assert.equal(mock.calls.length, 2);
+});
+test("Gmail renova acesso após 401 e desativa a oferta de códigos se a concessão for revogada", async t => {
+  const { begin, mock, call, jobs } = gmailFixture(t);
+  assert.equal((await (await begin()).finish()).status, 200);
+  await call("auth/register", {email, password});
+  mock.sendStatus.push(401, 200);
+  await call("auth/code-request", {email});
+  await Promise.all(jobs);
+  assert.equal(mock.messages.length, 2);
+  assert.equal(mock.messages[1].auth, "Bearer access-3");
+  assert.equal(mock.messages[0].raw, mock.messages[1].raw);
+  mock.sendStatus.push(401);
+  mock.revoked = true;
+  await call("auth/recover", {email});
+  await Promise.all(jobs);
+  assert.equal((await call("status")).emailLogin, false);
+  assert.equal((await call("status")).recoveryEmail, false);
+  await call("auth/login", {email,password});
+});
+test("Gmail bloqueia listas e cabeçalhos e invalida o código se o envio falhar", async t => {
+  const { begin, mock, call, jobs, env } = gmailFixture(t);
+  assert.equal((await (await begin()).finish()).status, 200);
+  for (const address of ["a,b@example.org", "a@example.org\r\nBcc: x@y.com", "a:demo@example.org;"])
+    await assert.rejects(sendMail(env, address, "Teste", "Teste"));
+  assert.equal(mock.messages.length, 0);
+  mock.sendStatus.push(503);
+  await call("auth/register", { email, password });
+  await call("auth/code-request", { email });
+  await Promise.all(jobs);
+  assert.equal(mock.messages.length, 1);
+  await call("auth/code-login", { email, code: digits(mock.messages[0]) }, null, 401);
 });
