@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           dest="$RUNNER_TEMP/public-site"
           mkdir -p "$dest/revolutx"
-          cp index.html "$dest/"
+          cp index.html googled6780e17ac8719c6.html "$dest/"
           cp -R .well-known "$dest/"
           cp -R revolutx/{art,downloads,fonts,js,vendor} "$dest/revolutx/"
           cp revolutx/{*.html,*.css,*.png,icon.svg,sw.js,manifest.webmanifest,android-release.json} "$dest/revolutx/"
