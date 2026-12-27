@@ -1,3 +1,4 @@
+import { imagesAvailable } from "./images.js";
 import { googleImages } from "./art-direction.js";
 import { configured } from "./providers.js";
 import { plans } from "../js/plan-catalog.js";
@@ -11,7 +12,7 @@ export function availableTools(env) {
     files: keys.gemini,
     video: Boolean(env.AI_GATEWAY_API_KEY),
     web: keys.tavily || keys.serper,
-    image: Boolean(env.AI) || googleImages(env),
+    image: Boolean(env.AI) || googleImages(env) || imagesAvailable(env),
     imageEdit:
       Boolean(env.AI && env.DISABLE_FLUX2 !== "1") || googleImages(env),
     calculator: true,

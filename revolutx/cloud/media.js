@@ -1,3 +1,4 @@
+import { generateImage, imagesAvailable } from "./images.js";
 import {
   artPlan,
   faithfulBrief,
@@ -204,7 +205,7 @@ export async function visualPrompt(env, prompt, context, rules = "") {
     : raw;
 }
 
-// Never retry rejected media at another provider. One render per reservation.
+// Select the renderer before submitting. Never resubmit a rejected prompt elsewhere.
 export async function generateArt(
   env,
   tier,
@@ -224,6 +225,17 @@ export async function generateArt(
   const brief = [rules, prepared].filter(Boolean).join("\n");
   const opts = { signal: AbortSignal.timeout(87000) };
   if (google) return googleRender(env, brief, refs, size, opts);
+  // The REST pool supports text-to-image only. Keep the multipart renderer
+  // for edits and custom dimensions, and the binding until secrets are set.
+  if (!refs.length && (!size || env.DISABLE_FLUX2 === "1" || !env.AI)
+      && brief.length <= 2048 && imagesAvailable(env)) {
+    const { bytes } = await generateImage(env, brief);
+    if (bytes.length > 1200000) throw Error("image_size");
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += 12288)
+      parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 12288))));
+    return { image: parts.join("") };
+  }
   if (!size || env.DISABLE_FLUX2 === "1") {
     if (refs.length) throw Error("reference");
     return env.AI.run(
@@ -270,7 +282,7 @@ export async function handleMedia(request, kind, account, tier, day) {
     overlay = false,
     context = "";
   if (kind === "image") {
-    if (!env.AI && !googleImages(env))
+    if (!env.AI && !googleImages(env) && !imagesAvailable(env))
       throw new ServiceError(
         503,
         "setup",

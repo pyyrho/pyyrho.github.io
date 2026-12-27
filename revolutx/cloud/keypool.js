@@ -118,6 +118,16 @@ async function looksDaily(response) {
  */
 export async function withRotation(env, prefix, attempt) {
   const keys = discoverKeys(env, prefix);
+  return rotateOver(prefix, keys, (item, signal) => attempt(item.key, signal));
+}
+
+/**
+ * Versão genérica: `items` é uma lista de { number, ...qualquerCoisa } (por exemplo
+ * pares conta+token) e `attempt(item, signal)` recebe o item inteiro.
+ */
+export async function rotateOver(poolId, items, attempt) {
+  const prefix = poolId;
+  const keys = items;
   if (!keys.length) throw new PoolError("no_keys", "Serviço temporariamente indisponível.");
 
   const order = plan(prefix, keys);
@@ -130,11 +140,12 @@ export async function withRotation(env, prefix, attempt) {
 
   for (let i = 0; i < order.length; i++) {
     if (i > 0 && Date.now() >= deadline) break;
-    const { key, number } = order[i];
+    const item = order[i];
+    const { number } = item;
     const budget = Math.max(1000, Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now()));
     let response;
     try {
-      response = await attempt(key, AbortSignal.timeout(budget));
+      response = await attempt(item, AbortSignal.timeout(budget));
     } catch {
       markFail(prefix, number, "transient");
       lastKind = "transient";

@@ -2484,3 +2484,48 @@ test("Avisos Web Push autenticados, sem conteúdo de conversa, uma vez por vers�
   st.sql.exec("DELETE FROM sessions");
   assert.equal(st.sql.exec("SELECT count(*) AS n FROM web_push_devices").toArray()[0].n,0);
 });
+
+test("imagens em rodízio preservam a reserva, o replay e o sigilo dos pares", async t => {
+  const a = "a".repeat(32), b = "b".repeat(32);
+  const cfg = {
+    ...env,
+    CLOUDFLARE_ACCOUNT_ID: a, CLOUDFLARE_API_TOKEN: "first",
+    CLOUDFLARE_ACCOUNT_ID_2: b, CLOUDFLARE_API_TOKEN_2: "second",
+    AI: { run() { throw Error("unexpected binding"); } },
+  };
+  const { account } = serve(storage(), cfg);
+  const calls = [];
+  const image = btoa("\xff\xd8\xff" + "i".repeat(30000));
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    calls.push([url.split("/accounts/")[1].split("/")[0], opts.headers.Authorization]);
+    return calls.length === 1
+      ? Response.json({ success: false, errors: [{code:3036}] })
+      : Response.json({ success: true, result: {image} });
+  });
+  const id = crypto.randomUUID();
+  const ask = () => account.fetch(mediaReq("image", id, "Uma estrela"));
+  assert.deepEqual(await (await ask()).json(), { image });
+  assert.deepEqual(await (await ask()).json(), { image });
+  assert.deepEqual(calls, [[a,"Bearer first"],[b,"Bearer second"]]);
+  const extra = await account.fetch(mediaReq("image", crypto.randomUUID(), "Lua"));
+  assert.equal((await extra.json()).code, "media_quota");
+  assert.equal(account.ledger.usage("essential").used, 0);
+});
+
+test("erro de descrição não troca de conta e devolve a cota de imagem", async t => {
+  const { account } = serve(storage(), {
+    ...env,
+    CLOUDFLARE_ACCOUNT_ID_6: "c".repeat(32), CLOUDFLARE_API_TOKEN_6: "third",
+    CLOUDFLARE_ACCOUNT_ID_7: "d".repeat(32), CLOUDFLARE_API_TOKEN_7: "fourth",
+  });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => ++calls === 1
+    ? Response.json({errors:[{message:"private"}]}, {status:400})
+    : Response.json({success:true,result:{image:"/9j/test"}}));
+  const ask = () => account.fetch(mediaReq("image", crypto.randomUUID(), "Uma estrela"));
+  const first = await ask();
+  assert.equal(first.status, 503);
+  assert.doesNotMatch(await first.text(), /private|third|fourth/);
+  assert.equal(calls, 1);
+  assert.deepEqual(await (await ask()).json(), { image: "/9j/test" });
+});
