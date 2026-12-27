@@ -84,6 +84,7 @@ import {
   androidBrowserGoogle,
   returnGoogle,
   warmGoogle,
+  resetLoginPanel,
   googleOpenFailed,
   cancelGoogle,
   mountGoogle,
@@ -1601,6 +1602,15 @@ async function login(purpose = "", register = false) {
     window.RxAndroid.send("login", { register, google: !!googleClient(), mail: hasLoginMail() });
     return;
   }
+  const existing = modal.querySelector("#auth-form");
+  if (!modal.open && existing?.dataset.method === (register ? "register" : "login") &&
+      resetLoginPanel(modal)) {
+    endQuick();
+    const code = modal.querySelector('[data-act="email-code"]');
+    if (code) code.hidden = !hasLoginMail();
+    modal.showModal();
+    return;
+  }
   show(register ? "Criar sua conta" : "Entrar no RevolutX", authForm(register));
   if (previousEmail) $("#auth-form [name=email]").value = previousEmail;
   warmGoogle();
@@ -2757,6 +2767,14 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 let dictation = null;
+// A focused prompt hides the mobile dock. Let the click reach the button
+// before blur can restore the dock and move the button out from under a tap.
+document.addEventListener("mousedown", event => {
+  if (event.button === 0 && document.activeElement?.id === "prompt" &&
+      event.target.closest("#composer button") && !window.RxAndroid &&
+      matchMedia("(max-width:735px)").matches && !document.body.classList.contains("chat-screen"))
+    event.preventDefault();
+});
 // A single session owns the microphone, transcription and original draft.
 let quick = null;
 function drawVoice() {
@@ -4369,8 +4387,10 @@ modal.addEventListener("click", (e) => {
   }
 });
 modal.addEventListener("close", () => {
-  if (!modal.open) cancelGoogle();
-  if (!modal.open && modal.querySelector(".rx-security, #auth-form"))
+  if (modal.open) return; // A queued close may belong to the previous sheet.
+  cancelGoogle();
+  if (modal.querySelector(".rx-security, #auth-form") &&
+      (user || authBusy || !resetLoginPanel(modal)))
     $("#dialog-body").replaceChildren();
   if (!quick) closeVoice();
   dictation?.abort();

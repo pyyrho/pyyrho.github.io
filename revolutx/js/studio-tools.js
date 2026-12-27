@@ -287,8 +287,6 @@ export async function prepareVoice(blob) {
     return blob;
   }
   if (!buffer || buffer.duration > 93) return blob;
-  if (buffer.duration < 0.33)
-    throw Error("A gravação foi muito curta. Fale após aparecer Gravando.");
   const samples = buffer.length,
     pcm = buffer.numberOfChannels === 1 ? buffer.getChannelData(0) : new Float32Array(samples);
   if (buffer.numberOfChannels > 1) {
@@ -298,6 +296,11 @@ export async function prepareVoice(blob) {
         pcm[i] += source[i] / buffer.numberOfChannels;
     }
   }
+  return voiceWav(pcm, buffer.sampleRate);
+}
+function voiceWav(pcm, rate) {
+  if (pcm.length < rate * .33) throw Error("A gravação foi muito curta. Fale após aparecer Gravando.");
+  const samples = pcm.length;
   let peak = 0,
     voiced = 0;
   for (let i = 0; i < samples; i++) {
@@ -323,8 +326,8 @@ export async function prepareVoice(blob) {
   u32(16, 16);
   u16(20, 1);
   u16(22, 1);
-  u32(24, buffer.sampleRate);
-  u32(28, 2 * buffer.sampleRate);
+  u32(24, rate);
+  u32(28, 2 * rate);
   u16(32, 2);
   u16(34, 16);
   str(36, "data");
@@ -333,6 +336,59 @@ export async function prepareVoice(blob) {
     view.setInt16(44 + i * 2, Math.round(pcm[i] * gain * 32767), true);
   return new Blob([wav], { type: "audio/wav" });
 }
+const micUnavailable = "Não foi possível iniciar o microfone. Confira o acesso ao microfone e pause outras gravações.";
+const retryable = error => ["NotReadableError", "AbortError", "TrackStartError",
+  "OverconstrainedError", "NotFoundError"].includes(error?.name);
+async function openMic(cancelled) {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: { ideal: 1 }, autoGainControl: { ideal: true },
+        echoCancellation: { ideal: true }, noiseSuppression: { ideal: true } },
+    });
+  } catch (error) {
+    // Some Android audio routes reject processing constraints or need a
+    // moment to release a previous recording. Never retry a permission denial.
+    if (!retryable(error)) throw error;
+    await new Promise(resolve => setTimeout(resolve, 260));
+    if (cancelled() || document.hidden) throw error;
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+}
+function nativeVoice(session, status, onLevel, deliver, fail) {
+  const parts = [];
+  let bytes = 0, limit;
+  const recorder = window.RxAndroid.recordVoice((state, data) => {
+    if (session.discard || recorderSession !== session) return;
+    try {
+      if (state === "start") {
+        limit = setTimeout(() => fail(micUnavailable), 98000);
+        status("Gravando… Toque em Concluir quando terminar.", true);
+      } else if (state === "level") {
+        onLevel?.(Math.min(1, Number(data) / 6500));
+      } else if (state === "pcm") {
+        const raw = atob(data);
+        bytes += raw.length;
+        if (bytes > 90 * 32000 || raw.length % 2) throw Error(micUnavailable);
+        const block = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) block[i] = raw.charCodeAt(i);
+        parts.push(block);
+      } else if (state === "done") {
+        clearTimeout(limit);
+        const pcm = new Float32Array(bytes / 2);
+        let offset = 0;
+        for (const part of parts) {
+          const view = new DataView(part.buffer);
+          for (let i = 0; i < part.length; i += 2)
+            pcm[offset++] = view.getInt16(i, true) / 32768;
+        }
+        void deliver(voiceWav(pcm, 16000));
+      } else fail(state === "cancel" ? "" : micUnavailable);
+    } catch (error) { fail(error.message); }
+  });
+  session.cancel = () => { clearTimeout(limit); recorder.cancel(); };
+  session.stop = () => session.discard ? session.cancel() : recorder.finish();
+}
+
 export async function startVoice(onBlob, status, onLevel) {
   closeVoice();
   const session = { discard: false };
@@ -355,33 +411,39 @@ export async function startVoice(onBlob, status, onLevel) {
     if (recorderSession !== session) return;
     recorderSession = null;
     session.discard = true;
+    session.cancel?.();
     status(message);
+  }
+  async function deliver(file) {
+    if (session.discard || recorderSession !== session) return;
+    try { await onBlob(file); } catch (e) { fail(e.message); }
+    if (recorderSession === session) recorderSession = null;
   }
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
-    if (Audio && onLevel)
-      try {
-        ctx = new Audio();
-        void ctx.resume().catch(() => {});
-      } catch {}
     session.stop = () => {
       if (stopped) return;
       stopped = true;
       if (rec?.state === "recording") rec.stop();
       cleanup();
     };
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: { ideal: 1 },
-        autoGainControl: { ideal: true },
-        echoCancellation: { ideal: true },
-        noiseSuppression: { ideal: true },
-      },
-    });
+    try {
+      stream = await openMic(() => session.discard || stopped);
+    } catch (error) {
+      if (session.discard || stopped) return;
+      if (retryable(error) && window.RxAndroid?.ready && window.RxAndroid.recordVoice && !document.hidden)
+        return nativeVoice(session, status, onLevel, deliver, fail);
+      throw error;
+    }
     if (session.discard || stopped) {
       cleanup();
       return;
     }
+    if (Audio && onLevel)
+      try {
+        ctx = new Audio();
+        void ctx.resume().catch(() => {});
+      } catch {}
     const types = [
       "audio/webm;codecs=opus",
       "audio/mp4",
@@ -414,9 +476,7 @@ export async function startVoice(onBlob, status, onLevel) {
           .split(";")[0]
           .toLowerCase();
         const file = await prepareVoice(new Blob(chunks, { type }));
-        if (session.discard) return;
-        if (recorderSession === session) recorderSession = null;
-        await onBlob(file);
+        await deliver(file);
       } catch (error) {
         fail(error.message);
       }
@@ -445,8 +505,8 @@ export async function startVoice(onBlob, status, onLevel) {
         ? window.RxAndroid
           ? "Libere o microfone em Ajustes → Notificações → Permissões do Android → Gerenciar."
           : "Permita o microfone nas configurações do navegador e do aparelho."
-        : error.name === "NotReadableError"
-          ? "O microfone está ocupado. Feche outros apps de gravação e tente novamente."
+        : retryable(error)
+          ? micUnavailable
           : "Microfone indisponível. Confira o dispositivo ou escolha um arquivo de áudio.",
     );
   }

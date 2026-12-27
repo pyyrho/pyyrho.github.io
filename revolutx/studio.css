@@ -147,7 +147,7 @@
 @media(prefers-reduced-motion:no-preference) {
   body:not(.still) #main[data-arriving] .view {animation:studio-in .14s cubic-bezier(.22,.7,.2,1)}
   body:not(.still) #main .view :is(.prefs-group,.mode-card,.template) {animation:none}
-  body:not(.still) :is(.pref-panels,.settings-detail,.settings-hub,#working-pet:not(:empty)) {animation:studio-in .135s ease-out}
+  body:not(.still) #working-pet:not(:empty) {animation:studio-in .135s ease-out}
   body:not(.still) #welcome-pet .mark {animation:welcome-rise 4.3s ease-in-out infinite}
   body:not(.still) #dialog[open] {animation:studio-in .14s ease-out}
   @keyframes studio-in {from {transform:translate3d(var(--arrival-x,7px),0,0)}}
@@ -196,7 +196,14 @@ html[data-android] body:not(.chat-screen):where(:not(:has(.compact-compose))) #t
 @media(min-width:736px) {
   html[data-android] body:not(.chat-screen) #sidebar {bottom:var(--native-dock,67px)}
 }
-#main[data-arriving] .view :is(.settings-detail,.settings-hub,.pref-panels){animation:none}
+/* A single entrance for the whole settings page. Never restart a child
+   animation when the temporary data-arriving attribute expires. */
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) #main[data-arriving] .view:is([data-page="ajustes"],[data-page="personalizacao"]) {
+    animation:settings-in .115s ease-out;
+  }
+  @keyframes settings-in {from {opacity:.88} to {opacity:1}}
+}
 .chat-screen .empty-start #welcome-pet {justify-self:center;margin:0 auto 14px}
 .chat-screen .empty-start #welcome-pet .mark {margin:0}
 body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {animation-play-state:paused}

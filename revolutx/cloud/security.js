@@ -1,3 +1,4 @@
+import { codeEmail } from "./code-email.js";
 import { mailReady, sendMail } from "./gmail.js";
 import { ServiceError, Billing, canBill, checkPrices } from "./billing.js";
 import {
@@ -95,14 +96,13 @@ async function sendCode(a, email) {
     sent: now,
   });
   set(sql, "reset", challenges);
-  await deliver(a, email, "reset", challenges, "Redefinição de senha do RevolutX",
-    "Seu código de recuperação é " + code + ". Ele vale por 15 minutos.");
+  await deliver(a, email, "reset", challenges, code);
 }
 
-async function deliver(a, email, key, record, subject, text) {
+async function deliver(a, email, key, record, code) {
   try {
-    await sendMail(a.env, email, subject,
-      text + " Digite-o apenas no RevolutX. Se não solicitou, ignore este e-mail. Nunca compartilhe o código.");
+    const { subject, text, html } = codeEmail(key, code);
+    await sendMail(a.env, email, subject, text, html);
   } catch {
     const sql = sqlOf(a);
     if (get(sql, key) === record) set(sql, key, null);
@@ -143,8 +143,7 @@ async function emailLogin(a, form, requestCode) {
       });
       set(sql, "loginSends", JSON.stringify([...sends, now]));
       set(sql, "loginOtp", record);
-      a.ctx.waitUntil(deliver(a, email, "loginOtp", record, "Código de entrada no RevolutX",
-        "Seu código de entrada é " + digits + ". Ele vale por 10 minutos e só pode ser usado uma vez."));
+      a.ctx.waitUntil(deliver(a, email, "loginOtp", record, digits));
     }
     return Response.json({ ok: true });
   }

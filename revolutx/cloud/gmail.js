@@ -31,32 +31,40 @@ export async function mailReady(env) {
     return false;
   }
 }
-export async function sendMail(env, email, subject, text) {
+export async function sendMail(env, email, subject, text, html) {
   // Send to exactly one address. Never interpret a list or a display name as an address.
   if (typeof email !== "string" || email.length > 254 ||
       !/^[a-z0-9!#$%&'*+/=?^_{}|~-]+(?:\.[a-z0-9!#$%&'*+/=?^_{}|~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))
     throw Error("mail");
   const result = useGoogle(env)
-    ? await internal(env, "send", { email, subject, text })
+    ? await internal(env, "send", { email, subject, text, html })
     : await fetch("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
         headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: env.RECOVERY_FROM, to: [email], reply_to: sender, subject, text }),
+        body: JSON.stringify({ from: env.RECOVERY_FROM, to: [email], reply_to: sender, subject, text, html }),
       });
   if (!result.ok) throw Error("mail");
 }
 
-function message(email, subject, text) {
+function message(email, subject, text, html) {
+  const boundary = "rx_" + crypto.randomUUID();
+  const part = (type, value) => [
+    "Content-Type: text/" + type + "; charset=UTF-8",
+    "Content-Transfer-Encoding: base64", "",
+    base64(encoder.encode(value)).match(/.{1,76}/g).join("\r\n"),
+  ];
   const mime = [
     "From: RevolutX <" + sender + ">",
     "To: <" + email + ">",
     "Date: " + new Date().toUTCString(),
     "Subject: =?UTF-8?B?" + base64(encoder.encode(subject)) + "?=",
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    base64(encoder.encode(text)).match(/.{1,76}/g).join("\r\n"),
+    ...(html ? [
+      'Content-Type: multipart/alternative; boundary="' + boundary + '"', "",
+      "--" + boundary, ...part("plain", text),
+      "--" + boundary, ...part("html", html),
+      "--" + boundary + "--",
+    ] : part("plain", text)),
     "",
   ].join("\r\n");
   return base64url(encoder.encode(mime));
@@ -157,8 +165,8 @@ export async function gmailAction(a, action, request) {
     return result(503);
   }
   if (action === "ready") return result(204);
-  const { email, subject, text } = await request.json();
-  const raw = message(email, subject, text);
+  const { email, subject, text, html } = await request.json();
+  const raw = message(email, subject, text, html);
   for (let attempt = 0; attempt < 2; attempt++) {
     if (!(a.gmailAccess?.until > Date.now())) {
       try {

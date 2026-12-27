@@ -25,7 +25,18 @@ export function authForm(register) {
   <p class="rx-legal"><a href="./termos.html" target="_blank" rel="noopener">Termos de uso</a>
     <span aria-hidden="true"> · </span><a href="./privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>`;
 }
-export function loginStep(form, second) {
+// Keep the official web button in its original document between opens.
+// Detached iframes reload. Never retain credentials, or reuse a pending chooser.
+export function resetLoginPanel(dialog) {
+  const form = dialog.querySelector("#auth-form");
+  if (!form || window.RxAndroid) return false;
+  form.reset();
+  form.elements.email.value = "";
+  loginStep(form, false, false);
+  const button = dialog.querySelector("#google-entry .rx-gsi-ready");
+  return !!button && activeGoogle?.reusable?.(button) === true;
+}
+export function loginStep(form, second, focus = true) {
   const panel = form.parentElement;
   const input = form.elements.password;
   input.disabled = !second;
@@ -40,7 +51,7 @@ export function loginStep(form, second) {
     (form.dataset.method === "register" ? "Criar conta" : "Entrar");
   panel.querySelector(".login-options").hidden = second;
   panel.querySelector(".password-options").hidden = !second;
-  (second ? input : form.elements.email).focus();
+  if (focus) (second ? input : form.elements.email).focus();
 }
 let activeGoogle, configuredId, returning;
 const hex = (bytes) =>
@@ -303,7 +314,7 @@ export async function mountGoogle(
   const dialog = target.closest("dialog");
   // A queued close event may arrive after the same dialog has reopened.
   const onClose = () => {
-    if (!dialog.open || !target.isConnected) reset();
+    if (!target.isConnected || (!dialog.open && !attempt.reusable(slot.querySelector(".rx-gsi-ready")))) reset();
   };
   const reset = () => {
     stopped = true;
@@ -317,7 +328,15 @@ export async function mountGoogle(
     dialog?.removeEventListener("close", onClose);
     if (activeGoogle === attempt) activeGoogle = null;
   };
+  const theme = document.documentElement.dataset.theme;
+  const client = googleClient();
   const attempt = {
+    reusable(button) {
+      return target.id === "google-entry" && dialog && !nonce && !stopped && !busy &&
+        !choosing && target.isConnected && button?.parentNode === slot &&
+        theme === document.documentElement.dataset.theme && client === googleClient() &&
+        !status.textContent && !slot.querySelector(".rx-gsi-pending");
+    },
     async complete(credential) {
       if (busy || stopped || !credential || !target.isConnected || (dialog && !dialog.open) ||
           target.closest("[hidden]")) return;
@@ -359,11 +378,11 @@ export async function mountGoogle(
       configuredId = googleClient() + nonce;
     }
     const draw = () => {
-      if (!target.isConnected || (dialog && !dialog.open)) {
+      if (!target.isConnected) {
         reset();
         return;
       }
-      if (busy || choosing || stopped) return;
+      if (busy || choosing || stopped || (dialog && !dialog.open)) return;
       const available = Math.min(400, Math.floor(target.clientWidth));
       // A keyboard or scrollbar can resize the container during a tap.
       if (!available || (width && available >= width - 6 && available - width < 64)) return;
@@ -425,8 +444,9 @@ export async function mountGoogle(
         const iframe = next.querySelector("iframe");
         if (!iframe && !next.querySelector("button,[role=button]")) return;
         insertion.disconnect();
-        if (iframe) iframe.addEventListener("load", swap, {once:true});
-        else requestAnimationFrame(() => requestAnimationFrame(swap));
+        const ready = () => requestAnimationFrame(() => requestAnimationFrame(swap));
+        if (iframe) iframe.addEventListener("load", ready, {once:true});
+        else ready();
       }
       insertion = new MutationObserver(watch);
       insertion.observe(next, {childList:true, subtree:true});

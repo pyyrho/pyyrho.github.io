@@ -133,7 +133,28 @@
       send("chooseGoogle", { id });
     });
   }
+  let voice;
+  function recordVoice(receive) {
+    if (!port || !ready || voice) throw Error("Microfone indisponível.");
+    const id = String(++seq);
+    const cancel = () => {
+      if (voice?.id !== id) return;
+      clearTimeout(voice.timer);
+      voice = null;
+      send("cancelVoice", { id });
+    };
+    voice = { id, receive, timer: setTimeout(() => {
+      if (voice?.id !== id) return;
+      cancel();
+      receive("error");
+    }, 10000) };
+    send("recordVoice", { id });
+    return { cancel, finish() {
+      if (voice?.id === id) send("finishVoice", { id });
+    }};
+  }
   window.RxAndroid = {
+    recordVoice,
     chooseGoogle,
     cancelGoogle,
     seal: (value) => vault("seal", value),
@@ -183,6 +204,17 @@
       }
       if (value.type === "firstFrame") {
         window.dispatchEvent(new Event("rx-visual-ready"));
+        return;
+      }
+      if (value.type === "voiceInput") {
+        if (!voice || value.id !== voice.id) return;
+        const current = voice;
+        if (value.state === "start") clearTimeout(current.timer);
+        if (["error", "cancel", "done"].includes(value.state)) {
+          clearTimeout(current.timer);
+          voice = null;
+        }
+        current.receive(value.state, value.data);
         return;
       }
       if (value.type === "googleResult") {

@@ -77,6 +77,31 @@ public final class StudioActivity extends Activity {
 
   private ValueCallback<Uri[]> picker;
   private PermissionRequest microphone;
+  private VoiceInput voice;
+
+  private void cancelVoice() {
+    if (voice == null) return;
+    VoiceInput old = voice;
+    voice = null;
+    old.cancel();
+    if (ready()) send("voiceInput", "id", old.id, "state", "cancel");
+  }
+
+  private void recordVoice(String id) {
+    if (!id.matches("[0-9]{1,16}")) return;
+    if (!visible || !ready() || microphone != null || voice != null ||
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      send("voiceInput", "id", id, "state", "error");
+      return;
+    }
+    WebMessagePort owner = channel;
+    voice = new VoiceInput(id, main, (source, state, data) -> {
+      if (voice != source || owner != channel || !visible || !ready()) return;
+      if (state.equals("done") || state.equals("error")) voice = null;
+      send("voiceInput", "id", id, "state", state, "data", data);
+    });
+    new Thread(voice, "RevolutX-voice").start();
+  }
   private byte[] exportData;
   private String pending, pendingGoogle, pendingReply;
   private ReplyNotifications alerts;
@@ -240,7 +265,7 @@ public final class StudioActivity extends Activity {
   // No token or e-mail goes into the URL, only the short-lived challenge.
   private void googleTab(String challenge) {
     if (!challenge.matches("[a-f0-9]{64}")) return;
-    String target = START + "google-access.html?rx=13.5&app=android#android=" + challenge;
+    String target = START + "google-access.html?rx=13.6&app=android#android=" + challenge;
     try {
       int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
       new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)
@@ -281,6 +306,7 @@ public final class StudioActivity extends Activity {
   }
 
   private void release() {
+    cancelVoice();
     cancelIdentity();
     clearStartupCheck();
     startupCover = null;
@@ -650,6 +676,16 @@ public final class StudioActivity extends Activity {
         if (msg.optBoolean("browser")) controls.googleFallback(msg.optString("message"));
         else controls.error(msg.optString("message"));
         break;
+      case "recordVoice":
+        recordVoice(msg.optString("id"));
+        break;
+      case "finishVoice":
+      case "cancelVoice":
+        if (voice != null && voice.id.equals(msg.optString("id"))) {
+          if (msg.optString("type").equals("finishVoice")) voice.finish();
+          else cancelVoice();
+        }
+        break;
       case "chooseGoogle":
         chooseGoogle(msg.optString("id"));
         break;
@@ -778,7 +814,7 @@ public final class StudioActivity extends Activity {
       if (!visible
           || !(ORIGIN.equals(request.getOrigin().toString()) ||
                (ORIGIN + "/").equals(request.getOrigin().toString()))
-          || microphone != null
+          || microphone != null || voice != null
           || !Arrays.asList(request.getResources())
               .contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
         request.deny();
@@ -901,6 +937,7 @@ public final class StudioActivity extends Activity {
   @Override
   protected void onPause() {
     visible = false;
+    cancelVoice();
     if (web != null) web.onPause();
     super.onPause();
   }

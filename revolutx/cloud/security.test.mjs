@@ -683,6 +683,7 @@ test("entrada por e-mail não cadastra contas, não troca a senha e consome o c�
   await Promise.all(jobs);
   assert.equal(outbox.length, 1);
   const code = digits(outbox[0]);
+  assert.ok(outbox[0].html.includes(">" + code + "</span>"));
   assert.deepEqual(outbox[0].to, [email]);
   assert.equal(outbox[0].reply_to, "revolutx.ai@gmail.com");
   const sql = accounts.get("native:" + await digest("email:" + email)).ctx.storage.sql;
@@ -797,9 +798,20 @@ function gmailFixture(t, config = {}) {
     }
     const raw = JSON.parse(opts.body).raw;
     const mime = Buffer.from(raw, "base64url").toString();
-    const [header, body] = mime.split("\r\n\r\n");
+    const header = mime.split("\r\n\r\n")[0];
+    const boundary = header.match(/multipart\/alternative; boundary="([^"]+)"/)[1];
+    const parts = mime.split("--" + boundary);
+    assert.equal(parts.length, 4);
+    assert.equal(parts[3], "--\r\n");
+    const decode = (n, type) => {
+      const [meta, body] = parts[n].split("\r\n\r\n");
+      assert.ok(meta.includes("Content-Type: text/" + type + "; charset=UTF-8"));
+      assert.ok(meta.includes("Content-Transfer-Encoding: base64"));
+      assert.ok(body.trim().split("\r\n").every(line => line.length <= 76));
+      return Buffer.from(body, "base64").toString();
+    };
     mock.messages.push({
-      header, raw, text: Buffer.from(body, "base64").toString(),
+      header, raw, text: decode(1, "plain"), html: decode(2, "html"),
       auth: opts.headers.Authorization, endpoint: url.href, redirect: opts.redirect,
     });
     return Response.json({ id: "fixture" }, { status: mock.sendStatus.shift() || 200 });
@@ -962,11 +974,16 @@ test("Gmail guarda o token cifrado, envia o código de entrada uma vez e permite
   assert.equal(m.endpoint, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
   assert.equal(m.redirect, "error");
   const code = digits(m);
+  assert.ok(m.html.includes(">" + code + "</span>"));
+  assert.match(m.html, /Seu código de acesso[\s\S]+10 minutos/);
+  assert.ok(!m.html.includes(email) && !m.header.includes(code));
   assert.equal((await call("auth/code-login", {email, code})).user.uuid, original.user.uuid);
   await call("auth/code-login", {email, code}, null, 401);
   await call("auth/recover", {email});
   await Promise.all(jobs);
   const reset = mock.messages[1].text;
+  assert.match(mock.messages[1].html, /Redefina sua senha[\s\S]+15 minutos/);
+  assert.ok(mock.messages[1].html.includes(">" + reset.match(/[A-F0-9]{12}/)[0] + "</span>"));
   assert.match(reset, /recuperação.*15 minutos/);
   const next = crypto.randomUUID();
   await call("auth/reset", {email, code:reset.match(/[A-F0-9]{12}/)[0], password:next});

@@ -699,5 +699,13 @@
 .rx-download [data-save] { overflow-wrap:anywhere }
 
 .rx-google-loading{display:grid;place-items:center;min-height:44px;width:100%;font-size:.85rem;color:var(--muted)}
-.rx-gsi-slot .google-direct.rx-google-loading {border-radius:24px;opacity:.75;pointer-events:none}
+#google-entry .rx-gsi-slot .google-direct.rx-google-loading {
+  border-radius:24px;pointer-events:none;min-height:40px;height:40px;
+  border-color:#dadce0;letter-spacing:.25px;place-items:center;
+}
+:root[data-theme="dark"] #google-entry .rx-gsi-slot .google-direct.rx-google-loading {
+  color:#fff;background:#202124;border-color:#202124
+}
+.rx-gsi-slot .rx-gsi-ready {line-height:0}
+.rx-gsi-slot .rx-gsi-ready iframe {vertical-align:middle}
 .google-page main p a {color:var(--text);font-weight:700}
