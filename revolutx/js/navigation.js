@@ -3,7 +3,7 @@ import { esc, icon, mark } from "./icons.js";
 export const tabs = [
   ["inicio", "Início", "house"],
   ["conversas", "Conversas", "chat"],
-  ["mais", "Mais", "plus"],
+  ["mais", "Mais", "apps"],
   ["projetos", "Projetos", "folder"],
   ["ajustes", "Ajustes", "settings"],
 ];
@@ -76,14 +76,17 @@ const creation = [
   ["project-new", "", "Todos os formatos", "layers", "lilac"],
 ];
 
-function tile([action, key, label, glyph, color]) {
+function tile([action, key, label, glyph, color], locked = false) {
+  const badge = locked
+    ? '<small class="hub-lock">' + icon("lock", 12) + ' Prisma+</small>'
+    : "";
   return '<button type="button" class="hub-tile hue-' + color + '" data-act="' + action +
-    '" data-id="' + key + '"><span>' + icon(glyph, 24) + '</span>' + label + '</button>';
+    '" data-id="' + key + '"><span>' + icon(glyph, 24) + '</span>' + badge + label + '</button>';
 }
-export function morePage() {
+export function morePage(paid = false) {
   return '<section class="tool-hub"><header><h1>Mais</h1>' +
     '<button class="outline" data-act="new">' + icon("compose",17) + 'Nova conversa</button></header>' +
-    '<div class="hub-grid">' + shortcuts.map(tile).join("") + '</div>' +
-    '<h2>Criar projeto <small>Prisma e Ápice</small></h2>' +
-    '<div class="hub-grid">' + creation.map(tile).join("") + '</div></section>';
+    '<div class="hub-grid">' + shortcuts.map(item => tile(item)).join("") + '</div>' +
+    '<h2>Criar projeto' + (paid ? '' : ' <small>Prisma e Ápice</small>') + '</h2>' +
+    '<div class="hub-grid">' + creation.map(item => tile(item, !paid)).join("") + '</div></section>';
 }

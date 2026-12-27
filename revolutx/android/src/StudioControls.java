@@ -22,7 +22,7 @@ final class StudioControls {
   private final String[] routes = {"inicio", "conversas", "mais", "projetos", "ajustes"};
   private final String[] labels = {"Início", "Conversas", "Mais", "Projetos", "Ajustes"};
   private final int[] drawables = {
-    R.drawable.home, R.drawable.chat, R.drawable.add, R.drawable.folder, R.drawable.settings
+    R.drawable.home, R.drawable.chat, R.drawable.apps, R.drawable.folder, R.drawable.settings
   };
   private boolean light, hidden = true, overlay, typing, motion;
   private int sentDockInset = -1;
@@ -41,6 +41,7 @@ final class StudioControls {
     dock.setPadding(dp(4), dp(4), dp(4), dp(5));
     dock.setElevation(dp(9));
     dock.setVisibility(View.INVISIBLE);
+    Typeface dockFont = a.getResources().getFont(R.font.dock_manrope);
     for (int i = 0; i < 5; i++) {
       LinearLayout tab = linear(true);
       tabs[i] = tab;
@@ -52,6 +53,7 @@ final class StudioControls {
       if (i == 2) img.setPadding(dp(5), dp(5), dp(5), dp(5));
       tab.addView(img, size, size);
       TextView text = label(labels[i], 11, 0xffffffff, true);
+      text.setTypeface(dockFont);
       text.setSingleLine();
       text.setEllipsize(TextUtils.TruncateAt.END);
       text.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -182,7 +184,7 @@ final class StudioControls {
       tab.setBackground(ripple(selected ? fill : Color.TRANSPARENT, 0, 17));
       ImageView image = (ImageView) tab.getChildAt(0);
       image.setColorFilter(i == 2 ? Color.WHITE : color);
-      if (i == 2) image.setBackground(round(0xff5546c9, 0, 18));
+      if (i == 2) image.setBackground(round("cyan".equals(palette) ? 0xff07748b : "navy".equals(palette) ? 0xff315fb9 : 0xff6254da, 0, 18));
       ((TextView) tab.getChildAt(1)).setTextColor(color);
       if (!page.equals(before)) {
         image.animate().cancel();

@@ -116,8 +116,8 @@ const tabs = {
     "Ajuste o tema, as cores e a exibição do texto.",
   ],
   conversa: [
-    "Conversa",
-    "Preferências de conversa",
+    "Respostas",
+    "Preferências de resposta",
     "Escolha como o RevolutX deve chamar você e organizar as respostas.",
   ],
   mascotes: ["Mascotes", "Seu mascote", "Escolha quem acompanha você na abertura e durante as respostas."],

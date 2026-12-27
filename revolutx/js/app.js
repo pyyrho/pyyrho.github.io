@@ -795,8 +795,7 @@ function home() {
     welcomePet() + '</div><h1 class="welcome-title">' + homeGreeting() +
     '</h1></div>' + composer() +
     '<nav class="quick-start" aria-label="Começar com">' +
-    button("attach", "Anexar", "clip") + button("image-mode", "Criar imagem", "image") +
-    button("library", "Ideias", "spark") +
+    button("library", "Explorar ideias", "spark") +
     '</nav></section>'
   );
 }
@@ -1440,7 +1439,7 @@ function render(panelOnly = false) {
   const views = {
     inicio: home,
     conversas: history,
-    mais: morePage,
+    mais: morePage.bind(null, isPaid(currentTier())),
     projetos: () =>
       layoutTitle(
         "Estúdio",
@@ -1736,7 +1735,7 @@ function account() {
 }
 window.addEventListener("rx-profile", () => {
   applyPreferences();
-  if (location.hash === "#personalizacao/aparencia") render(true);
+  if (page === "mais" || location.hash === "#personalizacao/aparencia") render(true);
   const slot = $("#welcome-pet");
   if (slot) updateRegion(slot, welcomePet());
   side();
@@ -3400,7 +3399,7 @@ async function dispatch(act, key = "", target) {
         "</button>";
       show(
         "Ferramentas de conversa",
-        '<div class="tool-sections"><div class="attachment-choices">' +
+        '<div class="tool-sections"><div class="attachment-choices attach-sheet">' +
           button("photo", "Fotos", "image", "outline") +
           button("file", "Arquivos", "clip", "outline") +
           '</div><div class="tool-rows">' +
@@ -3408,7 +3407,7 @@ async function dispatch(act, key = "", target) {
           tool(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
-            "spark",
+            imageMode ? "chat" : "image",
           ) +
           tool("voice-tools", "Áudio e ditado", "mic") +
           (toolReady("video")
@@ -3501,7 +3500,7 @@ async function dispatch(act, key = "", target) {
       if (!toolReady("image")) {
         show(
           "Criar imagem",
-          '<p class="help">A criação de imagens está indisponível no momento. O limite diário é de uma imagem no Essencial e cinco no Prisma e no Ápice.</p>',
+          '<p class="help">A criação de imagens está indisponível no momento. Tente novamente mais tarde.</p>',
         );
         break;
       }
@@ -3775,11 +3774,6 @@ async function dispatch(act, key = "", target) {
       dismiss();
       render();
       $("#prompt")?.focus();
-      break;
-    case "attach":
-      show("Anexar", '<div class="attachment-choices attach-sheet">' +
-        button("photo", "Fotos", "image") + button("file", "Arquivos", "clip") +
-        '</div><p class="file-hint">Até 4 anexos e 6 MB por envio.</p>');
       break;
     case "file":
     case "photo":

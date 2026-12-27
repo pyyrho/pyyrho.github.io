@@ -224,7 +224,7 @@ export async function editProfile(show, dismiss, notice) {
       '<label>Data de nascimento <small>Opcional e privada</small><input name="birth" type="date" min="1900-01-01" value="' +
       esc(draft.birth) +
       '"></label>' +
-      '<label>Avatar do perfil<select name="portrait">' +
+      '<label id="profile-icon"' + (draft.photo ? " hidden" : "") + '>Ícone do perfil<select name="portrait">' +
       options(portraits, draft.portrait) +
       "</select></label>" +
       '<p class="profile-note">Para escolher um mascote, abra Ajustes → Mascotes.</p>' +
@@ -243,6 +243,7 @@ export async function editProfile(show, dismiss, notice) {
   const preview = () => {
     form.querySelector("#portrait-preview").innerHTML = avatar(draft);
     form.querySelector("#remove-photo").hidden = !draft.photo;
+    form.querySelector("#profile-icon").hidden = !!draft.photo;
   };
   f.portrait.onchange = () => {
     photoRead++;

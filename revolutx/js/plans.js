@@ -1,6 +1,8 @@
 import { esc, icon } from "./icons.js";
 import { plans, isPaid } from "./plan-catalog.js";
 import { hasHostedEngine, hasBilling, hasPlanBackend } from "./hosting.js";
+const mediaLine = ({ image, audio }) =>
+  image + " imagens e " + audio + " transcrições por dia";
 const price = (tier) =>
   new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -174,7 +176,7 @@ export function planContents(user, data = null, error = "") {
     freeAction =
       data.tier === "essential"
         ? control("plan-chat", "Conversar no meu plano")
-        : control("owner-plan", "Testar Essencial", false, false, "essential");
+        : control("owner-plan", "Simular Essencial", false, false, "essential");
   else if (premium) freeAction = control("portal", "Gerenciar assinatura");
   else if (ready && (data || !user))
     freeAction = control(
@@ -188,7 +190,7 @@ export function planContents(user, data = null, error = "") {
     if (data?.owner)
       return control(
         "owner-plan",
-        "Testar " + (tier === "apex" ? "Ápice" : "Prisma"),
+        "Simular " + (tier === "apex" ? "Ápice" : "Prisma"),
         true,
         false,
         tier,
@@ -209,7 +211,7 @@ export function planContents(user, data = null, error = "") {
   const returning = location.hash === "#planos/retorno";
   return (
     (data?.owner
-      ? '<p class="plan-return" role="status"><strong>Acesso de proprietário</strong> · Teste os recursos de cada plano sem contratar uma assinatura. O uso diário é compartilhado entre os testes, e os serviços externos podem consumir créditos.</p>'
+      ? '<p class="plan-return" role="status"><strong>Acesso de proprietário</strong> · A simulação troca seu plano sem cobrança ou assinatura. O uso diário é compartilhado entre os testes, e os serviços externos podem consumir créditos.</p>'
       : "") +
     (returning && !premium && !data?.owner
       ? '<p class="plan-return" role="status">Seu acesso será liberado após a confirmação do pagamento. Selecione Atualizar para verificar o status.</p>'
@@ -218,7 +220,7 @@ export function planContents(user, data = null, error = "") {
     card(
       "essential",
       "Tire dúvidas, revise textos e organize seus estudos.",
-      ["Temas Sistema, Claro e Escuro", "Pesquisa com até 4 fontes", "1 imagem e 4 transcrições por dia", "Leitura e download de projetos anteriores"],
+      ["Temas Sistema, Claro e Escuro", "Pesquisa com até 4 fontes", mediaLine(plans.essential), "Leitura e download de projetos anteriores"],
       freeAction,
       data?.tier === "essential",
     ) +
@@ -227,7 +229,7 @@ export function planContents(user, data = null, error = "") {
       "Desenvolva projetos, revise código e compare alternativas.",
       [
         "Pesquisa com até 8 fontes",
-        "5 imagens e 20 transcrições por dia",
+        mediaLine(plans.prisma),
         "Raciocínio avançado",
         "Criação e edição de sites e projetos",
         "Terminal local, Python e exportação ZIP",
@@ -244,7 +246,7 @@ export function planContents(user, data = null, error = "") {
         "Raciocínio aprofundado",
         "Respostas mais longas",
         "Pesquisa com até 8 fontes",
-        "5 imagens e 20 transcrições por dia",
+        mediaLine(plans.apex),
         "Criação e edição de sites e projetos",
         "Terminal local, Python e exportação ZIP",
         "Mascotes personalizáveis",

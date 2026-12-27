@@ -149,7 +149,7 @@ export function petPanel(info, paid, signed) {
     '<div class="pet-studio" id="pet-studio" data-version="' +
     Number(info.version) +
     '">' +
-    '<section><h2>Companheiro</h2><div class="pet-picks" role="group" aria-label="Companheiro">' +
+    '<section><h2>Mascotes</h2><div class="pet-picks" role="group" aria-label="Mascotes">' +
     Object.entries(companions)
       .map(
         ([type, label]) =>

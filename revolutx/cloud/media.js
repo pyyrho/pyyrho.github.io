@@ -322,7 +322,9 @@ export async function handleMedia(request, kind, account, tier, day) {
       throw new ServiceError(
         429,
         "media_quota",
-        "Você usou a cota diária desta ferramenta. Ela renova à meia-noite de Brasília.",
+        "Você atingiu o limite diário de " + limit +
+          (kind === "image" ? " imagens" : " transcrições") +
+          ". O limite é renovado à meia-noite (horário de Brasília).",
       );
     sql.exec(
       "INSERT INTO media_counts(id,kind,day,started) VALUES (?,?,?,?)",

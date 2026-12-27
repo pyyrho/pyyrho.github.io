@@ -21,7 +21,7 @@ O envio pelo Gmail tem prioridade quando qualquer segredo GMAIL_CLIENT_* estiver
 
 ## Novidades da versão 13.3
 
-Na lateral, toque em **Mais** ou use o **+** central da barra inferior. A grade reúne projetos, biblioteca, imagens, pesquisa e criação de arquivos. Em **Todos os formatos** você também encontra os modelos. O **+** da mensagem abre os anexos e as ferramentas da conversa. A engrenagem leva a **Ajustes**, onde ficam as opções de personalização, memória, conta e versão.
+Abra **Mais** na lateral ou no centro da barra inferior para acessar biblioteca, imagens, pesquisa e criação de arquivos. Abra **Projetos** pela barra inferior ou, no computador, pela grade de **Mais**. Em **Todos os formatos** você também encontra os modelos. O **+** da mensagem abre os anexos e as ferramentas da conversa. A engrenagem leva a **Ajustes**, onde ficam as opções de personalização, memória, conta e versão.
 
 No Android, o menu lateral ocupa a altura disponível até a área de gestos do sistema. A barra de abas fica sobre o conteúdo e desaparece ao arrastar ou abrir o menu, sem redimensionar a conversa. A caixa de mensagem continua acima das abas quando o menu fecha.
 
@@ -35,7 +35,7 @@ O menu lateral agora move apenas o painel e sua sombra. O Android preserva a alt
 
 ### Alterações da versão 13.1
 
-A saudação acompanha a largura da tela. Em **Anexar**, escolha **Fotos** para abrir o seletor de imagens ou **Arquivos** para documentos. No Android, o Photo Picker aceita até quatro fotos por vez em aparelhos compatíveis. Em outros aparelhos, o sistema pode abrir o seletor de documentos.
+A saudação acompanha a largura da tela. No **+** da mensagem, escolha **Fotos** para abrir o seletor de imagens ou **Arquivos** para documentos. No Android, o Photo Picker aceita até quatro fotos por vez em aparelhos compatíveis. Em outros aparelhos, o sistema pode abrir o seletor de documentos.
 
 Galáxia, Ciano e Oceano têm animações próprias e exigem Prisma ou Ápice. Se o plano expirar, fica ativo Claro ou Escuro conforme o contraste da escolha salva. As animações dos planos e dos temas respeitam a redução de movimento.
 
@@ -192,7 +192,9 @@ No Chrome do Android ou Safari do iPhone, use o navegador para abrir os painéis
 
 Para incluir letras editáveis, peça por exemplo `Crie um cartaz 4:5 com título "Festival da Praça" e preço "R$ 12,50"`. **Editar texto na arte** permite escrever, mudar tamanho, cor, contraste, alinhamento e posição ou remover a camada. Salve e toque em **Baixar imagem**. O texto fica separado da base no navegador, e o PNG baixado reúne os dois. O editor não separa letras que já vieram desenhadas em uma foto. A edição local não consome a cota. Cada nova geração ou edição com IA consome uma imagem quando concluída.
 
-**Configuração padrão.** A ligação AI da Cloudflare atende o FLUX.1 Schnell em cenas simples e o [FLUX.2 Klein 4B](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) em edições, composições detalhadas e formatos selecionados. O app reduz referências para JPEG de até 496 pixels no maior lado. A orientação segue primeiro a proporção explícita, depois o formato pedido e por fim a primeira referência, dentro dos limites de saída. A edição generativa pode alterar detalhes. O Worker verifica partes do resumo visual e recupera o original quando detecta omissões. A opção DISABLE_FLUX2=1 desliga o Klein e bloqueia edições que dependeriam dele. A [franquia da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/) é compartilhada.
+**Rotação de imagens.** Para solicitações simples de texto, use pares de segredos `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` com o mesmo sufixo por conta (sem sufixo no primeiro par, depois `_2`, `_3` etc.). O diagnóstico `/api/status?verify=1` mostra em `dailyImages` os tetos diários. O campo `imageRotationConfigured` indica a presença de mais de um ID e token distintos para esse fluxo. O diagnóstico não gera imagens nem valida a permissão de cada token. As tentativas de um pedido compartilham uma única reserva de uso.
+
+**Configuração padrão.** Sem os pares de segredos, a ligação AI da Cloudflare atende o FLUX.1 Schnell em cenas simples e o [FLUX.2 Klein 4B](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) em edições, composições detalhadas e formatos selecionados. O app reduz referências para JPEG de até 496 pixels no maior lado. A orientação segue primeiro a proporção explícita, depois o formato pedido e por fim a primeira referência, dentro dos limites de saída. A edição generativa pode alterar detalhes. O Worker verifica partes do resumo visual e recupera o original quando detecta omissões. A opção DISABLE_FLUX2=1 desliga o Klein e bloqueia edições que dependeriam dele. A [franquia da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/) é compartilhada.
 
 **Provedor opcional.** O adaptador [Gemini Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation) exige simultaneamente IMAGE_PROVIDER=google e o segredo dedicado GEMINI_IMAGE_API_KEY no Worker. Vem desligado. Verifique disponibilidade, preços e tratamento de dados antes de habilitar. O adaptador usa Interactions com store desativado e recebe as referências. A chave de chat não habilita esse gerador. Não há nova tentativa automática com outro gerador.
 
@@ -258,7 +260,7 @@ A política de resposta e os testes cobrem os seguintes critérios.
 | --- | ---: | ---: | ---: |
 | Mensagens da nuvem do estúdio | 30 | 90 | 180 |
 | Resultados por pesquisa no chat | Até 4 | Até 8 | Até 8 |
-| Imagens | 1 | 5 | 5 |
+| Imagens | 5 | 10 | 15 |
 | Transcrições | 4 | 20 | 20 |
 
 Pesquisa no chat integra a mensagem. Imagem e áudio têm contadores separados. Um pedido concluído pode ser recuperado no servidor por até 15 minutos. O ditado prioriza português e permite detecção automática. A gravação é convertida para WAV mono de 16 kHz quando possível e enviada para transcrição à Groq, com alternativa no Workers AI. A tentativa alternativa usa a mesma reserva de cota. Se houver uma falha temporária, **Tentar de novo** reaproveita a gravação e o mesmo identificador por até cinco minutos. O áudio fica na memória da aba até concluir, cancelar, trocar de conversa ou expirar. No estúdio, o arquivo de áudio não é salvo no histórico. O texto entra no rascunho e só é enviado ao chat após sua confirmação. A imagem gerada é salva neste navegador e pode ser baixada como JPEG. O histórico sincroniza a indicação de que uma imagem foi criada. O botão **Ouvir** usa as vozes disponíveis no navegador. O ditado usa o serviço de voz do navegador quando compatível.
@@ -350,7 +352,7 @@ Para ensaiar o fluxo antes de vender, use uma cópia local com `npx wrangler@4 d
 
 ### Contagem e confirmação de acesso
 
-A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Assinar no meio do dia aumenta o teto para 90 ou 180 e preserva o que já foi usado. A cota se aplica à nuvem do estúdio.
+A cota renova à meia-noite de Brasília. A mesma conta compartilha o contador entre aparelhos, abas e sessões. Ao mudar de plano, os novos limites se aplicam ao consumo acumulado no dia. Limpar os dados locais não apaga esse registro. O chat de visitante tem um contador separado por IP. A criação de imagens exige uma conta. A cota se aplica à nuvem do estúdio.
 
 Cada envio reserva uma vaga em uma transação no SQLite. O servidor libera a reserva se a geração falhar e conta uma resposta concluída mesmo se o cliente fechar a aba. Uma nova tentativa com o mesmo identificador pode recuperar a resposta por 15 minutos. O servidor guarda temporariamente essa resposta para recuperação, além dos dados de consumo. O histórico sincronizado escolhido pelo usuário continua disponível pela conta RevolutX.
 

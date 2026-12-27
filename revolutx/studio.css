@@ -170,7 +170,7 @@ body.still #main .view,body.still #main .view * {animation:none!important;transi
   }
   :root:not([data-android]) body:not(.chat-screen) .shell:has(:is(input,textarea):focus) {padding-bottom:0}
   :root:not([data-android]) body:not(.chat-screen) .shell:has(:is(input,textarea):focus) #mobile-dock:not(:empty){display:none}
-  .dock-tab {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  .dock-tab {font-family:var(--sans);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
     color:var(--soft);padding:2px;font-size:clamp(.64rem,2.9vw,.76rem);font-weight:610;border-radius:15px}
   .dock-tab[aria-current] {color:var(--brand-ink);background:var(--tint)}
   .dock-tab .ico {height:23px;width:23px}
@@ -269,7 +269,11 @@ body.menu-open .shell .pet-stage *,body:has(dialog[open]) .shell .pet-stage * {a
 #dialog:has(#auth-form) .login-rule {display:flex;align-items:center;gap:12px;color:var(--soft);font-size:.83rem;margin:15px auto 12px}
 .login-rule:before,.login-rule:after {content:"";height:1px;flex:1;background:var(--line)}
 #dialog #auth-form {gap:11px}
-#dialog #auth-form .primary {background:var(--text);color:var(--bg);border-radius:16px}
+#dialog #auth-form .primary {border-radius:16px}
+:root[data-theme] button.primary:not(.danger) {
+  background:var(--brand);border-color:transparent;color:#fff;
+}
+:root[data-theme] button.primary:disabled {opacity:.62}
 #dialog:has(#auth-form) :is(.rx-secret,.login-options,.password-options,[data-act="auth-register"],[data-act="auth-login"])[hidden] {display:none!important}
 #dialog:has(#auth-form) :is([data-act="auth-register"],[data-act="auth-login"]) {
   color:var(--amber);font-weight:650;border:none;margin:0 auto;padding:4px 10px;min-height:44px
@@ -368,7 +372,7 @@ html[data-android] body:not(.chat-screen) #sidebar .side-bottom {padding-bottom:
 .tool-hub h2 small {font:500 .78rem/1.35 var(--reading);letter-spacing:0;color:var(--soft)}
 .hub-grid {display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .hub-tile {
-  display:flex;align-items:flex-start;justify-content:space-between;flex-direction:column;gap:18px;
+  position:relative;display:flex;align-items:flex-start;justify-content:space-between;flex-direction:column;gap:18px;
   min-height:132px;padding:18px 16px;text-align:start;border-radius:21px;border:1px solid var(--line);
   background:var(--surface);font-size:1rem;letter-spacing:-.025em;font-weight:620;line-height:1.25;
   overflow-wrap:anywhere;
@@ -382,6 +386,24 @@ html[data-android] body:not(.chat-screen) #sidebar .side-bottom {padding-bottom:
   .hub-tile:hover {border-color:color-mix(in srgb,var(--tone) 52%,var(--line))}
 }
 .hub-tile:active {background:var(--field)}
+.hub-lock {position:absolute;top:14px;right:12px;display:inline-flex;gap:3px;align-items:center;
+  color:var(--brand-ink);background:var(--tint);padding:4px 6px;border-radius:12px;font:600 .69rem/1.2 var(--reading);letter-spacing:0}
+.hub-lock .ico {width:12px;height:12px}
+:root[data-android] .hub-tile[data-id="projetos"] {display:none}
+:root[data-android] .hub-grid:first-of-type {grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:735px){
+  .hub-tile[data-id="projetos"] {display:none}
+  .hub-grid:first-of-type {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .tool-hub .hub-grid:first-of-type .hub-tile {font-size:clamp(.78rem,3.5vw,.94rem);padding:12px 8px;min-height:94px;gap:10px}
+}
+@media(max-width:420px) {
+  .hub-lock {top:12px;right:9px;font-size:.68rem;padding:4px}
+}
+@media(max-width:345px) {
+  .hub-tile:has(.hub-lock) {padding:10px}
+  .hub-tile:has(.hub-lock) span {width:29px;height:29px}
+  .hub-lock {right:6px;font-size:10px}
+}
 @media(max-width:1000px) {
   .hub-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .hub-tile {min-height:clamp(104px,14dvh,136px);padding:15px;gap:13px}

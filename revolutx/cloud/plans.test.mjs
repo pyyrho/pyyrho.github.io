@@ -570,10 +570,13 @@ test("imagem respeita plano, preserva o contador de chat e não gera duas vezes"
   const replay = await account.fetch(mediaReq("image", id, "Uma esfera"));
   assert.equal((await replay.json()).image, "/9j/test");
   assert.equal(runs, 1);
+  for (let i = 1; i < 5; i++)
+    assert.equal((await account.fetch(mediaReq("image", crypto.randomUUID(), "Outra esfera"))).status, 200);
   const limit = await account.fetch(
     mediaReq("image", crypto.randomUUID(), "Outra esfera"),
   );
   assert.equal((await limit.json()).code, "media_quota");
+  assert.equal(runs, 5);
   assert.equal(account.ledger.usage("essential").used, 0);
 });
 test("áudio preserva idioma e devolve a cota quando a transcrição falha", async (t) => {
@@ -2507,8 +2510,11 @@ test("imagens em rodízio preservam a reserva, o replay e o sigilo dos pares", a
   assert.deepEqual(await (await ask()).json(), { image });
   assert.deepEqual(await (await ask()).json(), { image });
   assert.deepEqual(calls, [[a,"Bearer first"],[b,"Bearer second"]]);
+  for (let i = 1; i < 5; i++)
+    assert.equal((await account.fetch(mediaReq("image", crypto.randomUUID(), "Lua"))).status, 200);
   const extra = await account.fetch(mediaReq("image", crypto.randomUUID(), "Lua"));
   assert.equal((await extra.json()).code, "media_quota");
+  assert.equal(calls.length, 6); // 5 renders + 1 troca por cota externa
   assert.equal(account.ledger.usage("essential").used, 0);
 });
 
@@ -2528,4 +2534,119 @@ test("erro de descrição não troca de conta e devolve a cota de imagem", async
   assert.doesNotMatch(await first.text(), /private|third|fourth/);
   assert.equal(calls, 1);
   assert.deepEqual(await (await ask()).json(), { image: "/9j/test" });
+});
+
+test("imagens por conta: sessões independentes, concorrência, mudança de plano e meia-noite", async t => {
+  let now = Date.UTC(2026, 11, 27, 2, 30);
+  t.mock.method(Date, "now", () => now);
+  const sub = subscription();
+  paymentMock(t, [sub]);
+  let runs = 0;
+  const accounts = new Map();
+  const cfg = {
+    ...env, STRIPE_APEX_PRICE_ID: highPrice.id,
+    AI: { run: async () => { runs++; return {image: "/9j/test"}; } },
+    LIMITER: {limit: async () => ({success:true})},
+    ACCOUNTS: {
+      idFromName: name => name,
+      get(name) {
+        if (!accounts.has(name)) accounts.set(name, storage());
+        // Recreate the Worker account object on every request. Only SQL and KV persist.
+        return {fetch: (url, init) => serve(accounts.get(name), cfg).account.fetch(new Request(url, init))};
+      },
+    },
+  };
+  const creds = {email:"quota@example.invalid",password:"Fake test only!"};
+  const call = (path,token,body,ip="192.0.2.12") => worker.fetch(
+    new Request("https://app.example/api/"+path,{
+      method:body?"POST":"GET",
+      headers:{"Content-Type":"application/json","CF-Connecting-IP":ip,
+        "X-Request-Id":crypto.randomUUID(),...(token ? {Authorization:"Bearer "+token}:{})},
+      body:body && JSON.stringify(body)
+    }),cfg);
+  const web = await (await call("auth/register",null,creds)).json();
+  const st = accounts.get("native:"+web.user.uuid);
+  assert.ok(st);
+  const render = token => call("image",token,{prompt:"Uma floresta",tier:"apex",used:0},
+    token === web.token ? "192.0.2.12":"192.0.2.13");
+  assert.equal((await render(null)).status,401);
+  assert.equal((await render(web.token)).status,200);
+  // A new login after clearing all client state must recover usage, even on a different IP.
+  const phone = await (await call("auth/login",null,creds,"192.0.2.13")).json();
+  assert.ok(phone.token && phone.token !== web.token);
+  const usage = async token => {
+    const res = await call("account",token);
+    assert.equal(res.headers.get("Cache-Control"),"no-store");
+    return (await res.json()).tools.image;
+  };
+  assert.deepEqual(await usage(phone.token),{used:1,limit:5});
+  for (const [tier,limit] of [["essential",5],["prisma",10],["apex",15]]) {
+    if(tier==="prisma") await st.put("stripeCustomer:test","cus_1");
+    if(tier==="apex"){
+      sub.items.data[0].price = highPrice;
+      sub.latest_invoice.amount_paid = 5000;
+    }
+    const before = runs;
+    const batch = await Promise.all(Array.from({length:limit-before+2},(_,i) =>
+      render(i%2 ? web.token : phone.token)));
+    assert.equal(batch.filter(r=>r.ok).length,limit-before,tier);
+    assert.equal(batch.filter(r=>r.status===429).length,2);
+    for(const r of batch.filter(r=>!r.ok)) assert.equal((await r.json()).code,"media_quota");
+    assert.equal(runs,limit);
+    for(const session of [web,phone]) assert.deepEqual(await usage(session.token),{used:limit,limit});
+  }
+  sub.status = "canceled";
+  now += 16 * 60000; // temporary response expired
+  assert.deepEqual(await usage(web.token),{used:15,limit:5});
+  assert.equal((await render(phone.token)).status,429);
+  assert.equal(runs,15);
+  now = Date.UTC(2026, 11, 27, 3);
+  assert.deepEqual(await usage(web.token),{used:0,limit:5});
+  assert.equal((await render(phone.token)).status,200);
+  assert.deepEqual(await usage(web.token),{used:1,limit:5});
+});
+
+test("visitante na mesma rede mantém o uso sem cookies ou armazenamento do navegador", async t => {
+  const stores = new Map();
+  const cfg = {...env, LIMITER:{limit:async()=>({success:true})}, ACCOUNTS:{
+    idFromName: key => key, get(key) {
+      if (!stores.has(key)) stores.set(key,serve());
+      return {fetch:(url,init)=>stores.get(key).account.fetch(new Request(url,init))};
+    }
+  }};
+  t.mock.method(globalThis,"fetch",async()=>packet("Olá!"));
+  const send = cookie => worker.fetch(new Request("https://app.example/api/chat",{
+    method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"192.0.2.12",...cookie},
+    body:JSON.stringify({messages:sample,id:crypto.randomUUID()})
+  }),cfg);
+  const res = await send({Cookie:"local=example"});
+  assert.match(await res.text(),/Olá!/);
+  const {account,jobs} = [...stores.values()][0];
+  await Promise.all(jobs);
+  for(let n=1;n<30;n++) {
+    const id=crypto.randomUUID(), now=Date.now();
+    account.ledger.reserve(id,"essential",now);
+    account.ledger.finish(id,now,"ok");
+  }
+  assert.equal((await send({})).status,429);
+  assert.equal(stores.size,1);
+});
+
+test("diagnóstico de imagens reconhece pares distintos sem expor credenciais ou gerar arte", async t => {
+  const cfg = {
+    ACCOUNTS: {}, AI: {}, LIMITER:{limit: async()=>({success:true})},
+    CLOUDFLARE_ACCOUNT_ID:"a".repeat(32), CLOUDFLARE_API_TOKEN:"secret-pair-one",
+    CLOUDFLARE_ACCOUNT_ID_2:"b".repeat(32), CLOUDFLARE_API_TOKEN_2:"secret-pair-two"
+  };
+  const upstream = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected"); });
+  const get = async (query,patch={}) => (await worker.fetch(
+    new Request("https://app.test/api/status"+query), {...cfg,...patch})).json();
+  assert.equal((await get("")).imageRotationConfigured,undefined);
+  const verified=await get("?verify=1");
+  assert.deepEqual(verified.dailyImages,{essential:5,prisma:10,apex:15});
+  assert.equal(verified.imageRotationConfigured,true);
+  assert.doesNotMatch(JSON.stringify(verified),/secret-pair|a{32}|b{32}|CLOUDFLARE/);
+  assert.equal((await get("?verify=1",{CLOUDFLARE_ACCOUNT_ID_2:""})).imageRotationConfigured,false);
+  assert.equal((await get("?verify=1",{CLOUDFLARE_API_TOKEN_2:"secret-pair-one"})).imageRotationConfigured,false);
+  assert.equal(upstream.mock.callCount(),0);
 });

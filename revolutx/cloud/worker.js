@@ -14,6 +14,20 @@ export { RevolutxAccount } from "./account.js";
 
 import { validAudio, validateFiles, chatLimit } from "./uploads.js";
 import { audioTypes, uuidPattern } from "./media.js";
+import { discoverCloudflareAccounts } from "./images.js";
+import { googleImages } from "./art-direction.js";
+import { plans } from "../js/plan-catalog.js";
+
+// Read configuration only. Never disclose credentials, identifiers or pool size.
+function imageDiagnostics(env) {
+  const accounts = discoverCloudflareAccounts(env);
+  return {
+    imageRotationConfigured: !googleImages(env) &&
+      new Set(accounts.map(item => item.account.toLowerCase())).size > 1 &&
+      new Set(accounts.map(item => item.token)).size > 1,
+    dailyImages: Object.fromEntries(Object.entries(plans).map(([tier, plan]) => [tier, plan.image])),
+  };
+}
 async function identity(request) {
   const token = request.headers.get("Authorization") || "";
   if (!/^Bearer [^\s]{8,8192}$/.test(token))
@@ -175,7 +189,7 @@ export default {
           securityVersion: 2,
           releaseAlerts: true,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
-          ...(verify ? { catalog: await verifyProviders(env) } : {}),
+          ...(verify ? { catalog: await verifyProviders(env), ...imageDiagnostics(env) } : {}),
           ...(community ? { community: await verifyCommunity() } : {}),
           // Configuration only. No search credits spent and no keys returned.
           ...(search
