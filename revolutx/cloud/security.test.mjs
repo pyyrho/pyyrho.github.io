@@ -814,6 +814,38 @@ function gmailFixture(t, config = {}) {
   }
   return { ...base, request, begin, mock };
 }
+test("Gmail preserva a origem do formulário local e não encaminha a referência ao Google", async t => {
+  const { request, mock } = gmailFixture(t);
+  const page = await request("connect");
+  assert.equal(page.headers.get("Referrer-Policy"), "same-origin");
+  assert.match(await page.text(), /<form method="post" action="\/api\/gmail\/connect">/);
+  for (const headers of [{}, { Origin: "null" }, { Origin: site }]) {
+    const rejected = await request("connect", { method: "POST", headers });
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.headers.get("Location"), null);
+    assert.match(await rejected.text(), /confirmar a origem/);
+  }
+  const start = await request("connect", { method: "POST", headers: { Origin: workerOrigin } });
+  assert.equal(start.status, 303);
+  assert.equal(start.headers.get("Referrer-Policy"), "no-referrer");
+  assert.equal(new URL(start.headers.get("Location")).origin, "https://accounts.google.com");
+  assert.equal(mock.calls.length, 0);
+});
+test("Gmail distingue consentimento negado de sessão inválida e não mostra dados recebidos", async t => {
+  const { begin, request, mock } = gmailFixture(t);
+  const { path, cookie } = await begin();
+  const denied = path.replace("code=temporary", "error=access_denied&error_description=private-detail");
+  const missing = await request(denied);
+  assert.equal(missing.status, 400);
+  assert.match(await missing.text(), /Sessão de autorização inválida/);
+  const response = await request(denied, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+  const body = await response.text();
+  assert.match(body, /O Google não concedeu a permissão/);
+  assert.doesNotMatch(body, /private-detail/);
+  assert.equal(mock.calls.length, 0);
+});
 test("Gmail exige configuração separada, origem oficial, cookie, estado, remetente e escopo de envio", async t => {
   const { request, begin, mock, call, env } = gmailFixture(t);
   assert.equal((await call("status")).emailLogin, false);

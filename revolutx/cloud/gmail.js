@@ -174,7 +174,10 @@ function setupPage(title, info, status = 200, connect = false) {
     '</main></html>';
   return new Response(html, { status, headers: {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+    // A form navigation under no-referrer sends Origin: null, even to this Worker.
+    // Preserve the origin only for our own POST. The redirect and callback stay private.
+    "Referrer-Policy": connect ? "same-origin" : "no-referrer",
+    "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com",
     "Set-Cookie": cookie + "=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax",
   } });
@@ -200,7 +203,9 @@ export async function gmailSetup(request, env) {
   if (!(await env.LIMITER.limit({ key: "gmail:" + (request.headers.get("CF-Connecting-IP") || "unknown") })).success)
     return setupPage("Aguarde um instante", "Tente novamente em um minuto.", 429);
   if (connect) {
-    if (request.headers.get("Origin") !== workerOrigin) return result(403);
+    if (request.headers.get("Origin") !== workerOrigin)
+      return setupPage("Não foi possível confirmar a origem",
+        "Abra esta página diretamente no Chrome ou no Safari e toque em Autorizar no Google. " + tryAgain, 403);
     const verifier = random();
     const challenge = base64url(await crypto.subtle.digest("SHA-256", encoder.encode(verifier)));
     const query = new URLSearchParams({
@@ -218,8 +223,13 @@ export async function gmailSetup(request, env) {
   const verifier = (request.headers.get("Cookie") || "").split(/;\s*/)
     .find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1);
   const code = url.searchParams.get("code");
-  if (!valid(verifier) || url.searchParams.has("error") || !code || code.length > 4096 ||
-      url.searchParams.get("state") !== await digest("state:" + verifier)) return denied();
+  if (!valid(verifier) || url.searchParams.get("state") !== await digest("state:" + verifier))
+    return setupPage("Sessão de autorização inválida",
+      "Recomece no mesmo navegador, com os cookies ativados, e conclua em até 10 minutos. " + tryAgain, 400);
+  if (url.searchParams.get("error") === "access_denied")
+    return setupPage("O Google não concedeu a permissão",
+      "Use " + sender + " e permita o envio de e-mails. Se o projeto estiver em teste, confira se esse endereço consta nos usuários de teste do cliente de envio. " + tryAgain, 400);
+  if (url.searchParams.has("error") || !code || code.length > 4096) return denied();
   try {
     const response = await internal(env, "connect", { code, verifier, nonce: await digest("nonce:" + verifier) });
     if (response.status === 403)
