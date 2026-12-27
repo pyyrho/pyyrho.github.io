@@ -1,3 +1,4 @@
+import { chatKeys, cleanKey, rotate } from "./rotation.js";
 // Only service-specific credentials may be used. A Google OAuth client ID and
 // an xAI/Grok key belong to other services.
 export const bindings = {
@@ -11,18 +12,22 @@ export const bindings = {
   serper: ["SERPER_API_KEY"],
 };
 
-export function credential(env, service) {
+function legacyKey(env, service) {
   for (const name of bindings[service]) {
-    if (typeof env[name] !== "string") continue;
-    const key = env[name]
-      .trim()
-      .replace(/^(['"])(.*)\1$/, "$2")
-      .trim()
-      .replace(/^Bearer\s+/i, "");
-    if (key && /^[\x21-\x7e]+$/.test(key) && !/^(?:null|undefined)$/i.test(key))
-      return key;
+    const key = cleanKey(env[name]);
+    if (key) return key;
   }
   return "";
+}
+
+function pool(env, provider, tier) {
+  return chatKeys(env, bindings[provider][0], legacyKey(env, provider), tier);
+}
+
+export function credential(env, service) {
+  const key = legacyKey(env, service);
+  if (key || !["gemini", "groq"].includes(service)) return key;
+  return pool(env, service, "essential")[0]?.key || "";
 }
 
 const gemini = "gemini-3.5-flash-lite";
@@ -147,7 +152,13 @@ export function externalCompletion(
 ) {
   const paid = tier !== "essential";
   const model = providerModel(provider, tier);
-  const key = credential(env, provider);
+  const prefix = bindings[provider][0];
+  return rotate(pool(env, provider, tier), prefix, tier, signal, (key, attemptSignal) =>
+    sendCompletion(provider, tier, messages, attemptSignal, level, model, paid, key),
+  );
+}
+
+function sendCompletion(provider, tier, messages, signal, level, model, paid, key) {
   const headers = { "Content-Type": "application/json" };
   const options = { method: "POST", signal, redirect: "manual", headers };
   if (provider === "gemini") {
@@ -196,7 +207,8 @@ export function externalCompletion(
 // Explicit status checks only read model catalogs. Never relay upstream bodies,
 // provider error messages, headers or key fragments to the caller.
 async function catalog(env, provider, model = gemini) {
-  const key = credential(env, provider);
+  const tier = provider === "groq" ? "prisma" : model === apexModel ? "apex" : "essential";
+  const key = pool(env, provider, tier)[0]?.key;
   if (!key) return "missing";
   const google = provider === "gemini";
   try {
