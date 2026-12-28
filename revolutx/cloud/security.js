@@ -96,13 +96,13 @@ async function sendCode(a, email) {
     sent: now,
   });
   set(sql, "reset", challenges);
-  await deliver(a, email, "reset", challenges, code);
+  a.ctx.waitUntil(deliver(a, email, "reset", challenges, code));
 }
 
 async function deliver(a, email, key, record, code) {
   try {
-    const { subject, text, html } = codeEmail(key, code);
-    await sendMail(a.env, email, subject, text, html);
+    const { subject, text, html, logoId } = codeEmail(key, code);
+    await sendMail(a.env, email, subject, text, html, logoId);
   } catch {
     const sql = sqlOf(a);
     if (get(sql, key) === record) set(sql, key, null);
@@ -526,7 +526,8 @@ export async function authAction(a, request, action) {
         "mail",
         "Use o código de recuperação salvo ou o Google vinculado.",
       );
-    a.ctx.waitUntil(sendCode(a, form.email).catch(() => {}));
+    // Reserve the cooldown under the account lock, then send in the background.
+    await sendCode(a, form.email);
     return Response.json({ ok: true });
   }
   if (action === "reset") return recover(a, form);

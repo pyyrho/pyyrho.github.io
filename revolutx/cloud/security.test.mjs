@@ -803,15 +803,25 @@ function gmailFixture(t, config = {}) {
     const parts = mime.split("--" + boundary);
     assert.equal(parts.length, 4);
     assert.equal(parts[3], "--\r\n");
-    const decode = (n, type) => {
-      const [meta, body] = parts[n].split("\r\n\r\n");
-      assert.ok(meta.includes("Content-Type: text/" + type + "; charset=UTF-8"));
-      assert.ok(meta.includes("Content-Transfer-Encoding: base64"));
-      assert.ok(body.trim().split("\r\n").every(line => line.length <= 76));
-      return Buffer.from(body, "base64").toString();
+    const splitPart = part => part.split("\r\n\r\n");
+    const decode = (part, type) => {
+      const [meta, body] = splitPart(part);
+      assert(meta.includes("Content-Type: " + type));
+      assert(meta.includes("Content-Transfer-Encoding: base64"));
+      assert(body.trim().split("\r\n").every(line => line.length <= 76));
+      return Buffer.from(body, "base64");
     };
+    const related = parts[2].match(/multipart\/related; type="text\/html";\s+boundary="([^"]+)"/)[1];
+    const rich = parts[2].split("--" + related);
+    assert.equal(rich.length, 4);
+    assert.equal(rich[3], "--\r\n");
+    const image = decode(rich[2], "image/png");
+    const cid = rich[2].match(/Content-ID: <([^>]+)>/)[1];
+    assert.match(rich[2], /Content-Disposition: inline;/);
     mock.messages.push({
-      header, raw, text: decode(1, "plain"), html: decode(2, "html"),
+      header, raw, image, cid,
+      text: decode(parts[1], "text/plain; charset=UTF-8").toString(),
+      html: decode(rich[1], "text/html; charset=UTF-8").toString(),
       auth: opts.headers.Authorization, endpoint: url.href, redirect: opts.redirect,
     });
     return Response.json({ id: "fixture" }, { status: mock.sendStatus.shift() || 200 });
@@ -1020,4 +1030,49 @@ test("Gmail bloqueia listas e cabeçalhos e invalida o código se o envio falhar
   await Promise.all(jobs);
   assert.equal(mock.messages.length, 1);
   await call("auth/code-login", { email, code: digits(mock.messages[0]) }, null, 401);
+});
+
+test("Gmail inclui a imagem oficial no e-mail de entrada e recuperação sem conteúdo remoto", async t => {
+  const { begin, mock, call, jobs } = gmailFixture(t);
+  assert.equal((await (await begin()).finish()).status, 200);
+  await call("auth/register", { email, password });
+  await call("auth/code-request", { email });
+  await call("auth/recover", { email });
+  await Promise.all(jobs);
+  assert.equal(mock.messages.length, 2);
+  const icon = await readFile(new URL("../icon-192.png", import.meta.url));
+  const ids = new Set();
+  for (const { html, text, cid, image, header } of mock.messages) {
+    assert.deepEqual(image, icon);
+    assert.equal(html.match(/<img\b/g)?.length, 1);
+    assert.ok(html.includes('src="cid:' + cid + '"'));
+    assert.doesNotMatch(html, /https?:|href=|display:\s*none|visibility:\s*hidden|data:image/i);
+    assert.doesNotMatch(text, /https?:|cid:/i);
+    const code = html.match(/>([A-F0-9]{6}|[A-F0-9]{12})<\/span>/)[1];
+    assert(text.includes(code));
+    assert.equal((header.match(/^Message-ID:/gm) || []).length, 1);
+    const id = header.match(/^Message-ID: <([0-9a-f-]{36}@pyyrho\.github\.io)>\r?$/m)[1];
+    assert.match(header, /^Auto-Submitted: auto-generated\r?$/m);
+    ids.add(id);
+    ids.add(cid);
+  }
+  assert.equal(ids.size, 4);
+});
+
+test("pedidos simultâneos de recuperação enviam um único código e o Resend resolve a logo", async t => {
+  const { call, jobs, outbox } = fixture(t, mailConfig);
+  await call("auth/register", {email, password});
+  await Promise.all(Array.from({length: 4}, () => call("auth/recover", {email})));
+  await call("auth/code-request", {email});
+  await Promise.all(jobs);
+  assert.equal(outbox.length, 2);
+  assert.equal(outbox.filter(m => m.subject.includes("senha")).length, 1);
+  const icon = await readFile(new URL("../icon-192.png", import.meta.url));
+  for (const {html, attachments} of outbox) {
+    assert.equal(attachments.length, 1);
+    const logo = attachments[0];
+    assert.equal(logo.content_type, "image/png");
+    assert.deepEqual(Buffer.from(logo.content, "base64"), icon);
+    assert.ok(html.includes('src="cid:' + logo.content_id + '"'));
+  }
 });

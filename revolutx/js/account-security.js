@@ -130,7 +130,7 @@ export function emailCode(show, email, signin) {
     try {
       await resetRequest("code-request", { email });
       if (!f.isConnected) return;
-      message("Se a conta existir, use o último código enviado. Ele vale por 10 minutos.");
+      message("Se o e-mail estiver cadastrado, use o código mais recente. Ele vale por 10 minutos. Confira também a pasta de spam.");
       until = Date.now() + 60000;
       countdown();
       f.elements.code.value = "";
@@ -222,7 +222,7 @@ export function forgot(show, email = "") {
     try {
       await resetRequest("recover", { email: address });
       if (f.isConnected && gmail.hidden && address === f.elements.email.value)
-        message("Se houver uma conta com senha, o código chegará por e-mail e valerá por 15 minutos.");
+        message("Se a conta tiver senha, procure o código na caixa de entrada e na pasta de spam. Ele vale por 15 minutos.");
       setTimeout(() => { send.disabled = false; }, 60000);
     } catch (error) {
       if (f.isConnected) message(error.message);
