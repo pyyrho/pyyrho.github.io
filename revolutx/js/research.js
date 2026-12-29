@@ -141,6 +141,18 @@ function localTurn(q) {
     q,
   );
 }
+// The same per-turn opt-out also applies to offline illustrations.
+export function declinesVisuals(text) {
+  return /\b(?:sem(?: usar| mostrar| incluir)?|nao (?:me )?(?:quero(?: ver)?|inclua|mostr[ea]|mand[ea]|envie|exiba|coloque|traga|precis[ao](?: de)?))(?: (?:nenhuma|uma|mais|as))? (?:fotos?|imagem|imagens|ilustracao|ilustracoes|figuras?)\b|\b(?:so|somente|apenas) (?:em )?texto\b/.test(normalize(text));
+}
+// A request to look at an existing public subject is different from
+// commissioning new artwork. Keep private photos, edits and uploads local.
+export function asksForPhoto(text) {
+  const q = normalize(text).trim().replace(/\s+/g," ");
+  return !declinesVisuals(q) &&
+    /(?:^|\b(?:mostr[ea]|exiba|quero ver|procure|busque|encontre|mand[ea]|envie|traga|pesquise)(?: (?:me|ai|uma?|algumas?|as?|o|tambem|reais?|na web)){0,3} )(?:fotos?|imagens|imagem)(?: reais?)? (?:de|do|da|dos|das)\b/.test(q)
+    && !/\b(?:meu|minha|meus|minhas|nossa|nosso|privad[oa]s?|anexo|enviei|galeria|crie|gere|edite|edita|editar|anexad[oa]s?|enviad[oa]s?|privacidade|daqui|aqui de casa)\b/.test(q);
+}
 export function routeSearch(text, mode = "auto") {
   if (!Object.hasOwn(searchModes, mode)) mode = "auto";
   const q = normalize(text).trim();
@@ -170,6 +182,7 @@ export function routeSearch(text, mode = "auto") {
     )
   )
     return "off";
+  if (asksForPhoto(q)) return "web";
   const explicit =
     /\b(pesquise|pesquisar|pesquisa (?:sobre|isso|pra|ai)|busque|procure|verifique|cheque|cite|consulte|com fontes?|traga referencias|me mande o link|busca pra mim|encontre|acha pra mim)\b/.test(
       q,
@@ -549,7 +562,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "RevolutX/13.7 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "RevolutX/13.8 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];
@@ -657,7 +670,9 @@ export async function publicSearch(query, mode, signal) {
   } else {
     const topic = plan.goty
       ? ("The Game Awards " + plan.year).trim()
-      : keyTerms(plan.main).slice(0, 7).join(" ");
+      : keyTerms(asksForPhoto(q)
+        ? plan.main.replace(/^.*?\b(?:fotos?|imagens|imagem)(?: reais?)? (?:de|do|da|dos|das)\s+/i, "")
+        : plan.main).slice(0, 7).join(" ");
     calls = [];
     if (plan.fresh && (!plan.year || plan.today.startsWith(plan.year)))
       calls.push(news(plan.goty ? "Game Awards" : plan.main, 6, signal));

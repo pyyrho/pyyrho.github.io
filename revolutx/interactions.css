@@ -62,14 +62,14 @@
 .pet-fox .pet-figure{background-position:0% 100%}
 .pet-bunny .pet-figure{background-position:50% 100%}
 .pet-penguin .pet-figure{background-position:100% 100%}
-.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.7")}
-.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.7")}
-.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.7")}
-.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.7")}
-.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.7")}
-.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.7")}
-.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.7")}
-.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.7")}
+.alloy-silver .pet-figure{background-image:url("./art/companions/silver.webp?rx=13.8")}
+.alloy-caramel .pet-figure{background-image:url("./art/companions/caramel.webp?rx=13.8")}
+.alloy-mint .pet-figure{background-image:url("./art/companions/mint.webp?rx=13.8")}
+.alloy-sky .pet-figure{background-image:url("./art/companions/sky.webp?rx=13.8")}
+.alloy-violet .pet-figure{background-image:url("./art/companions/violet.webp?rx=13.8")}
+.alloy-rose .pet-figure{background-image:url("./art/companions/rose.webp?rx=13.8")}
+.alloy-bronze .pet-figure{background-image:url("./art/companions/bronze.webp?rx=13.8")}
+.alloy-graphite .pet-figure{background-image:url("./art/companions/graphite.webp?rx=13.8")}
 .move-still .pet-body{animation:none}
 @media (prefers-reduced-motion:no-preference){
  body:not(.still) .move-float .pet-figure{animation:pet-hover 3.2s ease-in-out infinite}
@@ -112,7 +112,7 @@
  }
  body:not(.still) .creature .pet-figure:not([data-in-view]),
  body:not(.still) .pet-figure:not([data-in-view]) i{animation-play-state:paused}
- body:not(.still) .pet-orbit .pet-visor{animation:rx-look 3.8s ease-in-out infinite}
+ body:not(.still) .pet-orbit .pet-visor b{animation:rx-look 3.8s ease-in-out infinite,pet-blink 4.4s infinite}
  body:not(.still) .pet-lynx .pet-ear{transform-origin:50% 94%;animation:rx-listen 2.8s ease-in-out infinite}
  body:not(.still) .pet-lynx .pet-ear.right{animation-delay:-.26s}
  body:not(.still) .pet-drone .pet-ear{animation:rx-rotor .68s ease-in-out infinite}
@@ -121,7 +121,7 @@
  @keyframes rx-rotor{0%,100%{scale:1 1}50%{scale:.58 1.12}}
  @keyframes rx-bank{0%,100%{rotate:0deg;translate:0}25%{rotate:11deg;translate:7% -5%}65%{rotate:-10deg;translate:-6% 3%}}
  body:not(.still) .pet-orbit .pet-ear.right{transform-origin:20% 80%;animation:rx-wave 4s ease-in-out infinite}
- @keyframes rx-look{0%,15%,70%,100%{translate:0}28%,48%{translate:7% -6%}60%{translate:-5% 4%}}
+ @keyframes rx-look{0%,15%,70%,100%{translate:0}28%,48%{translate:20% -5%}60%{translate:-16% 4%}}
  @keyframes rx-wave{0%,16%,53%,100%{rotate:0deg}25%,43%{rotate:-40deg}34%{rotate:-14deg}}
 }
 

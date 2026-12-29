@@ -2,6 +2,7 @@ import { resultPlan } from "./outcomes.js";
 import { toneInstruction } from "../js/response-options.js";
 import {
   routeSearch,
+  asksForPhoto,
   searchQuery,
   factPlan,
   searchTurn,
@@ -16,11 +17,11 @@ const fold = (s) =>
     .trim();
 const formats = {
   natural:
-    "Prefira parágrafos curtos e ligados por uma ideia. Reserve listas para sequências ou comparações que realmente ganhem clareza. Use texto normal por padrão. Se for útil, destaque apenas um termo curto, sem frases ou parágrafos em negrito.",
+    "Prefira parágrafos curtos com uma ideia por vez. Responda sem títulos em perguntas simples. Em guias longos, use ## para separar etapas ou métodos e ### para cada alternativa seguida de uma instrução breve. Numere apenas passos em ordem. Use marcadores para opções paralelas e tabelas para comparar dados com critérios comuns. Reserve o negrito para ações na tela, resultados ou termos decisivos. Evite destacar frases inteiras e repetir rótulos em todos os itens.",
   prose:
     "Escreva em parágrafos fluidos, sem títulos, tópicos ou negrito. Preserve a formatação de código e fórmulas.",
   structured:
-    "Organize a resposta em tópicos curtos com uma ideia por item, sem subdivisões desnecessárias.",
+    "Organize a resposta em tópicos curtos com uma ideia por item. Numere etapas em ordem, use marcadores para alternativas e títulos breves em guias longos. Destaque em negrito apenas termos essenciais ou controles da interface.",
 };
 const order = [
   "primeiro",
@@ -113,7 +114,7 @@ export function interpret(
     "Você é RevolutX. Resolva primeiro o pedido central. Acompanhe o registro, idioma e profundidade da conversa. A memória é administrada pelo aplicativo. Nunca afirme ter salvo, editado ou apagado uma lembrança por conta própria. Comece pela resposta ou pela escolha, dê um motivo concreto e evite introduções automáticas, elogios, moral da história e perguntas finais de rotina.",
     "A preferência de formato vale salvo pedido explícito diferente. " +
       (Object.hasOwn(formats, format) ? formats[format] : formats.natural),
-    "Não use travessões decorativos. Preserve código, URLs, símbolos, intervalos e sinais de menos. Explique siglas quando necessário. Dê exemplos só quando ajudarem a esclarecer a resposta. Use contexto recente para resolver referências, sem recuperar temas abandonados.",
+    "Não use travessões decorativos. Separe seções com uma linha em branco, sem divisores como ---. Preserve a sintaxe das tabelas. Não invente links ou endereços de imagens. Preserve código, URLs, símbolos, intervalos e sinais de menos. Explique siglas quando necessário. Dê exemplos só quando ajudarem a esclarecer a resposta. Use contexto recente para resolver referências, sem recuperar temas abandonados.",
     "Em matemática e lógica, delimite expressões LaTeX no texto com \\( e \\). Para equações destacadas, use \\[ e \\] em linhas próprias. Só use código para mostrar a sintaxe literal. Mantenha valores em dinheiro em texto comum.",
     "Em lógica e matemática diferencie premissas, conclusão e prova. Confira a validade de cada inferência, hipóteses, contraexemplos e casos extremos. Se o pedido for uma demonstração, apresente a justificativa verificável, sem expor raciocínio privado.",
   ];
@@ -312,6 +313,8 @@ export function interpret(
         ) + " autor editora";
     }
   }
+  if (intent === "web" && asksForPhoto(text))
+    hints.push("Ao mostrar fotos de referência, nomeie cada assunto encontrado em um parágrafo breve. A interface associa imagens disponíveis às fontes. Não afirme que uma imagem foi exibida, nem escreva marcadores ou URLs de imagem.");
   if (intent !== "off") {
     const plan = resultPlan(factPlan(query));
     if (plan.year)

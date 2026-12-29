@@ -1,3 +1,4 @@
+import { illustration } from "./illustration.js";
 import { publicCatalogs, searchCatalog, verifyCommunity } from "./catalogs.js";
 import { research } from "./search.js";
 import { routeSearch, searchQuery } from "../js/research.js";
@@ -162,7 +163,15 @@ export default {
       if (request.method === "OPTIONS")
         return new Response(null, { status: 204, headers });
       const ready = Boolean(env.ACCOUNTS && routing(env, "essential").length);
-      if (url.pathname === "/api/status" && request.method === "GET") {
+      if (url.pathname === "/api/illustration" && request.method === "GET") {
+        // No model or image-generation quota, and a separate limiter so
+        // older messages loading pictures cannot starve a chat request.
+        const key = "illustration:" + (request.headers.get("CF-Connecting-IP") || "unknown");
+        if (!(await env.LIMITER.limit({key})).success)
+          throw new ServiceError(429, "busy", "Aguarde um instante.");
+        const photo = await illustration(url.searchParams.get("ref"), limitedBody).catch(() => null);
+        res = photo ? Response.json(photo) : new Response(null, {status:204});
+      } else if (url.pathname === "/api/status" && request.method === "GET") {
         const verify = url.searchParams.get("verify") === "1";
         const payments = url.searchParams.get("verify") === "payments";
         const search = url.searchParams.get("verify") === "search";

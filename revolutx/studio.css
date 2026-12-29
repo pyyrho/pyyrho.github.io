@@ -448,3 +448,54 @@ html[data-android] body:not(.chat-screen) #sidebar .side-bottom {padding-bottom:
 }
 #dialog:has(#auth-form) .rx-legal a {font-size:.89rem;text-decoration:underline}
 #dialog [data-act="continue-payment"],.plan-card footer button.primary {font-weight:750;min-height:46px}
+
+/* Match the platform's reading face and the user's chosen text scale.
+   Keep tables, math, widgets, code and composer on their existing metrics. */
+.chat-screen .assistant .msg-text > :is(p,ul,ol,blockquote,h1,h2,h3,h4,h5,h6),
+.chat-screen .assistant .msg-text > .guide-step {
+  font: 400 1.04rem/1.56 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: normal;
+}
+.chat-screen .assistant .msg-text > :is(h1,h2,h3,h4,h5,h6) {
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.012em;
+  font-size: 1.26rem;
+  margin-block: 1.28em .55em;
+}
+.chat-screen .assistant .msg-text > h1 {font-size:1.36rem}
+.chat-screen .assistant .msg-text > :is(h3,h4,h5,h6) {font-size:1.13rem}
+.chat-screen .assistant .msg-text > :first-child {margin-block-start:0}
+.chat-screen .assistant .msg-text > :is(p,ol,ul,blockquote,.guide-step) strong {font-weight:700}
+.chat-screen .assistant .msg-text > :is(ul,ol) {padding-inline-start:1.65em; margin-block:.56em 1em}
+.chat-screen .assistant .msg-text > p:has(+ :is(ul,ol)) {margin-bottom:.55em}
+.chat-screen .assistant .msg-text li + li {margin-top:.32em}
+.chat-screen .assistant .msg-text > :last-child {margin-bottom:0}
+.guide-step {display:flow-root;margin-block:1.05em}
+.guide-step > :is(h1,h2,h3,h4,h5,h6) {font:700 1em/1.4 system-ui,sans-serif;margin:0 0 .36em;letter-spacing:normal}
+.guide-step > p {margin:0}
+.guide-step:has(.guide-thumb) + .guide-step:has(.guide-thumb) {border-top:1px solid var(--line);padding-top:1.08em}
+.guide-thumb {
+  float:left;float:inline-start;width:min(35%,164px);aspect-ratio:4/3;
+  padding:0;margin:.15em .65em .35em 0;display:block;overflow:hidden;
+  border:0;border-radius:13px;cursor:zoom-in;background:var(--field);
+}
+.guide-thumb img {display:block;object-fit:cover;width:100%;height:100%}
+.guide-slot:empty {display:block;height:1px;margin-bottom:-1px}
+.guide-step:has(.guide-thumb) {
+  display:grid;grid-template-columns:min(35%,164px) minmax(0,1fr);column-gap:.62em;
+  align-items:start;grid-template-rows:auto 1fr
+}
+.guide-step > :is(.guide-thumb,.guide-slot:not(:empty)) {grid-row:1/3;width:100%;margin:.12em 0 0}
+.guide-step > .guide-slot .guide-thumb {width:100%;margin:0}
+.guide-slot .guide-thumb img {object-fit:contain}
+.guide-step:has(.guide-thumb) > :not(.guide-thumb,.guide-slot) {grid-column:2}
+.guide-item::after {content:"";display:block;clear:both}
+.guide-detail {display:block;width:100%;max-height:58vh;object-fit:contain;border-radius:14px}
+.guide-caption {font-size:.9rem;line-height:1.5;color:var(--soft);margin-top:.9rem}
+.guide-caption a {color:var(--text);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:360px) {
+  :root[data-font="larger"] .guide-step:has(.guide-thumb) {display:block}
+  :root[data-font="larger"] .guide-step > .guide-slot:not(:empty) {display:block;max-width:215px;margin-bottom:.6em;overflow:hidden}
+  :root[data-font="larger"] .guide-thumb {float:none;width:min(100%,215px);margin:0 0 .6em}
+}

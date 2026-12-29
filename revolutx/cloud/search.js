@@ -3,6 +3,7 @@ import { credential } from "./providers.js";
 import {
   crossref,
   publicSearch,
+  asksForPhoto,
   factPlan,
   scienceTopic,
   science,
@@ -218,6 +219,8 @@ export async function research(text, mode, tier, env) {
   const main = mode === "web" ? plan.main : q;
   const current = openWeb && plan.fresh;
   const work = [];
+  const photo = openWeb && !current && asksForPhoto(q);
+  if (photo) work.push(publicSearch(q, mode, signal));
   let hasNewsResponse = false;
   // Ask each paid index at most once. The public lookup has no API keys.
   if (current) {
@@ -313,7 +316,7 @@ export async function research(text, mode, tier, env) {
     } else if (!current && indexed && google)
       next.push(serper(env, main, domains, wanted, retry));
     if (
-      openWeb &&
+      openWeb && !photo &&
       (!chosen.rows.length ||
         chosen.rows.length < 2 ||
         !current ||

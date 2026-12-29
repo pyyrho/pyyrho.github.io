@@ -3,6 +3,7 @@ as transform keyframes for the compositor, without any GIF or frame timer.
 Run python tools/pack_motion.py ../layers with ImageMagick 7 and Pillow.
 """
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -47,6 +48,26 @@ for obj in sorted(pieces,key=lambda x:-x["h"]):
     row=max(row,h)
 height=top+row+4
 
+# A 3D yaw projects the tip of a moving eye farther than the flattened
+# head. Follow the exact same 2D pivot, scale and angle as the face, and
+# retain only the local eyelid compression from the original animation.
+def anchored_eye(head, eye):
+    x,y = eye["origin"]
+    ox,oy = head["origin"]
+    for (hx,hy,angle,sx,sy), blink in zip(head["keys"],eye["keys"],strict=True):
+        dx,dy = (x-ox)*sx,(y-oy)*sy
+        a = math.radians(angle)
+        yield (hx + dx*math.cos(a) - dy*math.sin(a),
+               hy + dx*math.sin(a) + dy*math.cos(a),
+               angle, sx, sy*blink[4])
+
+heads = ("Snout","Guardian","Thundercloud","Wisp","Bud","Jelly")
+for group, label in zip(parts,heads,strict=True):
+    head = next(o for o in group if o["name"].split(".")[0] == label)
+    for eye in group:
+        if eye["name"].split(".")[0] == "Blink":
+            eye["keys"] = list(anchored_eye(head,eye))
+
 css=["/* Generated from tools/companions.py by tools/pack_motion.py. */"]
 for j, group in enumerate(parts):
     css.append(f".pet-{types[j]} .pet-figure{{--cycle:{durations[j]}s}}")
@@ -75,6 +96,8 @@ for j, group in enumerate(parts):
             css.append("}")
 (base/"companion-rig.css").write_text("\n".join(css)+"\n")
 print(width,height,len(pieces),flush=True)
+if sys.argv[2:] == ["--css-only"]:
+    sys.exit(0)
 for color in sys.argv[2:] or colors:
     assert color in colors
     cmd=["magick","-size",f"{width}x{height}","xc:none"]

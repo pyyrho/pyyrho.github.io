@@ -158,3 +158,36 @@ test("os robôs têm gestos próprios e o campo de digitação exibe o mascote",
   assert.doesNotMatch(app, /typing-pet/);
   assert.match(app, /id="working-pet"[^]*livePet\(job\)[^]*<\/aside>[^]*id="live"/);
 });
+
+test("cada olho segue a mesma transformação do rosto e pisca sobre o próprio centro", async () => {
+  const css = await read("companion-rig.css");
+  function track(kind, index) {
+    const rule = css.split(".pet-"+kind+" .pet-figure i:nth-child("+(index+1)+"){")[1].split("}")[0];
+    const [x,y,w,h,,,,,ox,oy] = [...rule.matchAll(/(-?[\d.]+)%/g)].map(m=>3.84*Number(m[1]));
+    const name = rule.split("animation-name:")[1];
+    const body = css.split("@keyframes "+name+"{\n")[1].split("\n}")[0];
+    const frames = body.split("\n").map(line=>{
+      const [t,dx,dy,angle,sx,sy] = line.match(/-?[\d.]+/g).map(Number);
+      return {t,dx:dx*w/100,dy:dy*h/100,a:angle*Math.PI/180,sx,sy};
+    });
+    return {x:x+ox*w/384,y:y+oy*h/384,frames};
+  }
+  const layers=[[5,6,7],[5,7,8],[5,6,7],[3,4,5],[6,7,8],[0,1,2]];
+  for (const [n,kind] of creatures.entries()) {
+    const [face,left,right] = layers[n].map(index=>track(kind,index));
+    assert.equal(face.frames.length,49);
+    for (const eye of [left,right]) {
+      assert.equal(eye.frames.length,49);
+      assert.ok(eye.frames.some(f=>f.sy<.2));
+      for (const [i,f] of face.frames.entries()) {
+        const e=eye.frames[i], x=(eye.x-face.x)*f.sx, y=(eye.y-face.y)*f.sy;
+        const px=face.x+f.dx+x*Math.cos(f.a)-y*Math.sin(f.a);
+        const py=face.y+f.dy+x*Math.sin(f.a)+y*Math.cos(f.a);
+        assert.equal(e.t,f.t);
+        assert.equal(e.a,f.a);
+        assert.equal(e.sy,right.frames[i].sy);
+        assert.ok(Math.hypot(eye.x+e.dx-px,eye.y+e.dy-py)<.04, kind+" "+i);
+      }
+    }
+  }
+});

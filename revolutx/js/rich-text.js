@@ -1,3 +1,4 @@
+import { addVisuals } from "./answer-visuals.js";
 import { specFrom, widget, plainWidgets } from "./adaptive.js";
 import { installMath } from "./math.js";
 import { esc } from "./icons.js";
@@ -161,7 +162,10 @@ function researchTokens(state) {
 }
 if (md) {
   installMath(md);
-  md.disable(["image", "hr"]);
+  // Parse thematic breaks with Markdown's block grammar, including inside
+  // quotes. Keep the paragraph boundary without printing a decorative line.
+  md.disable("image");
+  md.renderer.rules.hr = () => "";
   md.validateLink = (url) => /^(https?:\/\/|mailto:)/i.test(url);
   const link = md.renderer.rules.link_open;
   md.renderer.rules.link_open = (tokens, idx, opts, env, self) => {
@@ -172,6 +176,7 @@ if (md) {
       : self.renderToken(tokens, idx, opts);
   };
   md.core.ruler.after("inline", "research_citations", researchTokens);
+  md.core.ruler.after("research_citations", "answer_visuals", addVisuals);
   const fence = md.renderer.rules.fence;
   md.renderer.rules.fence = (tokens, index, options, env, self) => {
     const t = tokens[index];
@@ -248,7 +253,7 @@ if (md) {
     );
   };
 }
-export function renderReply(text, sources, streaming = false) {
+export function renderReply(text, sources, streaming = false, visuals = false) {
   const allowed = new Set(
     Array.isArray(sources)
       ? sources.map((x) => trustedUrl(x?.url)).filter(Boolean)
@@ -257,6 +262,8 @@ export function renderReply(text, sources, streaming = false) {
   if (!md) return esc(allowed.size ? cleanProse(text) : text);
   return md.render(text, {
     allowed,
+    visuals: visuals && !streaming,
+    sources,
     streaming,
     drawn: 0,
     explicit: visualBlock.test(text),
@@ -267,11 +274,18 @@ export function renderReply(text, sources, streaming = false) {
 }
 export function messageText(message) {
   if (!message?.text) return "";
-  if (
-    message.role !== "assistant" ||
-    (!message.sources?.length && !visualBlock.test(message.text))
-  )
-    return message.text;
+  if (message.role !== "assistant") return message.text;
+  if (!message.sources?.length && !visualBlock.test(message.text)) {
+    const text = message.text;
+    if (!md || !/^[ \t>]*[-_*][ \t]*[-_*][ \t]*[-_*]/m.test(text)) return text;
+    // Preserve original Markdown when copying, including literal code and
+    // table delimiters. Only strip lines identified as thematic breaks.
+    const lines = text.split("\n");
+    for (const token of md.parse(text, {})) {
+      if (token.type === "hr" && token.map) lines[token.map[0]] = null;
+    }
+    return lines.filter(line => line !== null).join("\n");
+  }
   const template = document.createElement("template");
   template.innerHTML = renderReply(message.text, message.sources);
   const root = template.content;

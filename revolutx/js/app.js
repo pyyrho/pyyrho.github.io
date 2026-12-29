@@ -60,7 +60,7 @@ import {
   preferencesPage,
   writingPreferences,
 } from "./preferences.js";
-import { searchModes, uniqueSources } from "./research.js";
+import { searchModes, uniqueSources, declinesVisuals } from "./research.js";
 import { toolReady, mediaRequest } from "./hosting.js";
 import {
   searchSettings,
@@ -135,6 +135,7 @@ import {
 } from "./project-progress.js";
 import { incomplete, joinDraft, isContinuing } from "./workspace.js";
 import { activateWidgets, visualHint } from "./adaptive.js";
+import { watchPhotos, showVisual } from "./answer-visuals.js";
 import { messageText, renderReply } from "./rich-text.js";
 import { answerSources, sourcesButton, sourcesPanel } from "./sources.js";
 import {
@@ -1218,12 +1219,15 @@ function responseActions(message, sources) {
 // Records are replaced on edit and sync. Tie parsed Markdown to the
 // record itself so navigating back to a conversation does not reparse it.
 const messageHTML = new WeakMap();
-function savedReply(m, sources) {
+function savedReply(m, sources, previous) {
   if (m.memoryId || m.memoryEvent) return renderReply(m.text, sources);
-  if (!messageHTML.has(m)) messageHTML.set(m, renderReply(m.text, sources));
+  if (!messageHTML.has(m)) {
+    const visuals = !m.interrupted && !(previous?.role === "user" && declinesVisuals(previous.text || ""));
+    messageHTML.set(m, renderReply(m.text, sources, false, visuals));
+  }
   return messageHTML.get(m);
 }
-function msgView(m, canResume = false, recover = "") {
+function msgView(m, canResume = false, recover = "", previous) {
   const mine = m.role === "user";
   const sources = answerSources(m);
   const saved = m.memoryId && db.own("memory", m.memoryId);
@@ -1257,7 +1261,7 @@ function msgView(m, canResume = false, recover = "") {
         : mine
           ? renderQuestion(m.text)
           : m.memoryId && !saved ? renderReply("Lembrança removida.", sources)
-            : savedReply(m, sources)) +
+            : savedReply(m, sources, previous)) +
     "</div>" +
     imageMarkup(m) +
     videoMarkup(m) +
@@ -1340,7 +1344,7 @@ function chat() {
   return (
     '<div class="chat-frame"><div class="messages" tabindex="0" role="region" aria-label="Conversa">' +
     (list.length
-      ? list.map((m) => msgView(m, pending === m, m === pending ? recover : "")).join("")
+      ? list.map((m, i) => msgView(m, pending === m, m === pending ? recover : "", list[i-1])).join("")
       : '<div class="empty-start"><div id="welcome-pet" aria-hidden="true">' +
         welcomePet() + '</div>' +
         "<h2>Por onde começamos?</h2><p>Escreva uma pergunta ou abra um roteiro da biblioteca.</p>" +
@@ -1508,6 +1512,7 @@ function render(panelOnly = false) {
       "</div>",
     changed,
   );
+  watchPhotos(main, page === "chat" && db.pref("search-mode", "auto") !== "off");
   if (page==="personalizacao") mountMascots($("#pet-studio"));
   if (panelOnly === true) return;
   attachPreviews(main, (key) => db.own("msg", key));
@@ -3308,6 +3313,9 @@ async function dispatch(act, key = "", target) {
     case "message-more":
       messageActions(key);
       break;
+    case "answer-visual":
+      showVisual(target, show);
+      break;
     case "answer-sources": {
       const message = db.own("msg", key);
       if (message?.thread !== cid) break;
@@ -3462,6 +3470,7 @@ async function dispatch(act, key = "", target) {
           field,
           act === "privacy-memory" ? allow : allow ? "auto" : "off",
         );
+        if (act === "privacy-web") watchPhotos(main, page === "chat" && allow);
         target.setAttribute("aria-checked", String(allow));
         target.classList.toggle("on", allow);
       } finally {
