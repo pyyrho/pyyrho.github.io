@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.revolutx.android",
+      "sha256_cert_fingerprints": [
+        "DC:53:A8:AB:B8:63:B1:82:48:2A:7F:3C:97:30:61:7C:6C:AF:91:F6:40:2A:40:D3:CC:78:A0:57:1E:37:37:DA"
+      ]
+    }
+  }
+]

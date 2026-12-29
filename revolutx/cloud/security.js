@@ -1,3 +1,4 @@
+import {clearPasskeys} from "./passkeys.js";
 import { codeEmail } from "./code-email.js";
 import { mailReady, sendMail } from "./gmail.js";
 import { ServiceError, Billing, canBill, checkPrices } from "./billing.js";
@@ -184,6 +185,7 @@ async function recover(a, form) {
   if (!match || !personOf(sql)?.verifier || personOf(sql).email !== form.email)
     fail(400, "code", "E-mail ou código inválido ou expirado.");
   const code = await replacePassword(a, form.password);
+  clearPasskeys(sql);
   return Response.json({ ok: true, code });
 }
 
@@ -222,6 +224,8 @@ function purge(a) {
   const tables = [
     "sessions",
     "google_sessions",
+    "passkeys",
+    "passkey_pending",
     "credentials_window",
     "records",
     "profile",

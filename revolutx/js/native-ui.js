@@ -1,6 +1,7 @@
 import { esc } from "./icons.js";
 import { googleClient, resetRequest, hasLoginMail } from "./hosting.js";
-let gis, unmountGoogle, startingAndroid = false, lastLaunch = -Infinity;
+import {embeddedBrowser, supportsKeys} from "./passkeys.js";
+let gis, startingAndroid = false, lastLaunch = -Infinity;
 export function authForm(register) {
   return `<form id="auth-form" class="native-form" data-method="${register ? "register" : "login"}">
     <input name="email" aria-label="E-mail" placeholder="E-mail" type="email" autocomplete="email" inputmode="email" enterkeyhint="next" maxlength="254" required>
@@ -14,7 +15,10 @@ export function authForm(register) {
   <p id="auth-result" role="status" class="error"></p>
   <div class="login-options">
     <div class="login-rule">ou</div>
-    <div id="google-entry"></div>
+  </div>
+  <div id="google-entry"></div>
+  <div class="login-options">
+    ${!register && supportsKeys()?'<button type="button" data-act="passkey-login" class="rx-passkey"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="9" r="4"/><path d="M1 20c0-6 12-6 12 0m6-7v8m0-3h3"/><circle cx="19" cy="10" r="3"/></svg>Usar chave de acesso</button>':""}
     <button type="button" class="textlink" data-act="${register ? "auth-login" : "auth-register"}">${register ? "Já tenho conta" : "Criar conta"}</button>
   </div>
   <div class="password-options" hidden>
@@ -33,8 +37,7 @@ export function resetLoginPanel(dialog) {
   form.reset();
   form.elements.email.value = "";
   loginStep(form, false, false);
-  const button = dialog.querySelector("#google-entry .rx-gsi-ready");
-  return !!button && activeGoogle?.reusable?.(button) === true;
+  return true;
 }
 export function loginStep(form, second, focus = true) {
   const panel = form.parentElement;
@@ -49,7 +52,7 @@ export function loginStep(form, second, focus = true) {
   form.querySelector(".rx-secret").hidden = !second;
   form.querySelector("#auth-button").textContent = !second ? "Continuar" :
     (form.dataset.method === "register" ? "Criar conta" : "Entrar");
-  panel.querySelector(".login-options").hidden = second;
+  panel.querySelectorAll(".login-options,#google-entry").forEach(el=>el.hidden=second);
   panel.querySelector(".password-options").hidden = !second;
   if (focus) (second ? input : form.elements.email).focus();
 }
@@ -81,10 +84,12 @@ export async function androidGoogle(onCredential, report, valid = () => true, re
     if (nativeAttempt === attempt) nativeAttempt = null;
   }
 }
-// Explicit recovery action for devices without a usable Google provider.
+// Start the Android login in the system browser, preserving the draft.
 export async function androidBrowserGoogle(...args) {
-  if (nativeAttempt || startingAndroid || returning?.busy ||
-      (returning && performance.now() - lastLaunch < 1500)) return;
+  if (nativeAttempt || startingAndroid || returning?.busy || (returning && performance.now() - lastLaunch < 1500)) {
+    if (args[3]) args[1]?.("");
+    return;
+  }
   startingAndroid = true;
   try {
     await prepareGoogle(...args);
@@ -184,11 +189,11 @@ export async function returnGoogle(code, resume) {
     });
     if (returning !== flow || !flow.valid()) return;
     cancelGoogle();
-    if (!data.credential) throw Error();
+    if (!data.credential) return flow.report("O Google não confirmou a conta. Tente de novo.");
     await flow.onCredential(data.credential);
   } catch {
     flow.busy = false;
-    if (flow.valid())
+    if (returning === flow && flow.valid())
       flow.report("Não foi possível voltar do Google. Tente entrar de novo.");
   }
 }
@@ -204,7 +209,7 @@ function loadGoogle() {
         gis = null;
         reject(Error("O Google não respondeu. Tente novamente."));
       };
-      const timer = setTimeout(fail, 10000);
+      const timer = setTimeout(fail, 6500);
       script.src = "https://accounts.google.com/gsi/client";
       script.async = true;
       script.onerror = fail;
@@ -220,7 +225,7 @@ function loadGoogle() {
 // Start only the script download for guests. Account selection still requires
 // an explicit action in the sign-in dialog.
 export function warmGoogle() {
-  if (!window.RxAndroid && googleClient()) void loadGoogle().catch(() => {});
+  if (!window.RxAndroid && !embeddedBrowser() && googleClient()) void loadGoogle().catch(() => {});
 }
 
 function googleAccessLink() {
@@ -246,253 +251,266 @@ function immediateGoogleOption() {
   return link;
 }
 
-export async function mountGoogle(
-  target,
-  onCredential,
-  fallback = true,
-  nonce = "",
-) {
-  if (!target?.isConnected) return;
-  unmountGoogle?.();
-  if (!googleClient()) {
-    target.textContent = "Google indisponível. Entre com o e-mail da conta.";
+// A window owns its GIS control. Moving a live iframe between containers
+// navigates it again, so leave the login slot attached across other sheets.
+export function dialogContents(body, markup, keepGoogle) {
+  const existing = keepGoogle && body.querySelector(":scope > #google-entry");
+  if (!existing) {
+    body.innerHTML = markup;
     return;
   }
-  const status = document.createElement("p"),
-    slot = document.createElement("div");
-  slot.className = "rx-gsi-slot";
-  status.className = "google-feedback";
-  status.setAttribute("role", "status");
-  target.replaceChildren(slot, status);
-  if (window.RxAndroid) {
-    const button = immediateGoogleOption();
-    button.href = "#";
-    const alternate = document.createElement("button");
-    alternate.type = "button";
-    alternate.className = "textlink";
-    alternate.hidden = true;
-    alternate.textContent = "Continuar em aba segura";
-    const valid = () => target.isConnected && !!target.closest("dialog")?.open &&
-      !target.closest("[hidden]");
-    const report = (text, recover) => {
-      status.textContent = text;
-      if (recover) alternate.hidden = false;
-    };
-    button.onclick = (e) => {
-      e.preventDefault();
-      void androidGoogle(onCredential, report, valid);
-    };
-    alternate.onclick = () => void androidBrowserGoogle(onCredential, report, valid);
-    slot.append(button);
-    target.append(alternate);
-    return;
-  }
-  if (fallback && target.closest("dialog")) {
-    const help = document.createElement("details"),
-      summary = document.createElement("summary"),
-      link = googleAccessLink();
-    help.className = "google-recovery";
-    help.hidden = true;
-    summary.textContent = "Problemas com o Google?";
-    link.textContent = "Acessar em tela inteira";
-    help.append(summary, link);
-    target.append(help);
-  }
-  // Reserve the final button space, even when the SDK is cached. Only the
-  // official control can receive a click or initiate a web login.
-  const pending = immediateGoogleOption();
-  pending.removeAttribute("href");
-  pending.onclick = null;
-  pending.inert = true;
-  pending.classList.add("rx-google-loading");
-  pending.setAttribute("aria-label", "Carregando acesso pelo Google");
-  slot.setAttribute("aria-busy", "true");
-  slot.append(pending);
-  let timer, resizeTimer, swapTimer, stopped = false, busy = false, choosing = false, generation = 0,
-    observer, insertion,
-    width = 0;
-  const dialog = target.closest("dialog");
-  // A queued close event may arrive after the same dialog has reopened.
-  const onClose = () => {
-    if (!target.isConnected || (!dialog.open && !attempt.reusable(slot.querySelector(".rx-gsi-ready")))) reset();
-  };
-  const reset = () => {
-    stopped = true;
-    if (unmountGoogle === reset) unmountGoogle = null;
-    clearTimeout(swapTimer);
-    clearTimeout(timer);
-    clearTimeout(resizeTimer);
-    generation++;
-    observer?.disconnect();
-    insertion?.disconnect();
-    dialog?.removeEventListener("close", onClose);
-    if (activeGoogle === attempt) activeGoogle = null;
-  };
-  const theme = document.documentElement.dataset.theme;
-  const client = googleClient();
-  const attempt = {
-    reusable(button) {
-      return target.id === "google-entry" && dialog && !nonce && !stopped && !busy &&
-        !choosing && target.isConnected && button?.parentNode === slot &&
-        theme === document.documentElement.dataset.theme && client === googleClient() &&
-        !status.textContent && !slot.querySelector(".rx-gsi-pending");
-    },
-    async complete(credential) {
-      if (busy || stopped || !credential || !target.isConnected || (dialog && !dialog.open) ||
-          target.closest("[hidden]")) return;
-      busy = true;
-      choosing = false;
-      slot.inert = true;
-      clearTimeout(timer);
-      status.textContent = "Conectando sua conta…";
-      try {
-        await onCredential(credential);
-      } finally {
-        busy = false;
-        slot.inert = false;
-        status.textContent = "";
-      }
-    },
-  };
-  unmountGoogle = reset;
-  dialog?.addEventListener("close", onClose);
-  try {
-    if (!window.google?.accounts?.id) {
-      if (!slot.firstChild)
-        status.textContent = "Carregando acesso pelo Google…";
-      await loadGoogle();
-    }
-    if (stopped || !target.isConnected || (dialog && !dialog.open)) return reset();
-    activeGoogle = attempt;
-    if (configuredId !== googleClient() + nonce) {
-      google.accounts.id.initialize({
-        client_id: googleClient(),
-        ...(nonce ? { nonce } : {}),
-        callback: (r) => activeGoogle?.complete(r.credential),
-        use_fedcm_for_button: true,
-        use_fedcm_for_prompt: true,
-        button_auto_select: false,
-        auto_select: false,
-        itp_support: true,
-      });
-      configuredId = googleClient() + nonce;
-    }
-    const draw = () => {
-      if (!target.isConnected) {
-        reset();
-        return;
-      }
-      if (busy || choosing || stopped || (dialog && !dialog.open)) return;
-      const available = Math.min(400, Math.floor(target.clientWidth));
-      // A keyboard or scrollbar can resize the container during a tap.
-      if (!available || (width && available >= width - 6 && available - width < 64)) return;
-      width = available;
-      const revision = ++generation;
-      // Keep the visible button until the official replacement has laid out.
-      slot.querySelector(".rx-gsi-pending")?.remove();
-      const next = document.createElement("div");
-      insertion?.disconnect();
-      next.className = "rx-gsi-pending";
-      next.style.width = available + "px";
-      next.inert = true;
-      slot.append(next);
-      google.accounts.id.renderButton(next, {
-        type: available < 200 ? "icon" : "standard",
-        theme:
-          document.documentElement.dataset.theme === "dark"
-            ? "filled_black"
-            : "outline",
-        shape: "pill",
-        size: "large",
-        ...(available >= 200 ? { width: available } : {}),
-        text: "continue_with",
-        locale: "pt_BR",
-        click_listener: () => {
-          if (stopped || busy) return;
-          choosing = true;
-          status.textContent = "Escolha sua conta Google para continuar.";
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            choosing = false;
-            if (target.isConnected) {
-              status.textContent = "Tente de novo ou entre com e-mail.";
-              const help = target.querySelector(".google-recovery");
-              if (help) help.hidden = false;
-            }
-          }, 20000);
-        },
-      });
-      const swap = () => {
-        if (stopped || revision !== generation || !next.isConnected) return;
-        clearTimeout(swapTimer);
-        if (choosing || busy) { next.remove(); width = 0; return; }
-        if (!next.firstElementChild) {
-          next.remove();
-          if (!slot.querySelector(".rx-gsi-ready")) failed();
-          return;
-        }
-        insertion?.disconnect();
-        slot.removeAttribute("aria-busy");
-        next.inert = false;
-        next.className = "rx-gsi-ready";
-        for (const child of Array.from(slot.children)) if (child !== next) child.remove();
-      };
-      // GIS can insert its iframe after renderButton returns. Keep the
-      // placeholder (or the previous live button) until the new one loads.
-      function watch() {
-        if (revision !== generation || stopped || !next.firstElementChild) return;
-        const iframe = next.querySelector("iframe");
-        if (!iframe && !next.querySelector("button,[role=button]")) return;
-        insertion.disconnect();
-        const ready = () => requestAnimationFrame(() => requestAnimationFrame(swap));
-        if (iframe) iframe.addEventListener("load", ready, {once:true});
-        else ready();
-      }
-      insertion = new MutationObserver(watch);
-      insertion.observe(next, {childList:true, subtree:true});
-      clearTimeout(swapTimer);
-      swapTimer = setTimeout(() => {
-        if (!next.isConnected || stopped || revision !== generation) return;
-        insertion.disconnect();
-        next.remove();
-        if (!slot.querySelector(".rx-gsi-ready")) failed();
-      }, 10000);
-      watch();
-    };
-    status.textContent = "";
-    draw();
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(() => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-          try { draw(); } catch { failed(); }
-        }, 180);
-      });
-      observer.observe(target);
-    }
-  } catch {
-    failed();
-  }
-  function failed() {
-    if (stopped || !target.isConnected) return;
-    reset();
-    slot.removeAttribute("aria-busy");
-    slot.replaceChildren();
-    // Full-page login is available only via the explicit recovery link.
-    const help = target.querySelector(".google-recovery");
-    if (help) help.hidden = false;
-    status.textContent = "Não foi possível carregar o Google. ";
-    const again = document.createElement("button");
-    again.className = "textlink";
-    again.type = "button";
-    again.textContent = "Tentar novamente";
-    again.onclick = () => {
-      reset();
-      void mountGoogle(target, onCredential, fallback, nonce);
-    };
-    status.append(again);
+  const next = document.createElement("template");
+  next.innerHTML = markup;
+  const marker = next.content.querySelector("#google-entry");
+  existing.hidden = !marker;
+  for (const node of [...body.childNodes]) if (node !== existing) node.remove();
+  let before = true;
+  for (const node of [...next.content.childNodes]) {
+    if (node === marker) { before = false; continue; }
+    body.insertBefore(node,before ? existing : null);
   }
 }
+
+const panels = new WeakMap();
+function embeddedEntry(slot,status) {
+  const a=immediateGoogleOption();
+  const android=/Android/i.test(navigator.userAgent);
+  const url=new URL("./google-access.html?open=1",location.href);
+  // The in-app browser may forbid leaving the app. Never forward a session,
+  // a draft, the account's e-mail or a return URL from the page.
+  a.href=android?`intent://${url.host}${url.pathname}?open=1#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(url.href)};end`:url.href;
+  if(!android) {a.target="_blank";a.rel="noopener noreferrer"}
+  a.onclick=()=>{
+    status.textContent="Se o navegador não abrir, use o menu ⋯ e escolha “Abrir no navegador”. Você também pode entrar por e-mail aqui.";
+  };
+  slot.append(a);
+}
+
+export async function mountGoogle(target,onCredential,fallback=true,nonce="",offerPrompt=false) {
+  if(!target?.isConnected)return;
+  const dialog=target.closest("dialog");
+  const client=googleClient();
+  const stored=panels.get(target);
+  if(stored && stored.client===client && stored.nonce===nonce){
+    stored.activate(onCredential);
+    return;
+  }
+  stored?.destroy();
+  if(!client){
+    target.textContent="Google indisponível. Entre com o e-mail da conta.";
+    return;
+  }
+  const status=document.createElement("p"),slot=document.createElement("div");
+  slot.className="rx-gsi-slot";
+  status.className="google-feedback";
+  status.setAttribute("role","status");
+  target.replaceChildren(slot,status);
+  const valid=()=>target.isConnected && !target.closest("[hidden]") && (!dialog || dialog.open);
+  if(window.RxAndroid){
+    const button=immediateGoogleOption();
+    button.href="#";
+    button.onclick=e=>{
+      e.preventDefault();
+      if(valid())void androidBrowserGoogle(onCredential,text=>status.textContent=text,valid);
+    };
+    slot.append(button);
+    return;
+  }
+  if(embeddedBrowser()) {
+    if(dialog && fallback)embeddedEntry(slot,status);
+    else{
+      slot.remove();
+      status.textContent="O Google precisa do navegador do aparelho. No menu ⋯, escolha “Abrir no navegador” ou use o e-mail no RevolutX.";
+    }
+    return;
+  }
+  const pending=immediateGoogleOption();
+  if(dialog && fallback) pending.href="./google-access.html?open=1";
+  else {
+    pending.removeAttribute("href");
+    pending.onclick=null;
+    pending.inert=true;
+    pending.setAttribute("aria-hidden","true");
+  }
+  pending.classList.add("rx-google-loading");
+  slot.append(pending);
+  const cache=new Map();
+  const login=dialog && target.id==="google-entry";
+  let sdk=false, stopped=false, busy=false, timer, resize, themeWatch, chosen=false;
+  let callback=onCredential, selected="", lastWidth=0;
+  function close(){
+    if(dialog?.open && target.isConnected && !target.hidden)return;
+    chosen=false;
+    clearTimeout(timer);
+    status.replaceChildren();
+    if(activeGoogle===panel)activeGoogle=null;
+    if(!login || !target.isConnected)destroy();
+  }
+  function destroy(){
+    stopped=true;
+    dialog?.removeEventListener("close",close);
+    clearTimeout(timer);
+    themeWatch?.disconnect();
+    resize?.disconnect();
+    for(const b of cache.values())b.stop();
+    cache.clear();
+    panels.delete(target);
+    if(activeGoogle===panel)activeGoogle=null;
+  }
+  function failed(){
+    if(stopped || !target.isConnected)return;
+    destroy();
+    const retry=immediateGoogleOption();
+    if(dialog && fallback)retry.href="./google-access.html?open=1";
+    else {
+      retry.href="#";
+      retry.onclick=e=>{ e.preventDefault();void mountGoogle(target,callback,fallback,nonce,offerPrompt); };
+    }
+    slot.replaceChildren(retry);
+    slot.removeAttribute("aria-busy");
+    status.textContent=dialog && fallback ? "Toque para continuar pelo navegador." : "O Google não respondeu. Toque para tentar de novo.";
+  }
+  const panel={
+    client,nonce,destroy,
+    activate(fn) {
+      callback=fn;
+      chosen=false;
+      clearTimeout(timer);
+      status.replaceChildren();
+      activeGoogle=panel;
+      draw();
+    },
+    async complete(token){
+      if(!chosen || stopped || !valid() || busy || !token || activeGoogle!==panel)return;
+      chosen=false;
+      busy=true;
+      clearTimeout(timer);
+      slot.inert=true;
+      try { await callback(token); }
+      finally { slot.inert=false;busy=false;draw(); }
+    }
+  };
+  panels.set(target,panel);
+  dialog?.addEventListener("close",close);
+  panel.activate(onCredential);
+
+  function display() {
+    const actual=cache.get(selected);
+    const ready=!!actual?.ready;
+    for(const [key,item] of cache){
+      const visible=key===selected && ready;
+      item.node.inert=!visible;
+      item.node.className=visible?"rx-gsi-ready":"rx-gsi-pending";
+    }
+    pending.hidden=ready;
+    slot.setAttribute("aria-busy",String(!ready));
+  }
+  function render(key,dark,width) {
+    if(cache.has(key))return;
+    const node=document.createElement("div");
+    node.className="rx-gsi-pending";
+    node.inert=true;
+    node.style.width=width+"px";
+    slot.append(node);
+    let frame,watchdog;
+    const observer=new MutationObserver(watch);
+    const item={node,ready:false,stop(){clearTimeout(watchdog);observer.disconnect();node.remove()}};
+    cache.set(key,item);
+    function loaded(){
+      if(stopped || cache.get(key)!==item || item.ready)return;
+      clearTimeout(watchdog);
+      observer.disconnect();
+      item.ready=true;
+      display();
+    }
+    function watch(){
+      if(stopped || item.ready)return;
+      const iframe=node.querySelector("iframe");
+      if(iframe && iframe!==frame){
+        frame=iframe;
+        iframe.addEventListener("load",loaded,{once:true});
+      }
+      // GIS may render an immediately usable HTML button alongside a
+      // zero-size iframe. The latter must not block a slow connection.
+      if(node.querySelector("button,[role=button]")) loaded();
+    }
+    observer.observe(node,{childList:true,subtree:true});
+    watchdog=setTimeout(()=>{
+      if(!item.ready && !stopped){
+        item.stop();
+        cache.delete(key);
+        if(selected===key)failed();
+      }
+    },10000);
+    google.accounts.id.renderButton(node,{
+      type:width<200?"icon":"standard",theme:dark?"filled_black":"outline",shape:"pill",size:"large",
+      ...(width>=200?{width}:{}),text:"continue_with",locale:"pt_BR",
+      click_listener:()=>{
+        if(busy || stopped || !valid() || key!==selected || activeGoogle!==panel)return;
+        chosen=true;
+        status.replaceChildren();
+        clearTimeout(timer);
+        timer=setTimeout(()=>{
+          if(chosen && valid() && !busy){
+            status.textContent="Se a janela não abriu, toque no Google novamente ou use o e-mail.";
+          }
+        },45000);
+      },
+    });
+    watch();
+  }
+
+  function draw(){
+    if(stopped)return;
+    if(!target.isConnected)return destroy();
+    if(!sdk || !valid() || busy)return;
+    const available=Math.min(400,Math.floor(target.clientWidth));
+    if(!available)return;
+    // Ignore keyboard, transient scrollbar and fractional-pixel fluctuations.
+    // Re-fit after a real size change, such as an orientation change.
+    const width=lastWidth && available>=lastWidth && available-lastWidth<16 ? lastWidth :
+      available<200 ? 40 : Math.floor(available/4)*4;
+    const dark=document.documentElement.dataset.theme==="dark";
+    if(width!==lastWidth){
+      for(const b of cache.values())b.stop();
+      cache.clear();
+      lastWidth=width;
+    }
+    selected=dark?"dark":"light";
+    slot.style.setProperty("--gsi-width",width+"px");
+    try{
+      render(selected,dark,width);
+      // Cache both official themes inside the same slot. Only one receives input.
+      if(login)render(dark?"light":"dark",!dark,width);
+      display();
+    }catch{failed()}
+  }
+  try{
+    if(!window.google?.accounts?.id)await loadGoogle();
+    if(stopped || !target.isConnected)return destroy();
+    if(configuredId!==client+nonce){
+      google.accounts.id.initialize({
+        client_id:client,...(nonce?{nonce}:{}),
+        callback:r=>activeGoogle?.complete(r.credential),
+        use_fedcm_for_button:true,use_fedcm_for_prompt:true,button_auto_select:false,auto_select:false,itp_support:true,
+      });
+      configuredId=client+nonce;
+    }
+    sdk=true;
+    themeWatch=new MutationObserver(draw);
+    themeWatch.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+    if(globalThis.ResizeObserver){
+      resize=new ResizeObserver(draw);
+      resize.observe(target);
+    }
+    draw();
+    if(!dialog && offerPrompt && !stopped && valid() && google.accounts.id.prompt){
+      chosen=true;
+      try{google.accounts.id.prompt()}catch{}
+    }
+  }catch{failed()}
+}
+
 
 export function videoForm() {
   return '<form id="video-form" class="native-form"><label>Descreva a cena<textarea name="prompt" minlength="1" maxlength="1500" rows="4" placeholder="O que acontece? Como a câmera se move?" required></textarea></label><label>Formato<select name="aspect"><option value="16:9">Horizontal</option><option value="9:16">Vertical</option></select></label><small>Clipe de 4 segundos. Você pode acompanhar o pedido nesta conversa.</small><button class="primary">Gerar vídeo</button></form>';

@@ -30,8 +30,8 @@ final class StudioControls {
   private String page = "";
   private Dialog auth;
   private TextView error;
-  private Button submit, oauth, browser;
-  private boolean busy, passThroughGoogle;
+  private Button submit, oauth, passkey;
+  private boolean busy, choosingIdentity;
   private final SharedPreferences prefs;
 
   StudioControls(StudioActivity activity, FrameLayout parent) {
@@ -302,7 +302,7 @@ final class StudioControls {
     close.setBackground(ripple(fill, 0, 24));
     close.setPadding(dp(12), dp(12), dp(12), dp(12));
     close.setOnClickListener(v -> {
-      if (dialog != auth || !busy || (oauth != null && passThroughGoogle)) dialog.cancel();
+      if (dialog != auth || !busy || choosingIdentity) dialog.cancel();
     });
     row.addView(close, dp(44), dp(44));
     row(card, row, 0);
@@ -427,24 +427,34 @@ final class StudioControls {
             a.getSystemService(android.view.inputmethod.InputMethodManager.class);
         keyboard.hideSoftInputFromWindow(email.getWindowToken(), 0);
         email.clearFocus();
-        passThroughGoogle = true;
+        choosingIdentity = true;
         busy = true;
         submit.setEnabled(false);
         oauth.setEnabled(false);
         error.setVisibility(View.GONE);
-        a.send("beginGoogle");
-      });
-      row(providers, oauth, 14);
-      browser = button("Continuar em aba segura", fill, ink, 0);
-      browser.setVisibility(View.GONE);
-      browser.setOnClickListener(v -> {
-        if (busy || auth != panel) return;
-        tap(v);
+        if (passkey != null) passkey.setEnabled(false);
         a.send("browserGoogle");
       });
-      row(providers, browser, 6);
-      row(card, providers, 0);
+      row(providers, oauth, 14);
     }
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+      passkey = button("Usar chave de acesso", fill, ink, line);
+      passkey.setOnClickListener(v -> {
+        if (busy || auth != panel) return;
+        tap(v);
+        a.getSystemService(android.view.inputmethod.InputMethodManager.class)
+            .hideSoftInputFromWindow(email.getWindowToken(), 0);
+        email.clearFocus();
+        busy = choosingIdentity = true;
+        submit.setEnabled(false);
+        if (oauth != null) oauth.setEnabled(false);
+        passkey.setEnabled(false);
+        error.setVisibility(View.GONE);
+        a.send("passkeyLogin");
+      });
+      row(providers, passkey, 9);
+    }
+    row(card, providers, 0);
     Button change = button("", Color.TRANSPARENT, accent, 0);
     row(card, change, 4);
     Runnable step = () -> {
@@ -454,6 +464,7 @@ final class StudioControls {
       submit.setTag(submit.getText());
       change.setText(second ? "Voltar" : signup[0] ? "Já tenho conta" : "Criar conta");
       providers.setVisibility(second ? View.GONE : View.VISIBLE);
+      if (passkey != null) passkey.setVisibility(signup[0] ? View.GONE : View.VISIBLE);
       emailCode.setTag(second && !signup[0]);
       emailCode.setVisibility(second && !signup[0] && emailCode.isEnabled() ? View.VISIBLE : View.GONE);
       forgot.setVisibility(second && !signup[0] ? View.VISIBLE : View.GONE);
@@ -527,15 +538,9 @@ final class StudioControls {
     auth.show();
   }
 
-  void googleFallback(String message) {
-    if (auth == null || !auth.isShowing() || browser == null) return;
-    error(message);
-    browser.setVisibility(View.VISIBLE);
-  }
-
   void error(String message) {
     busy = false;
-    passThroughGoogle = false;
+    choosingIdentity = false;
     if (auth == null || !auth.isShowing()) {
       if (!message.isEmpty()) a.toast(message);
       return;
@@ -544,6 +549,7 @@ final class StudioControls {
     submit.setText((CharSequence) submit.getTag());
     auth.setCancelable(true);
     if (oauth != null) oauth.setEnabled(true);
+    if (passkey != null) passkey.setEnabled(true);
     error.setText(message);
     error.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
   }
@@ -551,12 +557,12 @@ final class StudioControls {
   void dismissLogin() {
     if (auth != null) auth.dismiss();
     auth = null;
-    passThroughGoogle = false;
+    choosingIdentity = false;
     error = null;
     submit = null;
     busy = false;
     oauth = null;
-    browser = null;
+    passkey = null;
     emailCode = null;
   }
 

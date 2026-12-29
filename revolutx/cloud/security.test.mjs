@@ -1076,3 +1076,36 @@ test("pedidos simultâneos de recuperação enviam um único código e o Resend 
     assert.ok(html.includes('src="cid:' + logo.content_id + '"'));
   }
 });
+
+test("chaves de acesso exigem sessão recente, confirmação do usuário e desafio único", async (t) => {
+  const { call, accounts, env } = fixture(t);
+  const id = "5a".repeat(32);
+  env.ACCOUNTS.idFromName = name => name.startsWith("native:") ? id : name;
+  env.ACCOUNTS.idFromString = key => { assert.equal(key, id); return key };
+  const { token } = await call("auth/register", {email, password});
+  await call("passkeys", {action:"start"}, undefined, 401);
+  const manage = (action,fields={},status=200) => call("passkeys", {action,...fields}, token, status);
+  assert.deepEqual(await manage("list"), {keys:[]});
+  const creation=await manage("start");
+  assert.equal(creation.rp.id, "pyyrho.github.io");
+  assert.equal(creation.authenticatorSelection.residentKey, "required");
+  assert.equal(creation.authenticatorSelection.userVerification, "required");
+  assert.equal(Buffer.from(creation.user.id,"base64url").length,48);
+  const sql=accounts.get(id).ctx.storage.sql;
+  await manage("finish", {response:{}},400);
+  assert.equal(sql.exec("SELECT * FROM passkey_pending").toArray().length,0);
+  const options=await call("auth/passkey-options", {});
+  assert.equal(options.rpId,creation.rp.id);
+  assert.equal(options.userVerification,"required");
+  assert.notEqual(options.challenge,creation.challenge);
+  const response={id:"abc",rawId:"abc",type:"public-key",response:{userHandle:creation.user.id}};
+  await call("auth/passkey",{response,challenge:options.challenge},undefined,400);
+  const tickets=[...accounts.entries()].find(([name])=>name.startsWith("webauthn:"))[1];
+  assert.equal(tickets.ctx.storage.sql.exec("SELECT * FROM tickets").toArray().length,0);
+  await call("auth/passkey",{response,challenge:options.challenge},undefined,400);
+  assert.equal(sql.exec("SELECT * FROM sessions").toArray().length,1);
+  sql.exec("UPDATE sessions SET created=?",Date.now()-310000);
+  await manage("start",{},403);
+  await manage("remove",{id:"abc"},403);
+  assert.deepEqual(await manage("list"), {keys:[]});
+});

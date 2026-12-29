@@ -261,11 +261,11 @@ public final class StudioActivity extends Activity {
     }
   }
 
-  // An explicit recovery tap keeps the studio, login and draft underneath.
+  // The system browser keeps the studio, login and draft underneath.
   // No token or e-mail goes into the URL, only the short-lived challenge.
   private void googleTab(String challenge) {
     if (!challenge.matches("[a-f0-9]{64}")) return;
-    String target = START + "google-access.html?rx=13.9&app=android#android=" + challenge;
+    String target = START + "google-access.html?rx=13.10&app=android#android=" + challenge;
     try {
       int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
       new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)
@@ -287,6 +287,22 @@ public final class StudioActivity extends Activity {
     CancellationSignal old = signingIn;
     signingIn = null;
     if (old != null) old.cancel();
+  }
+
+  private void usePasskey(String id, boolean create, String options) {
+    if (!id.matches("[0-9]{1,16}")) return;
+    if (!visible || !ready() || signingIn != null) {
+      send("passkeyResult", "id", id, "state", "unavailable");
+      return;
+    }
+    WebMessagePort source = channel;
+    CancellationSignal request = new CancellationSignal();
+    signingIn = request;
+    Passkeys.run(this, create, options, request, (state, response) -> {
+      if (source != channel || signingIn != request || isDestroyed() || isFinishing()) return;
+      signingIn = null;
+      send("passkeyResult", "id", id, "state", state, "credential", response);
+    });
   }
 
   private void chooseGoogle(String id) {
@@ -673,8 +689,7 @@ public final class StudioActivity extends Activity {
         controls.dismissLogin();
         break;
       case "loginError":
-        if (msg.optBoolean("browser")) controls.googleFallback(msg.optString("message"));
-        else controls.error(msg.optString("message"));
+        controls.error(msg.optString("message"));
         break;
       case "recordVoice":
         recordVoice(msg.optString("id"));
@@ -686,6 +701,9 @@ public final class StudioActivity extends Activity {
           else cancelVoice();
         }
         break;
+      case "usePasskey":
+        usePasskey(msg.optString("id"), msg.optBoolean("create"), msg.optString("options"));
+        break;
       case "chooseGoogle":
         chooseGoogle(msg.optString("id"));
         break;
@@ -693,6 +711,8 @@ public final class StudioActivity extends Activity {
         cancelIdentity();
         break;
       case "google":
+        // A browser dismissal must leave the same login panel usable.
+        controls.error("");
         googleTab(msg.optString("challenge"));
         break;
       case "downloadApk":

@@ -325,6 +325,7 @@ async function* streamParts(response) {
     reader.releaseLock();
   }
 }
+import { managePasskeys, verifyPasskey } from "./passkeys.js";
 import { androidTicket, sweepTickets } from "./android-login.js";
 export class RevolutxAccount {
   constructor(ctx, env) {
@@ -389,6 +390,7 @@ export class RevolutxAccount {
       if (path.startsWith("/private/"))
         return await directoryCall(this, path.slice(9), request);
       guardAccount(this, path);
+      if (path === "/passkey-login") return await verifyPasskey(sql,await request.json());
       if (
         [
           "/api/auth/login",
@@ -408,6 +410,8 @@ export class RevolutxAccount {
           request.headers.get("X-Session"),
           path === "/api/auth/logout",
         );
+      if (path === "/api/passkeys") return await managePasskeys(this,sessionHash,
+        request.headers.get("X-Native-Id"),await request.json().catch(()=>null));
       if (path === "/api/auth/logout") return Response.json({ ok: true });
       if (path === "/api/project-reply") {
         if (!request.headers.has("X-Session"))

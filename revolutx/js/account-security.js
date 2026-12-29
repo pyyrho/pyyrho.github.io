@@ -1,3 +1,4 @@
+import {supportsKeys, keyPanel} from "./passkeys.js";
 import { esc } from "./icons.js";
 import {
   securityRequest,
@@ -302,6 +303,7 @@ export async function securityPanel(show, signin, deleted, changed) {
             "Vincule seus acessos para usar o mesmo plano e histórico nos dois métodos.",
           )
         : "") +
+      (supportsKeys() ? ordinary("Chaves de acesso", "keys") : "") +
       (link ? ordinary("Vincular ao Google", "link-accounts") : "") +
       (info.google && info.collision
         ? ""
@@ -343,6 +345,10 @@ export async function securityPanel(show, signin, deleted, changed) {
     e.stopPropagation();
     e.preventDefault();
     const act = target.dataset.act;
+    if (act === "keys") {
+      void keyPanel(show,()=>securityPanel(show,signin,deleted,changed));
+      return;
+    }
     if (act === "link-accounts") {
       show(
         "Vincular ao Google",

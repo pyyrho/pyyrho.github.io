@@ -5,6 +5,7 @@ import {
   resetRequest,
 } from "./hosting.js";
 import { mountGoogle } from "./native-ui.js";
+document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme:light)").matches?"light":"dark";
 const challenge = location.hash.match(/^#android=([a-f0-9]{64})$/)?.[1];
 const android =
   !!challenge ||
@@ -121,5 +122,6 @@ else {
     },
     !challenge,
     challenge,
+    !!challenge || new URLSearchParams(location.search).get("open")==="1",
   );
 }

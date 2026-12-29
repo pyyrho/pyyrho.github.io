@@ -17,7 +17,7 @@
   min-height: 40px;
   overflow: clip;
   max-width: 100%;
-  border-radius: 6px;
+  border-radius: 22px;
 }
 :is(#google-entry, #rx-link-google, #rx-check-google, #rx-reset-google) .google-direct {
   display: grid;
@@ -700,12 +700,44 @@
 
 .rx-google-loading{display:grid;place-items:center;min-height:44px;width:100%;font-size:.85rem;color:var(--muted)}
 #google-entry .rx-gsi-slot .google-direct.rx-google-loading {
-  border-radius:24px;pointer-events:none;min-height:40px;height:40px;
+  border-radius:24px;min-height:40px;height:40px;
   border-color:#dadce0;letter-spacing:.25px;place-items:center;
 }
 :root[data-theme="dark"] #google-entry .rx-gsi-slot .google-direct.rx-google-loading {
   color:#fff;background:#202124;border-color:#202124
 }
-.rx-gsi-slot .rx-gsi-ready {line-height:0}
 .rx-gsi-slot .rx-gsi-ready iframe {vertical-align:middle}
 .google-page main p a {color:var(--text);font-weight:700}
+
+/* Keep the provider's 40px pill in a stable row across theme changes. */
+#google-entry[hidden], .rx-gsi-slot [hidden] {display:none!important}
+#google-entry > .rx-gsi-slot, .rx-gsi-slot {
+  position:relative;display:flex;justify-content:center;align-items:center;
+  height:44px;min-height:44px;max-width:100%;overflow:hidden;border-radius:22px;
+}
+.rx-gsi-slot :is(.rx-gsi-ready,.rx-gsi-pending) {
+  height:40px;min-height:40px;max-width:100%;flex:none;overflow:hidden;line-height:normal;
+  border-radius:20px;clip-path:inset(0 round 20px);isolation:isolate;color-scheme:only light;
+}
+.rx-gsi-slot:focus-within {outline:2px solid var(--text);outline-offset:2px}
+:is(#google-entry,#rx-link-google,#rx-check-google,#rx-reset-google) .rx-gsi-slot .google-direct {
+  height:40px;min-height:40px;border-radius:20px;max-width:var(--gsi-width,400px);
+  box-sizing:border-box;letter-spacing:.25px;place-items:center;border-color:#747775;
+}
+:root[data-theme=dark] :is(#google-entry,#rx-link-google,#rx-check-google,#rx-reset-google) .rx-gsi-slot .google-direct {
+  color:white;background:#202124;border-color:#8e918f;
+}
+.login-options > .rx-passkey {
+  box-sizing:border-box;display:grid;grid-template-columns:20px 1fr 20px;align-items:center;
+  padding:0 12px;width:100%;max-width:400px;margin:6px auto 0;min-height:44px;
+  font:inherit;font-size:14px;font-weight:550;line-height:1.3;
+  color:var(--text);background:var(--field);border-radius:24px;border:1px solid var(--line);
+}
+.rx-passkey:focus-visible,.key-settings button:focus-visible {outline:2px solid var(--text);outline-offset:2px}
+.rx-passkey:disabled {opacity:.65}
+.key-list > div {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;
+  padding:6px 0;font-size:.875rem;border-bottom:1px solid var(--line)}
+.key-settings .key-list .textlink {width:auto;min-height:44px;margin:0;padding:4px}
+@media(max-width:360px){
+  #google-entry .rx-gsi-slot .google-direct,.login-options > .rx-passkey {font-size:13px;padding-inline:8px}
+}

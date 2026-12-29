@@ -1,3 +1,4 @@
+import {signWithKey, cancelKey} from "./passkeys.js";
 import { writingView } from "./response-tools.js";
 import {quizInChat,visualInChat} from "./project-intent.js";
 import {listenForRelease,refreshRelease} from "./release-banner.js";
@@ -80,6 +81,7 @@ import {
 } from "./studio-tools.js";
 import {
   authForm,
+  dialogContents,
   loginStep,
   androidGoogle,
   androidBrowserGoogle,
@@ -304,13 +306,13 @@ function show(title, body, focus = "") {
   disposePackage = null;
   endQuick();
   const already = modal.open;
-  $("#dialog-body").innerHTML =
+  dialogContents($("#dialog-body"),
     '<div class="dialog-head"><h2 id="dialog-title">' +
     esc(title) +
     "</h2>" +
     smallButton("close", "Fechar", "close") +
     "</div>" +
-    body;
+    body, !user && !window.RxAndroid);
   modal.setAttribute("aria-labelledby", "dialog-title");
   if (!already) modal.showModal();
   if (focus) requestAnimationFrame(() => $(focus)?.focus());
@@ -1609,15 +1611,7 @@ async function login(purpose = "", register = false) {
     window.RxAndroid.send("login", { register, google: !!googleClient(), mail: hasLoginMail() });
     return;
   }
-  const existing = modal.querySelector("#auth-form");
-  if (!modal.open && existing?.dataset.method === (register ? "register" : "login") &&
-      resetLoginPanel(modal)) {
-    endQuick();
-    const code = modal.querySelector('[data-act="email-code"]');
-    if (code) code.hidden = !hasLoginMail();
-    modal.showModal();
-    return;
-  }
+  cancelKey();
   show(register ? "Criar sua conta" : "Entrar no RevolutX", authForm(register));
   if (previousEmail) $("#auth-form [name=email]").value = previousEmail;
   warmGoogle();
@@ -1655,6 +1649,7 @@ async function switchUser(actual) {
 async function signin(method, credentials) {
   if (authBusy) return;
   authBusy = true;
+  cancelKey();
   const control = $("#auth-button");
   if (control) control.disabled = true;
   const wanted = authPurpose === "send",
@@ -3931,6 +3926,16 @@ async function dispatch(act, key = "", target) {
     case "forgot":
       forgot(show, $('#auth-form [name="email"]')?.value || "");
       break;
+    case "passkey-login": {
+      if(authBusy || user || target.disabled)break;
+      const report=$("#auth-result");
+      report.textContent="";
+      target.disabled=true;
+      try {
+        await signWithKey(data=>signin("passkey",data),text=>{if(report.isConnected)report.textContent=text});
+      } finally { target.disabled=false; }
+      break;
+    }
     case "auth-register":
     case "auth-login":
       if (!authBusy) await login(authPurpose, act === "auth-register");
@@ -4225,6 +4230,7 @@ document.addEventListener("submit", async (e) => {
       if (authBusy) return;
       if (e.target.elements.password.disabled) {
         cancelGoogle();
+        cancelKey();
         loginStep(e.target, true);
         return;
       }
@@ -4431,9 +4437,10 @@ modal.addEventListener("click", (e) => {
 modal.addEventListener("close", () => {
   if (modal.open) return; // A queued close may belong to the previous sheet.
   cancelGoogle();
+  cancelKey();
   if (modal.querySelector(".rx-security, #auth-form") &&
       (user || authBusy || !resetLoginPanel(modal)))
-    $("#dialog-body").replaceChildren();
+    dialogContents($("#dialog-body"),"",!user && !window.RxAndroid);
   if (!quick) closeVoice();
   dictation?.abort();
   dictation = null;
@@ -4606,7 +4613,14 @@ async function init() {
       );
     }
     if (m.type === "cancelGoogleFlow") cancelGoogle();
+    if (m.type === "passkeyLogin" && !user && !authBusy) {
+      commitDraft();
+      cancelGoogle();
+      await signWithKey(data=>signin("passkey",data),
+        message=>window.RxAndroid.send("loginError",{message}));
+    }
     if (m.type === "cancelLogin") {
+      cancelKey();
       cancelGoogle();
       if (!authBusy) authPurpose = "";
     }

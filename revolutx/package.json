@@ -1,0 +1,6 @@
+{
+  "name": "revolutx-studio",
+  "private": true,
+  "scripts": { "test": "node --test cloud/*.test.mjs" },
+  "dependencies": { "@simplewebauthn/server": "14.2.1" }
+}

@@ -107,6 +107,9 @@ export async function securityRequest(action, fields = {}) {
     await api("security", { method: "POST", body: { ...fields, action } })
   ).json();
 }
+export async function manageKeys(action, fields = {}) {
+  return (await api("passkeys", { method: "POST", body: { ...fields, action } })).json();
+}
 export async function resetRequest(action, fields) {
   return (await api("auth/" + action, { method: "POST", body: fields })).json();
 }

@@ -1,3 +1,4 @@
+import { passkeyLogin } from "./passkeys.js";
 import { illustration } from "./illustration.js";
 import { publicCatalogs, searchCatalog, verifyCommunity } from "./catalogs.js";
 import { research } from "./search.js";
@@ -196,6 +197,7 @@ export default {
           service: "revolutx-ai",
           version: 4,
           securityVersion: 2,
+          passkeys: !!env.ACCOUNTS,
           releaseAlerts: true,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env), ...imageDiagnostics(env) } : {}),
@@ -226,6 +228,9 @@ export default {
       } else {
         if (
           ![
+            "/api/auth/passkey-options",
+            "/api/auth/passkey",
+            "/api/passkeys",
             "/api/auth/android-start",
             "/api/auth/android-finish",
             "/api/chat",
@@ -288,7 +293,12 @@ export default {
             "busy",
             "Muitos pedidos em sequência. Aguarde um instante.",
           );
-        if (url.pathname === "/api/lookup") {
+        if (url.pathname === "/api/auth/passkey-options" || url.pathname === "/api/auth/passkey") {
+          const issue = url.pathname.endsWith("-options");
+          const body = await limitedBody(request,issue ? 512 : 16000);
+          const form = await body.text().then(JSON.parse).catch(()=>null);
+          res = await passkeyLogin(env,form,issue);
+        } else if (url.pathname === "/api/lookup") {
           // Public search is subject to the same request limiter. Never
           // attach user state or give this endpoint access to provider keys.
           const body = await limitedBody(request, 2048);
@@ -452,6 +462,7 @@ export default {
               (await digest(request.headers.get("CF-Connecting-IP")));
           } else {
             if (
+              path === "/api/passkeys" ||
               path === "/api/security" ||
               path === "/api/project-reply" ||
               path === "/api/release-alerts" ||
@@ -469,6 +480,7 @@ export default {
               );
             owner = "puter:" + (await identity(request));
           }
+          if (path === "/api/passkeys") body=await limitedBody(request,32000);
           if (path === "/api/security") {
             let data;
             try {

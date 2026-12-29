@@ -112,7 +112,7 @@
     send("cancelGoogle");
     identity.finish({ state: "cancel" });
   }
-  function chooseGoogle() {
+  function chooseIdentity(kind,options) {
     if (identity || !port || !ready) return Promise.reject(Error("Seletor ocupado."));
     const id = String(++seq);
     return new Promise((resolve, reject) => {
@@ -121,7 +121,7 @@
         identity?.finish({ state: "timeout" });
       }, 120000);
       identity = {
-        id,
+        id, kind,
         finish({ state, credential }) {
           clearTimeout(timeout);
           identity = null;
@@ -130,7 +130,7 @@
           else reject(Object.assign(Error("A conta não foi confirmada."), {code: state}));
         },
       };
-      send("chooseGoogle", { id });
+      send(kind, { id, ...options });
     });
   }
   let voice;
@@ -155,7 +155,8 @@
   }
   window.RxAndroid = {
     recordVoice,
-    chooseGoogle,
+    chooseGoogle: () => chooseIdentity("chooseGoogle"),
+    passkey: (create,options) => chooseIdentity("usePasskey",{create,options}),
     cancelGoogle,
     seal: (value) => vault("seal", value),
     unseal: (value) => vault("unseal", value),
@@ -217,8 +218,8 @@
         current.receive(value.state, value.data);
         return;
       }
-      if (value.type === "googleResult") {
-        if (identity && value.id === identity.id) identity.finish(value);
+      if (value.type === "googleResult" || value.type === "passkeyResult") {
+        if (identity && value.id === identity.id && (identity.kind==="usePasskey")===(value.type==="passkeyResult")) identity.finish(value);
         return;
       }
       if (value.type === "vaultReply") {
