@@ -1,3 +1,4 @@
+import { photoSources } from "./illustration.js";
 import { plans } from "../js/plan-catalog.js";
 import { credential } from "./providers.js";
 import {
@@ -220,7 +221,7 @@ export async function research(text, mode, tier, env) {
   const current = openWeb && plan.fresh;
   const work = [];
   const photo = openWeb && !current && asksForPhoto(q);
-  if (photo) work.push(publicSearch(q, mode, signal));
+  if (photo) work.push(photoSources(q, signal));
   let hasNewsResponse = false;
   // Ask each paid index at most once. The public lookup has no API keys.
   if (current) {

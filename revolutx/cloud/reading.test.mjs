@@ -68,8 +68,9 @@ test("consulta e imagem pública usam domínios fixos, com crédito e sem sessã
     assert.equal(init.redirect,"manual");
     assert.equal(new Headers(init.headers).has("authorization"),false);
     if(url.searchParams.get("generator")==="search"){
-      assert.equal(url.searchParams.get("gsrsearch"),"lua");
-      return Response.json({query:{pages:[{title:"Lua",pageid:1123,extract:"A Lua é um satélite natural da Terra."}]}});
+      assert.equal(url.searchParams.get("gsrsearch"),"Lua");
+      assert.match(new Headers(init.headers).get("User-Agent"), /RevolutX/);
+      return Response.json({query:{pages:[{title:"Lua",pageid:1123,ns:0,pageimage:"Lua.jpg",extract:"A Lua é um satélite natural da Terra."}]}});
     }
     if(url.hostname==="pt.wikipedia.org"){
       assert.equal(url.searchParams.get("pageids"),"1123");
@@ -129,4 +130,32 @@ test("cada alternativa de uma lista usa a própria figura", () => {
   const text = "## Como instalar mods\n\n- **Steam Workshop**. Abra a oficina e clique em Inscrever-se.\n- **Vortex**. Use o gerenciador de mods.\n- **Instalação manual**. Extraia o arquivo ZIP na pasta.";
   assert.deepEqual(view(text).match(/guides\/[a-z]+/g),
     ["guides/workshop","guides/manager","guides/extract"]);
+});
+
+test("a pesquisa de fotos preserva acentos e tenta o título quando o índice falha", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push(new URL(url));
+    if (calls.length === 1) return new Response(null, {status:503});
+    return Response.json({query:{pages:[{
+      ns:0, pageid:20259, title:"Goiânia", extract:"Goiânia é a capital de Goiás.", pageimage:"Vista.jpg"
+    }]}});
+  });
+  const rows = await research("Manda aí uma foto de Goiânia, por favor!", "web", "essential", {});
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(url=>url.origin==="https://pt.wikipedia.org"));
+  assert.equal(calls[0].searchParams.get("gsrsearch"), "Goiânia");
+  assert.equal(calls[1].searchParams.get("titles"), "Goiânia");
+  assert.equal(rows[0].title, "Goiânia");
+  assert.match(view("Conheça Goiânia.", rows), /data-article="pt\/id\/20259"/);
+});
+
+test("busca de foto prioriza o nome exato e ignora vídeos e homônimos", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({query:{pages:[
+    {index:1, ns:0, pageid:100, title:"Lua Azul", pageimage:"Lua.png", extract:"Um evento."},
+    {index:2, ns:0, pageid:1123, title:"Lua", pageimage:"Moon.jpg", extract:"Um satélite natural."},
+    {index:3, ns:0, pageid:102, title:"Fases da Lua", pageimage:"Fases.ogv", extract:"Uma animação."},
+  ]}}));
+  const rows = await research("Me mostra uma foto da lua", "web", "essential", {});
+  assert.deepEqual(rows.map(r=>r.title), ["Lua"]);
 });

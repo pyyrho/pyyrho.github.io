@@ -4,14 +4,47 @@ const article = /^(pt|en)\/(?:(?:id\/([1-9]\d{0,8}))|(?:page\/([\p{L}\d][\p{L}\d
 const plain = value => String(value || "").replace(/<[^>]*>/g," ")
   .replace(/&amp;/g,"&").replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g," ").trim();
 
+const wikiFetch = (url, signal) => fetch(url, {
+  signal, redirect: "manual", headers: { "User-Agent": "RevolutX/13.8 (https://pyyrho.github.io/revolutx/; revolutx.ai@gmail.com)" },
+  cf: {cacheEverything:true,cacheTtlByStatus:{"200-299":86400,"400-599":0}},
+});
+
+// Use the same identified server client for discovery and for images. Only
+// send the short public subject to Wikimedia. Keep accents in names.
+const canonical = s => s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+export async function photoSources(query, signal) {
+  const subject = query.match(/\b(?:fotos?|imagens|imagem)(?: reais?)? (?:de|do|da|dos|das)\s+(.+)$/i)?.[1]
+    ?.replace(/(?:,?\s+(?:por favor|por gentileza|pra mim))?[?!.\s]*$/i,"").trim();
+  if (!subject || !article.test("pt/page/"+subject)) return [];
+  const lookup = async params => {
+    const url = new URL("https://pt.wikipedia.org/w/api.php");
+    url.search = new URLSearchParams({
+      action:"query", ...params, prop:"extracts|pageimages",piprop:"name",pilicense:"free",
+      exintro:"1",explaintext:"1",exchars:"850",exlimit:"3",format:"json",formatversion:"2",
+    });
+    const res = await wikiFetch(url,signal);
+    if (!res.ok || !res.headers.get("Content-Type")?.startsWith("application/json") ||
+        Number(res.headers.get("Content-Length")) > 96000) return [];
+    const pages = (await res.json()).query?.pages;
+    if (!Array.isArray(pages)) return [];
+    return pages.filter(p=>p.ns===0 && Number.isSafeInteger(p.pageid) &&
+        p.pageid>0 && p.title && p.extract && /\.(?:jpe?g|png|webp)$/i.test(p.pageimage))
+      .sort((a,b)=>a.index-b.index)
+      .map(p=>({title:p.title, excerpt:p.extract, via:"Wikipédia",url:url.origin+"/?curid="+p.pageid}));
+  };
+  const rows = await lookup({generator:"search",gsrsearch:subject,gsrlimit:"3"}).catch(()=>[]);
+  const exact = rows.find(row => canonical(row.title) === canonical(subject));
+  if (exact) return [exact];
+  if (rows.length || signal.aborted) return rows;
+  // A direct title lookup is still useful when the search index is unavailable.
+  return lookup({titles:subject,redirects:"1"});
+}
+
 export async function illustration(key, read) {
   const ref = typeof key === "string" && article.exec(key);
   if (!ref) return;
   const signal = AbortSignal.timeout(7200);
-  const get = url => fetch(url, {
-    signal, redirect: "manual", headers: { "User-Agent": "RevolutX/13.8 (https://pyyrho.github.io/revolutx/; revolutx.ai@gmail.com)" },
-    cf: {cacheEverything:true,cacheTtlByStatus:{"200-299":86400,"400-599":0}},
-  });
+  const get = url => wikiFetch(url, signal);
   async function lookup(host, params) {
     const url = new URL("https://" + host + "/w/api.php");
     url.search = new URLSearchParams({action:"query", ...params, format:"json",formatversion:"2"});
