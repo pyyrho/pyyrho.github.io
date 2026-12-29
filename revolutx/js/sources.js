@@ -53,7 +53,8 @@ export function sourcesButton(id, rows) {
 
 const date = (value) => value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
 export function sourcesPanel(rows) {
-  return '<ul class="answer-source-list">' + rows.map((row) => {
+  const search=rows.length>2 ? `<div class="vk-filter"><input type="search" data-filter-sources aria-label="Filtrar fontes" placeholder="Filtrar por site ou assunto"><small role="status" class="vk-source-count">${rows.length} de ${rows.length}</small></div>` : "";
+  return search+'<ul class="answer-source-list">' + rows.map((row) => {
     const host = domain(row);
     const details = [
       row.kind,
@@ -67,7 +68,8 @@ export function sourcesPanel(rows) {
       badge(host) + esc(host) + "</span><strong>" + esc(row.title) + "</strong>" +
       (row.excerpt ? "<span>" + esc(row.excerpt.slice(0, 240)) +
         (row.excerpt.length > 240 ? "…" : "") + "</span>" : "") +
-      "<small>" + esc(details) + "</small></a></li>"
+      "<small>" + esc(details) + "</small></a>" +
+      (row.excerpt?.length>240 ? '<details><summary>Continuar leitura do trecho</summary>' +esc(row.excerpt.slice(240))+"</details>" : "") + "</li>"
     );
   }).join("") + "</ul>";
 }

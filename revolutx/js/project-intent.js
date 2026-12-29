@@ -77,6 +77,12 @@ export function detectProject(text, active = "") {
   return word === "python" ? "python" : "";
 }
 
+export function visualInChat(prompt) {
+  const q=clean(prompt);
+  return /\b(?:fluxograma|diagrama|grafico interativo|cena 3d|modelo 3d)\b/.test(q) &&
+    !/\b(?:projeto|editor|arquivo|baixavel|mermaid|html|svg|pdf|pptx|canvas|workspace|miniapp)\b/.test(q);
+}
+
 export function quizInChat(prompt) {
   const q=clean(prompt);
   return /\bquiz\b/.test(q) && !/\b(?:miniapp|mini app|aplicativo|app|html|arquivo|projeto|baixavel|site|website)\b/.test(q);
@@ -88,5 +94,5 @@ export function projectRequested(content, creation) {
   if (creation || /Anexo de texto · Editor de projetos|O usuário abriu o editor de projetos do RevolutX/i.test(content)) return true;
   const prompt = content.split("\n\nAnexo de texto ·", 1)[0];
   const type=detectProject(prompt);
-  return Boolean(type && !(type==="mini" && quizInChat(prompt)));
+  return Boolean(type && !(type==="mini" && quizInChat(prompt)) && !(type==="visual" && visualInChat(prompt)));
 }

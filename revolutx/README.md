@@ -2,6 +2,10 @@
 
 Estúdio de IA em português, independente do bot do Discord. Inclui conversa com streaming, histórico pesquisável, roteiros de escrita, programação e análise, memória explícita, anexos de mídia e documentos e instalação como aplicativo web.
 
+## Novidades da versão 13.9
+
+O chat no site e no Android ganhou guias ilustrados, gráficos com comparação, calculadoras, mapas, modelos 3D e textos editáveis. Os controles aparecem na própria resposta. Veja os [exemplos e limites das respostas interativas](#respostas-interativas).
+
 ## Novidades da versão 13.4
 
 O aviso de troca de plano ocupa a altura do texto. A aba segura do Android usa o raio aceito pela biblioteca e pode recorrer ao navegador padrão. A tela de recuperação separa código e Gmail. O atendimento usa revolutx.ai@gmail.com. O endereço de atendimento não concede acesso de proprietário.
@@ -108,7 +112,16 @@ As gravações intermediárias são locais. Versões concluídas e interrupçõe
 
 ### Respostas interativas
 
-Quando os dados permitem, o chat pode mostrar um gráfico, uma função afim ou quadrática com controles de x e dos coeficientes, um simulador de custo linear, uma sequência de etapas, cartões de comparação ou perguntas de estudo. Tabelas simples de duas colunas com unidades compatíveis oferecem **Explorar gráfico**. Os controles funcionam no aparelho sem pedidos extras à IA. A interface usa componentes predefinidos e as fontes recebidas na resposta. Copiar e ouvir uma resposta inclui uma descrição em texto.
+O chat comum pode montar controles dentro de uma resposta. Eles ficam disponíveis em todos os planos, no site e no Android. Use “apenas texto” para dispensar as visualizações na pergunta atual. Os recursos aparecem conforme a pergunta, os dados disponíveis e a resposta do modelo. Os controles locais não gastam mensagens.
+
+- **Gráficos**. Compare até três séries com a mesma unidade, alterne entre barras e linhas, toque em um ponto e use **Ver dados** para baixar o CSV. Em uma tabela numérica compatível, escolha **Explorar gráfico**. Para comparar duas funções afins ou quadráticas, experimente “Compare f(x) = x² e g(x) = 2x no mesmo gráfico”.
+- **Simulações**. Experimente “Simule juros compostos sobre R$ 1.000 a 10% ao ano por cinco anos”. A calculadora considera taxa anual efetiva e depósitos no fim de cada mês. Também há cálculos de porcentagem, áreas de retângulos, movimento com aceleração constante e custos.
+- **Guias e diagramas**. Avance pelos controles ilustrados ou toque em uma etapa do fluxograma para ler a explicação. Os desenhos servem como referência e podem diferir da tela de cada aparelho. Imagens de fontes compatíveis abrem com os créditos disponíveis.
+- **Exploração**. Peça “Mostre a molécula de água em 3D”, “Abra a tabela periódica” ou “Mostre Lisboa e Brasília no mapa”. Arraste para girar ou deslocar a vista e use a lista para selecionar um objeto. As órbitas do Sistema Solar são ilustrativas. O mapa usa dados simplificados de domínio público do [Natural Earth](https://www.naturalearthdata.com/).
+- **Consultas e atividades**. Previsões, notícias, esportes, cotações e produtos dependem de referências recebidas na pesquisa. Abra a fonte para confirmar valores e datas. Os cartões representam a consulta daquela resposta e não se atualizam sozinhos. Também há linhas do tempo, receitas com etapas marcáveis e painéis de até três blocos.
+- **Texto e programação**. Em **Mais opções da resposta**, selecione **Editar cópia**. Guarde o conteúdo em TXT antes de sair. **Reescrever** prepara uma nova mensagem para revisão. O envio consome uma mensagem. Exemplos curtos de HTML estático e Python compatível podem ser abertos em ambiente isolado por ação explícita.
+
+As interfaces usam componentes predefinidos, com campos e limites verificados pelo aplicativo. Copiar e ouvir inclui uma descrição em texto. Reabrir o histórico restaura os dados originais da resposta.
 
 Para estudar, experimente “Me teste com três questões de cálculo”. Quando a resposta incluir o exercício interativo, escolha uma alternativa por questão e confira a explicação. No final, é possível rever só os erros. O gabarito vem do modelo e pode conter enganos. Reabrir o histórico restaura o exercício original. As tentativas e os ajustes de gráficos ficam na tela atual.
 

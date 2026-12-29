@@ -33,6 +33,10 @@ function merge(node, next) {
     return;
   if (node.dataset.article && node.dataset.article === next.dataset.article &&
       node.dataset.title === next.dataset.title && node.firstChild) return;
+  // Keep an explicitly opened preview when the parent chat updates.
+  if (node.classList.contains("code-block") && next.classList.contains("code-block") &&
+      node.querySelector(".vk-code") && next.querySelector(".vk-code") &&
+      node.querySelector("pre")?.isEqualNode(next.querySelector("pre"))) return;
   if (node.dataset.rxView && node.dataset.rxView === next.dataset.rxView)
     return;
   // Preserve the live WebGL canvas, its drawing buffer and animation clock.

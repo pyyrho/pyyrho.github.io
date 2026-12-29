@@ -1,5 +1,6 @@
 import { addVisuals } from "./answer-visuals.js";
-import { specFrom, widget, plainWidgets } from "./adaptive.js";
+import { specFrom, widget, plainWidgets, summary } from "./adaptive.js";
+import { tableSpec } from "./plots.js";
 import { installMath } from "./math.js";
 import { esc } from "./icons.js";
 import { trustedUrl } from "./research.js";
@@ -183,66 +184,66 @@ if (md) {
     if (t.info.trim().toLowerCase() === "rx-ui") {
       if (env.drawn++) return "";
       const spec = specFrom(t.content);
-      if (spec) return widget(spec, env.links);
+      if (spec && !env.streaming)
+        return env.plainOnly
+          ? '<div class="vk-plain">' +
+              esc(spec.title + "\n" + summary(spec, env.links)) +
+              "</div>"
+          : widget(spec, env.links);
       // Never flash protocol fragments while the card is streaming.
       return env.streaming
         ? '<small class="rx-loading" role="status">Preparando visualização…</small>'
         : '<small class="rx-loading">Não foi possível montar a visualização.</small>';
     }
+    const lang = t.info.trim().toLowerCase().split(/\s+/)[0];
+    const python = ["python", "py", "python3"].includes(lang);
+    const preview =
+      !env.streaming &&
+      !env.plainOnly &&
+      !env.previewed &&
+      t.content.trim() &&
+      t.content.length <= 40000 &&
+      (python || lang === "html");
+    if (preview) env.previewed = true;
     return (
       '<div class="code-block"><button type="button" class="copy-code">Copiar código</button>' +
       fence(tokens, index, options, env, self) +
+      (preview
+        ? `<div class="vk-code"><button type="button" data-vk-code="${python ? "python" : "html"}" aria-expanded="false">${python ? "Executar Python" : "Prévia HTML"}</button><div hidden role="status"></div></div>`
+        : "") +
       "</div>"
     );
   };
-  // Keep a normal two-column table readable even if the model has no UI
+  // Keep a normal table readable even if the model has no UI
   // support. Offer a chart only for simple quantities with matching units.
   md.renderer.rules.table_close = (tokens, index, options, env, self) => {
     const end = self.renderToken(tokens, index, options);
-    if (env.streaming || env.drawn || env.explicit) return end;
+    if (env.streaming || env.plainOnly || env.drawn || env.explicit) return end;
     let begin = index;
     while (
       begin > 0 &&
-      index - begin < 210 &&
+      index - begin < 520 &&
       tokens[begin].type !== "table_open"
     )
       begin--;
-    const cells = tokens.slice(begin, index).filter((t) => t.type === "inline");
+    const block = tokens.slice(begin, index);
+    const cols = block.filter((t) => t.type === "th_open").length;
+    const cells = block.filter((t) => t.type === "inline");
     if (
       tokens[begin].type !== "table_open" ||
-      cells.length < 6 ||
-      cells.length > 38 ||
-      cells.length % 2 ||
-      tokens.slice(begin, index).filter((t) => t.type === "th_open").length !==
-        2 ||
+      cols < 2 ||
+      cols > 4 ||
+      cells.length % cols ||
       cells.some(
         (c) => c.children.length !== 1 || c.children[0].type !== "text",
       )
     )
       return end;
-    let unit = null;
-    const labels = [],
-      values = [];
-    for (let i = 2; i < cells.length; i += 2) {
-      const m = cells[i + 1].content
-        .trim()
-        .match(/^(R\$ ?)?([+-]?\d+(?:,\d{1,4})?)\s*(%|km|s|h|kg|g|m|cm|L)?$/);
-      if (!m || (m[1] && m[3])) return end;
-      const u = (m[1] || m[3] || "").trim();
-      if (unit !== null && unit !== u) return end;
-      unit = u;
-      labels.push(cells[i].content);
-      values.push(Number(m[2].replace(",", ".")));
-    }
-    const o = specFrom(
-      JSON.stringify({
-        type: "chart",
-        title: cells[1].content,
-        labels,
-        values,
-        unit,
-      }),
-    );
+    const flat = cells.map((c) => c.children[0].content.trim());
+    const rows = [];
+    for (let i = cols; i < flat.length; i += cols)
+      rows.push(flat.slice(i, i + cols));
+    const o = tableSpec(flat.slice(0, cols), rows);
     if (!o) return end;
     env.drawn++;
     return (
@@ -253,16 +254,24 @@ if (md) {
     );
   };
 }
-export function renderReply(text, sources, streaming = false, visuals = false) {
+export function renderReply(
+  text,
+  sources,
+  streaming = false,
+  visuals = false,
+  plainOnly = false,
+  question = "",
+) {
   const allowed = new Set(
     Array.isArray(sources)
       ? sources.map((x) => trustedUrl(x?.url)).filter(Boolean)
       : [],
   );
   if (!md) return esc(allowed.size ? cleanProse(text) : text);
-  return md.render(text, {
+  const env = {
     allowed,
-    visuals: visuals && !streaming,
+    plainOnly,
+    visuals: visuals && !streaming && !plainOnly,
     sources,
     streaming,
     drawn: 0,
@@ -270,7 +279,51 @@ export function renderReply(text, sources, streaming = false, visuals = false) {
     links: Array.isArray(sources)
       ? sources.slice(0, 10).map((r) => trustedUrl(r?.url))
       : [],
-  });
+  };
+  const result = md.render(text, env);
+  if (
+    !env.visuals ||
+    env.drawn ||
+    env.explicit ||
+    !question ||
+    env.previewed ||
+    /\b(?:desculp|indisponível|não posso|não consigo|qual molécula)/i.test(text)
+  )
+    return result;
+  // A short, unambiguous request can use an offline model even if the provider
+  // only returned prose. Require the same subject in the answer.
+  const norm = (s) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  const q = norm(question),
+    a = norm(text);
+  if (
+    q.length > 300 ||
+    /\b(?:nao|sem|codigo|python|html|quiz|crie uma imagem)\b/.test(q)
+  )
+    return result;
+  if (/\btabela periodica\b/.test(q) && a.includes("tabela periodica"))
+    return result + widget({ type: "elements", title: "Tabela periódica" });
+  if (/\b(?:3d|modelo molecular|simulacao do sistema solar)\b/.test(q)) {
+    const models = [
+      ["water", /\b(?:agua|h2o|h₂o)\b/, "Água"],
+      ["solar", /\bsistema solar\b/, "Sistema Solar"],
+      [
+        "carbonDioxide",
+        /(?:co₂|\bco2\b|dioxido de carbono)/,
+        "Dióxido de carbono",
+      ],
+      ["methane", /(?:ch₄|\bch4\b|metano)/, "Metano"],
+    ].filter(([, p]) => p.test(q) && p.test(a));
+    if (models.length === 1)
+      return (
+        result +
+        widget({ type: "scene", model: models[0][0], title: models[0][2] })
+      );
+  }
+  return result;
 }
 export function messageText(message) {
   if (!message?.text) return "";
@@ -284,7 +337,7 @@ export function messageText(message) {
     for (const token of md.parse(text, {})) {
       if (token.type === "hr" && token.map) lines[token.map[0]] = null;
     }
-    return lines.filter(line => line !== null).join("\n");
+    return lines.filter((line) => line !== null).join("\n");
   }
   const template = document.createElement("template");
   template.innerHTML = renderReply(message.text, message.sources);
@@ -292,12 +345,15 @@ export function messageText(message) {
   root
     .querySelectorAll(".rx-table-toggle,.rx-loading")
     .forEach((el) => el.remove());
-  plainWidgets(root);
+  plainWidgets(
+    root,
+    (message.sources || []).map((r) => r?.url),
+  );
   // Keep one original source instead of both MathML and visual glyphs.
   root
     .querySelectorAll(".rx-math[data-tex]")
     .forEach((el) => el.replaceWith(el.dataset.tex));
-  root.querySelectorAll(".copy-code").forEach((el) => el.remove());
+  root.querySelectorAll(".copy-code,.vk-code").forEach((el) => el.remove());
   root
     .querySelectorAll("p, h1, h2, h3, h4, h5, h6, .rx-equation")
     .forEach((el) => el.after("\n"));

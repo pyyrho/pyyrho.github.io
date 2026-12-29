@@ -1,5 +1,15 @@
 // A small, closed catalog. A reply can supply data, never DOM, code or actions.
 import { esc, icon } from "./icons.js";
+import { chartSpec, chartView, chartText, activateCharts } from "./plots.js";
+import { stepsSpec, stepsView, stepText, activateSteps } from "./visual-kit.js";
+import {
+  toolSpec,
+  toolView,
+  toolText,
+  types,
+  activateTools,
+} from "./response-tools.js";
+import { declinesVisuals, trustedUrl } from "./research.js";
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
 const fmt = (n) => number.format(Math.abs(n) < 0.00005 ? 0 : n);
 const finite = (v, limit = 1e9) => Number.isFinite(v) && Math.abs(v) <= limit;
@@ -10,8 +20,8 @@ const label = (v, n = 86) =>
   !/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(v);
 const isList = (x, min, max) =>
   Array.isArray(x) && x.length >= min && x.length <= max;
-export function specFrom(data) {
-  if (typeof data !== "string" || data.length > 5200) return;
+export function specFrom(data, allowPanel = true) {
+  if (typeof data !== "string" || data.length > 18000) return;
   let o;
   try {
     o = JSON.parse(data);
@@ -20,23 +30,20 @@ export function specFrom(data) {
   }
   if (!o || !label(o.title)) return;
   const { type, title } = o;
-  if (
-    type === "chart" &&
-    isList(o.labels, 2, 18) &&
-    o.labels.every((s) => label(s, 52)) &&
-    Array.isArray(o.values) &&
-    o.values.length === o.labels.length &&
-    o.values.every((v) => finite(v) && (v === 0 || Math.abs(v) >= 0.0001))
-  ) {
-    return {
-      type,
-      title,
-      labels: o.labels,
-      values: o.values,
-      unit: label(o.unit, 15) ? o.unit : "",
-      style: o.style === "line" ? "line" : "bar",
-    };
+  if (typeof type !== "string") return;
+  if (type === "chart") return chartSpec(o);
+  if (type === "diagram" || type === "guide") return stepsSpec(o);
+  if (type === "panel") {
+    if (!allowPanel || !isList(o.blocks, 2, 3)) return;
+    try {
+      const blocks = o.blocks.map((b) => specFrom(JSON.stringify(b), false));
+      if (blocks.every(Boolean)) return { type, title, blocks };
+    } catch {
+      return;
+    }
+    return;
   }
+  if (Object.hasOwn(types, type)) return toolSpec(o);
   if (
     type === "cost" &&
     finite(o.price, 1e6) &&
@@ -60,13 +67,19 @@ export function specFrom(data) {
       unit: label(o.unit, 12) ? o.unit : "R$",
     };
   }
-  if (
-    type === "curve" &&
-    [o.a, o.b, o.c].every(
-      (n) => finite(n, 1000) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-8,
-    )
-  ) {
-    return { type, title, a: o.a, b: o.b, c: o.c };
+  if (type === "curve") {
+    const coefficients = (p) =>
+      p &&
+      [p.a, p.b, p.c].every(
+        (n) =>
+          finite(n, 1000) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-8,
+      )
+        ? { a: p.a, b: p.b, c: p.c }
+        : null;
+    const main = coefficients(o);
+    const compare = coefficients(o.compare);
+    if (!main || (o.compare !== undefined && !compare)) return;
+    return { type, title, ...main, ...(compare ? { compare } : {}) };
   }
   if (
     type === "study" &&
@@ -116,6 +129,9 @@ export function specFrom(data) {
   }
 }
 const kinds = {
+  ...types,
+  diagram: "Diagrama",
+  guide: "Guia ilustrado",
   study: "Estudo",
   chart: "Comparação",
   curve: "Função",
@@ -135,7 +151,7 @@ const amount = (n, unit) =>
 const slider = (name, start, end, value, step = 1) =>
   `<input aria-label="${esc(name)}" type="range" min="${start}" max="${end}" value="${value}" step="${step}">`;
 const polynomial = (o, x) => o.a * x * x + o.b * x + o.c;
-function equation(o) {
+function equation(o, name = "f") {
   const content = [o.a, o.b, o.c]
     .map((n, i) => {
       if (!n) return "";
@@ -149,43 +165,49 @@ function equation(o) {
     .join(" ")
     .replace(/^\+/, "")
     .replace(/ ([+−])/g, " $1 ");
-  return "f(x) = " + (content || "0");
+  return (
+    name +
+    "(x) = " +
+    (content || "0") +
+    (o.compare ? " · " + equation(o.compare, "g") : "")
+  );
 }
 function geometry(values) {
   const min = Math.min(0, ...values),
     max = Math.max(0, ...values);
-  const x = (i) => 12 + (296 * i) / (values.length - 1);
+  const x = (i) => 12 + (296 * i) / 200;
   const y = (v) => 12 + 108 * (1 - (v - min) / (max - min || 1));
   return { x, y };
 }
-function graph(values, idx, style) {
-  const { x, y } = geometry(values);
-  const chart =
-    style === "bar"
-      ? values
-          .map((v, i) => {
-            const w = Math.min(18, 198 / values.length);
-            return `<rect x="${x(i) - w / 2}" y="${Math.min(y(0), y(v))}" width="${w}" height="${Math.abs(y(0) - y(v))}" rx="2" fill="currentColor" opacity="${i === idx ? 1 : 0.46}"/>`;
-          })
-          .join("")
-      : `<polyline fill="none" points="${values.map((v, i) => x(i) + "," + y(v)).join(" ")}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.35"/>`;
-  return `<svg viewBox="0 0 320 132" class="rx-plot" aria-hidden="true"><path stroke="var(--line)" d="M2 12H318M2 39H318M2 66H318M2 93H318M2 120H318"/><path stroke="var(--muted)" opacity=".65" d="M2 ${y(0)}H318${values.length === 201 ? "M160 4V128" : ""}"/>${chart}<path d="M${x(idx)} 5V127" stroke="currentColor" stroke-dasharray="3 4"/><circle cx="${x(idx)}" cy="${y(values[idx])}" r="4.6" fill="currentColor" stroke="var(--surface)" stroke-width="2"/></svg>`;
+function graph(values, idx, other) {
+  const { x, y } = geometry(other ? values.concat(other) : values);
+  const line = (points, secondary) => `<g class="vk-c${secondary ? 1 : 0}">
+    <polyline fill="none" points="${points.map((v, i) => x(i) + "," + y(v)).join(" ")}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.35" ${secondary ? 'stroke-dasharray="5 4"' : ""}/>
+    <circle cx="${x(idx)}" cy="${y(points[idx])}" r="4.6" fill="currentColor" stroke="var(--surface)" stroke-width="2"/></g>`;
+  const chart = line(values, false) + (other ? line(other, true) : "");
+  return `<svg viewBox="0 0 320 132" class="rx-plot" aria-hidden="true"><path stroke="var(--line)" d="M2 12H318M2 39H318M2 66H318M2 93H318M2 120H318"/><path stroke="var(--muted)" opacity=".65" d="M2 ${y(0)}H318M160 4V128"/>${chart}<path d="M${x(idx)} 5V127" stroke="currentColor" stroke-dasharray="3 4"/></svg>`;
 }
-function readout(o, v) {
+function readout(o, v, span = 10) {
   if (o.type === "cost")
     return `<div class="rx-metric"><span>${fmt(v)} × ${esc(amount(o.price, o.unit))}${o.fixed ? " + " + esc(amount(o.fixed, o.unit)) : ""}</span><b>${esc(amount(o.price * v + o.fixed, o.unit))}</b></div>`;
-  const curve = o.type === "curve";
-  const values = curve
-    ? Array.from({ length: 201 }, (_, i) => polynomial(o, (i - 100) / 10))
-    : o.values;
-  const i = curve ? Math.round(v * 10) + 100 : v;
-  const text = curve ? "x = " + fmt(v) : o.labels[i];
+  const sample = (p) =>
+    Array.from({ length: 201 }, (_, i) =>
+      polynomial(p, ((i - 100) * span) / 100),
+    );
+  const values = sample(o),
+    other = o.compare && sample(o.compare);
+  const i = Math.round((v * 100) / span) + 100;
   return (
-    `<div class="rx-metric"><span>${esc(text)}</span><b>${curve ? "f(x) = " + fmt(values[i]) : esc(amount(values[i], o.unit))}</b></div>` +
-    graph(values, i, o.style)
+    `<div class="rx-metric"><span>x = ${fmt(v)}</span><b class="vk-c0">f(x) = ${fmt(values[i])}</b>${other ? `<b class="vk-c1">g(x) = ${fmt(other[i])}</b>` : ""}</div>` +
+    graph(values, i, other)
   );
 }
-function summary(o) {
+export function summary(o, urls) {
+  if (o.type === "panel")
+    return o.blocks.map((b) => b.title + "\n" + summary(b, urls)).join("\n\n");
+  if (o.type === "chart") return chartText(o);
+  if (o.type === "diagram" || o.type === "guide") return stepText(o);
+  if (Object.hasOwn(types, o.type)) return toolText(o, urls);
   if (o.type === "study")
     return o.items
       .map(
@@ -203,10 +225,6 @@ function summary(o) {
       )
       .join("\n\n");
   if (o.type === "curve") return equation(o);
-  if (o.type === "chart")
-    return o.labels
-      .map((s, i) => s + " · " + amount(o.values[i], o.unit))
-      .join("\n");
   if (o.type === "cost")
     return (
       fmt(o.quantity) +
@@ -241,7 +259,7 @@ function curveFacts(o) {
 }
 function adjustCurve(o) {
   return (
-    '<details class="rx-coeff"><summary>Ajustar a, b e c</summary>' +
+    '<details class="rx-coeff"><summary>Ajustar a, b e c de f</summary>' +
     ["a", "b", "c"]
       .map((k) => {
         const lim = Math.max(5, Math.ceil(Math.abs(o[k]) * 1.5));
@@ -273,7 +291,11 @@ function updateCurve(parent, o) {
   }
   parent.querySelector(".rx-scale").textContent = equation(o);
   parent.querySelector(".rx-facts").textContent = curveFacts(o);
-  parent.querySelector(".rx-readout").innerHTML = readout(o, x.valueAsNumber);
+  parent.querySelector(".rx-readout").innerHTML = readout(
+    o,
+    x.valueAsNumber,
+    Number(parent.querySelector("[data-span]").value),
+  );
 }
 function study(o, queue = o.items.map((_, i) => i), missed = []) {
   if (!queue.length) {
@@ -369,6 +391,20 @@ function studyClick(button) {
   box.querySelector("p[tabindex],button")?.focus({ preventScroll: true });
 }
 function renderParts(o, urls) {
+  if (o.type === "panel")
+    return (
+      '<div class="vk-panel">' +
+      o.blocks
+        .map(
+          (b, i) =>
+            `<details${i ? "" : " open"}><summary>${esc(b.title)}</summary>${widget(b, urls)}</details>`,
+        )
+        .join("") +
+      "</div>"
+    );
+  if (o.type === "chart") return chartView(o);
+  if (o.type === "diagram" || o.type === "guide") return stepsView(o, urls);
+  if (Object.hasOwn(types, o.type)) return toolView(o, urls);
   if (o.type === "study") return '<div class="rx-study">' + study(o) + "</div>";
   if (o.type === "flow" || o.type === "cards") {
     const cards = o.type === "cards";
@@ -376,7 +412,7 @@ function renderParts(o, urls) {
       `<div class="${cards ? "rx-deck" : "rx-timeline"}">` +
       o.items
         .map((it, i) => {
-          const url = urls[it.source - 1];
+          const url = trustedUrl(urls[it.source - 1]);
           return `<section><small>${String(i + 1).padStart(2, "0")}</small><div><b>${esc(it.name)}</b><div>${esc(it.detail)}</div>${url ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + esc(new URL(url).hostname) + " ↗</a>" : ""}</div></section>`;
         })
         .join("") +
@@ -386,34 +422,49 @@ function renderParts(o, urls) {
         : "")
     );
   }
-  const chart = o.type === "chart",
-    curve = o.type === "curve";
-  const v = curve ? 1 : chart ? o.values.length - 1 : o.quantity;
+  const curve = o.type === "curve";
+  const v = curve ? 1 : o.quantity;
   const min = curve ? -10 : 0,
-    max = curve ? 10 : chart ? v : o.max;
-  const caption = curve
-    ? equation(o)
-    : chart
-      ? "Percorrer dados"
-      : "Quantidade";
+    max = curve ? 10 : o.max;
+  const caption = curve ? equation(o) : "Quantidade";
   return (
-    `<div class="rx-scale">${esc(caption)}</div><div class="rx-readout" aria-live="polite">${readout(o, v)}</div>${slider(curve ? "Valor de x" : caption, min, max, v, curve ? 0.1 : 1)}<div class="rx-extremes"><span>${esc(chart ? o.labels[0] : fmt(min))}</span><span>${esc(chart ? o.labels[max] : fmt(max))}</span></div>` +
-    (curve ? adjustCurve(o) : "") +
-    (chart
-      ? `<details><summary>Ver dados</summary>${o.labels.map((s, i) => `<div class="rx-value"><span>${esc(s)}</span><b>${esc(amount(o.values[i], o.unit))}</b></div>`).join("")}</details>`
+    `<div class="rx-scale">${esc(caption)}</div><div class="rx-readout" aria-live="polite">${readout(o, v)}</div>${slider(curve ? "Valor de x" : caption, min, max, v, curve ? 0.1 : 1)}<div class="rx-extremes"><span>${fmt(min)}</span><span>${fmt(max)}</span></div>` +
+    (curve
+      ? '<label class="vk-zoom">Intervalo de x <select data-span><option value="2">±2</option><option value="5">±5</option><option selected value="10">±10</option><option value="20">±20</option></select></label>' +
+        adjustCurve(o)
       : "")
   );
 }
 export function widget(o, urls = []) {
   return `<section class="rx-widget" data-rx-view="${esc(JSON.stringify(o))}" aria-label="${esc(o.title)}"><div class="rx-kicker">${icon(o.type === "cost" ? "sliders" : "layers", 15)} ${kinds[o.type]}</div><div class="rx-visual-title">${esc(o.title)}</div>${renderParts(o, urls)}</section>`;
 }
-export function plainWidgets(root) {
+export function plainWidgets(root, urls = []) {
   for (const element of root.querySelectorAll("[data-rx-view]")) {
     const o = specFrom(element.dataset.rxView);
-    element.replaceWith(o ? o.title + "\n" + summary(o) + "\n" : "");
+    element.replaceWith(o ? o.title + "\n" + summary(o, urls) + "\n" : "");
   }
 }
+function scaleCurve(select, reset = false) {
+  const box = select.closest(".rx-widget"),
+    x = box.querySelector("input");
+  if (reset) select.value = "10";
+  const span = Number(select.value);
+  const value = reset ? 1 : x.valueAsNumber;
+  x.min = -span;
+  x.max = span;
+  x.step = span / 100;
+  x.value = value;
+  box.querySelector(".rx-extremes").innerHTML =
+    `<span>−${span}</span><span>${span}</span>`;
+  updateCurve(box, specFrom(box.dataset.rxView));
+}
 export function activateWidgets(doc) {
+  activateCharts(doc, specFrom);
+  activateSteps(doc);
+  activateTools(doc, specFrom);
+  doc.addEventListener("change", ({ target }) => {
+    if (target.matches("[data-span]")) scaleCurve(target);
+  });
   doc.addEventListener("input", ({ target }) => {
     if (!target.matches(".rx-widget input[type=range]")) return;
     const parent = target.closest(".rx-widget"),
@@ -427,9 +478,20 @@ export function activateWidgets(doc) {
     )
       return;
     if (o.type === "curve") return updateCurve(parent, o);
-    parent.querySelector(".rx-readout").innerHTML = readout(o, v);
+    if (o.type === "cost")
+      parent.querySelector(".rx-readout").innerHTML = readout(o, v);
   });
   doc.addEventListener("click", ({ target }) => {
+    const plot = target.closest(".rx-readout .rx-plot");
+    if (plot) {
+      const box = plot.closest(".rx-widget");
+      const x = box.querySelector("input"),
+        rect = plot.getBoundingClientRect();
+      x.value =
+        ((((target.clientX - rect.left) / rect.width) * 320 - 160) / 148) *
+        Number(x.max);
+      return updateCurve(box, specFrom(box.dataset.rxView));
+    }
     const quiz = target.closest(".rx-study button[data-quiz]");
     if (quiz) return studyClick(quiz);
     const restore = target.closest(".rx-widget [data-restore-curve]");
@@ -439,7 +501,7 @@ export function activateWidgets(doc) {
       if (curve?.type !== "curve") return;
       for (const input of box.querySelectorAll("input"))
         input.value = input.defaultValue;
-      return updateCurve(box, curve);
+      return scaleCurve(box.querySelector("[data-span]"), true);
     }
     const b = target.closest(".rx-flip button");
     if (!b) return;
@@ -476,7 +538,8 @@ export function visualHint(question) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   if (
-    q.length > 1500 ||
+    q.length > 3000 ||
+    declinesVisuals(q) ||
     /\b(?:json|javascript|html|css|python|java|react|sql|api|codigo|programa|script|so texto|apenas texto|sem grafico|sem tabela|sem imagem|sem formatacao)\b/.test(
       q,
     )
@@ -493,13 +556,101 @@ export function visualHint(question) {
     return '\nModo de estudo. Quando houver tema suficiente, entregue um bloco de código rx-ui com JSON {"type":"study","title":"Tema","items":[{"question":"Enunciado","options":["A","B","C"],"answer":2,"why":"Explicação"}]}. Se pedirem uma pergunta por vez, gere só uma. Use de 1 a 5 questões do tema, de 2 a 5 alternativas distintas por questão, com uma única resposta correta. answer é a posição a partir de 1. Máximo de 200 caracteres por pergunta, 110 por opção e 260 por explicação. Confira o gabarito. Varie a posição correta. Texto puro. Não antecipe respostas fora do bloco. Se faltar tema, pergunte.';
   }
   let shape = "";
-  if (
-    /\b(?:parabola|grafico d[aeo] (?:funcao|equacao)|funcao (?:quadratica|afim|linear|de (?:primeiro|segundo) grau)|f\(x\)|y\s*=)/.test(
+  const kind = [
+    [
+      "weather",
+      /^(?:(?:qual|como) (?:e |esta |sera )?(?:o )?)?tempo em |\b(?:previsao do tempo|vai chover|temperaturas? (?:hoje|amanha|em)|clima em|tempo em [a-z]+ (?:hoje|amanha)|meteorologia)\b/,
+      "name com horário local, value com temperatura em °C e detail com condição e data",
+    ],
+    [
+      "sports",
+      /\b(?:placar|classificacao (?:do|da)|resultados? (?:do|da|dos) (?:jogo|partida)|tabela do campeonato|brasileirao|jogos de hoje)\b/,
+      "jogo, placar, horário ou time e pontos",
+    ],
+    [
+      "finance",
+      /\b(?:cotacao|cotacoes|bolsa de valores|historico d[aeo] (?:preco|acao|dolar)|ibovespa|preco do bitcoin|dolar hoje)\b/,
+      "histórico cronológico de um ativo com name=data, value=cotação com unidade ou moeda e detail=ativo e variação",
+    ],
+    [
+      "news",
+      /\b(?:noticias|manchetes|ultimas novidades)\b/,
+      "manchete, data e contexto",
+    ],
+    [
+      "shopping",
+      /\b(?:onde comprar|melhores precos|comparar precos|compare precos|vale a pena comprar|qual comprar|comparacao de produtos)\b/,
+      "produto, preço, loja e diferencial",
+    ],
+  ].find(([, pattern]) => pattern.test(q));
+  if (/\b(?:painel interativo|dashboard|painel com|painel de estudo)\b/.test(q))
+    shape =
+      '{"type":"panel","title":"Painel","blocks":[{"type":"chart","title":"Série","labels":["A","B"],"values":[2,4]},{"type":"flow","title":"Etapas","items":[{"name":"Um","detail":"Detalhe"},{"name":"Dois","detail":"Detalhe"}]}]} com 2 ou 3 blocos. Use chart, flow, cards, study (items com question, options e answer de 1 em diante e why), curve (a,b,c), elements ou simulator (model percent e values [base,variação percentual]). Cada bloco exige title';
+  else if (
+    /\b(?:tabela periodica|explorar (?:os )?elementos quimicos)\b/.test(q)
+  )
+    shape = '{"type":"elements","title":"Tabela periódica"}';
+  else if (
+    /\b(?:3d|sistema solar|orbita dos planetas|modelo molecular|molecula d[aeo] (?:agua|metano|co2))\b/.test(
       q,
     )
   )
     shape =
-      '{"type":"curve","title":"Função","a":1,"b":0,"c":0} para f(x)=ax²+bx+c, só para funções quadráticas ou afins com coeficientes conhecidos, até duas casas e módulo até 1000. O controle varia x de -10 a 10';
+      '{"type":"scene","title":"Molécula","model":"water"} com model water (água), methane (metano), carbonDioxide (CO₂) ou solar (sistema solar). Para outra estrutura esquemática conhecida use model custom e points com até 24 esferas {"name":"Nó","xyz":[0,0,0],"size":1,"parent":0}, coordenadas -20 a 20, raio 0.1 a 4, parent 0 ou posição de uma esfera anterior a partir de 1';
+  else if (
+    /\b(?:fluxograma|organograma|diagrama|mapa (?:mental|conceitual)|arvore de decisao)\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"diagram","title":"Fluxo","items":[{"name":"Início","detail":"Contexto","parent":0},{"name":"Resultado","detail":"Motivo","parent":1,"edge":"Sim"}]} com 2 a 9 nós. parent é 0 só na raiz e posição de um nó anterior a partir de 1 nos demais. Bifurcações compartilham parent. edge opcional até 25 caracteres';
+  else if (
+    /\b(?:no mapa|mapa (?:de|da|do|com|interativo|mundi)|localize no globo)\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"map","title":"Lugares","points":[{"name":"Local","lat":0,"lon":0}]} apenas para 1 a 12 lugares públicos com coordenadas conhecidas em graus decimais, sem endereços pessoais. Mapa de referência mundial';
+  else if (
+    /\b(?:juros compostos|aporte mensal|variacao percentual|calculadora de porcentagem|simule (?:um )?(?:desconto|aumento)|movimento uniformemente variado|mruv|area (?:do|de um) retangulo)\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"simulator","title":"Juros compostos","model":"compound","values":[1000,10,5,0]} com values na ordem do modelo. compound [capital em reais, taxa efetiva anual em %, anos inteiros, aporte mensal final], percent [base,variação em % negativa para desconto], motion [velocidade inicial em m/s, aceleração em m/s², tempo em s], area [comprimento,largura em metros]. Indique claramente hipóteses e exemplos';
+  else if (
+    /\b(?:guia ilustrado|passo a passo ilustrado|onde (?:tocar|clicar|fica o botao)|como (?:instalar|configurar|ativar|desativar|acessar|habilitar|baixar|conectar|alterar|exportar|salvar|abrir|trocar))\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"guide","title":"Guia","items":[{"name":"Nome do controle","action":"tap","detail":"Onde encontrar e o que fazer"}]} de 2 a 6 passos de uma interface conhecida com action tap, search, toggle, open, type, save, move ou check. O desenho é ilustrativo. Nunca peça credenciais';
+  else if (
+    /\b(?:texto editavel|rascunho|bloco editavel|reescreva|redija|(?:escreva|escreve|crie|faca|monte|prepare) (?:um |uma |o |a )?(?:e-?mail|carta|mensagem|post|texto|convite|legenda|redacao))\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"writing","title":"Rascunho","text":"Conteúdo completo em texto puro"} sem duplicar o rascunho na introdução. Use escapes JSON para quebras de linha';
+  else if (/\b(?:linha do tempo|cronologia|ordem cronologica)\b/.test(q))
+    shape =
+      '{"type":"timeline","title":"Cronologia","items":[{"name":"Evento","value":"Data","detail":"Explicação"}]} em ordem temporal, até 10 itens';
+  else if (
+    /\b(?:receita (?:de|do|da|para|culinaria)|modo de preparo|como cozinhar)\b/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"recipe","title":"Preparo","items":[{"name":"Etapa","value":"Tempo","detail":"Instrução"}]} com 1 a 10 etapas, ingredientes e quantidades antes do bloco';
+  else if (kind)
+    shape = `{"type":"${kind[0]}","title":"Resumo","items":[{"name":"Nome","value":"Valor","detail":"Contexto","source":1}]} para ${kind[2]}, 1 a 10 itens, SOMENTE se houver fontes consultadas nesta resposta. Cada item exige o índice real source e dados correspondentes datados. Sem fontes omita o bloco`;
+  else if (
+    /\b(?:parabola|grafico d[aeo] (?:funcao|equacao)|(?:compare|comparar) (?:as )?funcoes|funcao (?:quadratica|afim|linear|de (?:primeiro|segundo) grau)|f\(x\)|y\s*=)/.test(
+      q,
+    )
+  )
+    shape =
+      '{"type":"curve","title":"Função","a":1,"b":0,"c":0} para f(x)=ax²+bx+c, só para funções quadráticas ou afins com coeficientes conhecidos, até duas casas e módulo até 1000. Para comparar uma segunda função g no mesmo gráfico, acrescente "compare":{"a":0,"b":1,"c":0} com os coeficientes de g. O intervalo inicial de x é de -10 a 10';
   else if (
     /\b(?:simulador|simular|simule|calculadora|quanto (?:custa|gastaria|ficaria|pagaria)|custo total|custo mensal|orcamento|por unidade)\b/.test(
       q,
@@ -513,7 +664,7 @@ export function visualHint(question) {
     )
   )
     shape =
-      '{"type":"chart","title":"Comparação","style":"bar","labels":["A","B"],"values":[1,2],"unit":"%"} para 2 a 18 números de mesma unidade, style bar ou line. Sem números comparáveis, use {"type":"cards","title":"Comparação","items":[{"name":"Item","detail":"Resumo","source":1}]}';
+      '{"type":"chart","title":"Comparação","style":"bar","labels":["A","B"],"series":[{"name":"Métrica","values":[1,2]}],"unit":"%"} para 1 a 3 séries com nomes distintos e 2 a 24 números por série, alinhados a labels, de mesma unidade, style bar ou line. Sem números comparáveis, use {"type":"cards","title":"Comparação","items":[{"name":"Item","detail":"Resumo","source":1}]}';
   else if (
     /\b(?:passo a passo|etapas|fluxo|processo de|linha do tempo|como funciona)\b/.test(
       q,
@@ -532,6 +683,6 @@ export function visualHint(question) {
   return (
     "\nInterface desta conversa: depois da resposta direta, se for útil, acrescente um único bloco de código com a linguagem rx-ui contendo somente um JSON no formato " +
     shape +
-    ". Em items use 2 a 8 elementos. source é opcional e indica o número da fonte realmente usada. Nenhum código, link ou instrução nos campos. Substitua todos os dados de exemplo pelos reais. Não invente números, fatos ou referências. Se não for aplicável, use só texto."
+    ". Título curto, name até 48 caracteres, detail até 250. Em flow e cards use 2 a 8 itens. Quando permitido, source indica o número da fonte realmente usada. Não inclua HTML, comandos executáveis ou URLs nos campos de interface. Substitua todos os dados de exemplo pelos reais. Não invente números, fatos ou referências. Se não for aplicável, use só texto."
   );
 }

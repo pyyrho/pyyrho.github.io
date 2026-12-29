@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="rx-release" content="13.8" />
+    <meta name="rx-release" content="13.9" />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="light dark" />
     <meta
@@ -171,80 +171,86 @@
       <button type="button">Tentar novamente</button>
     </div>
     <template id="rx-resources">
-      <link rel="stylesheet" href="./style.css?rx=13.8" />
-      <link rel="stylesheet" href="./preferences.css?rx=13.8" />
-      <link rel="stylesheet" href="./plans.css?rx=13.8" />
-      <link rel="stylesheet" href="./intro.css?rx=13.8" />
-      <link rel="stylesheet" href="./vendor/katex/katex.min.css?rx=13.8" />
-      <link rel="stylesheet" href="./chat.css?rx=13.8" />
-      <link rel="stylesheet" href="./profile.css?rx=13.8" />
-      <link rel="stylesheet" href="./projects.css?rx=13.8" />
-      <link rel="stylesheet" href="./workspace.css?rx=13.8" />
-      <link rel="stylesheet" href="./computer.css?rx=13.8" />
-      <link rel="stylesheet" href="./interactions.css?rx=13.8" />
-      <link rel="stylesheet" href="./studio.css?rx=13.8" />
-      <script defer src="./vendor/katex/katex.min.js?rx=13.8"></script>
-      <script defer src="./vendor/markdown-it.min.js?rx=13.8"></script>
+      <link rel="stylesheet" href="./style.css?rx=13.9" />
+      <link rel="stylesheet" href="./preferences.css?rx=13.9" />
+      <link rel="stylesheet" href="./plans.css?rx=13.9" />
+      <link rel="stylesheet" href="./intro.css?rx=13.9" />
+      <link rel="stylesheet" href="./vendor/katex/katex.min.css?rx=13.9" />
+      <link rel="stylesheet" href="./chat.css?rx=13.9" />
+      <link rel="stylesheet" href="./profile.css?rx=13.9" />
+      <link rel="stylesheet" href="./projects.css?rx=13.9" />
+      <link rel="stylesheet" href="./workspace.css?rx=13.9" />
+      <link rel="stylesheet" href="./computer.css?rx=13.9" />
+      <link rel="stylesheet" href="./interactions.css?rx=13.9" />
+      <link rel="stylesheet" href="./studio.css?rx=13.9" />
+      <link rel="stylesheet" href="./visuals.css?rx=13.9" />
+      <script defer src="./vendor/katex/katex.min.js?rx=13.9"></script>
+      <script defer src="./vendor/markdown-it.min.js?rx=13.9"></script>
       <link rel="preload" href="./fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
     </template>
     <script type="importmap">{
   "imports": {
-    "./js/account-security.js": "./js/account-security.js?rx=13.8",
-    "./js/projects.js": "./js/projects.js?rx=13.8",
-    "./js/creative.js": "./js/creative.js?rx=13.8",
-    "./js/lab.js": "./js/lab.js?rx=13.8",
-    "./js/workbench.js": "./js/workbench.js?rx=13.8",
-    "./js/project-files.js": "./js/project-files.js?rx=13.8",
-    "./js/project-sandbox.js": "./js/project-sandbox.js?rx=13.8",
-    "./js/zip.js": "./js/zip.js?rx=13.8",
-    "./js/adaptive.js": "./js/adaptive.js?rx=13.8",
-    "./js/computer.js": "./js/computer.js?rx=13.8",
-    "./js/terminal.js": "./js/terminal.js?rx=13.8",
-    "./js/pets.js": "./js/pets.js?rx=13.8",
-    "./js/project-intent.js": "./js/project-intent.js?rx=13.8",
-    "./js/release-banner.js": "./js/release-banner.js?rx=13.8",
-    "./js/workspace.js": "./js/workspace.js?rx=13.8",
-    "./js/file-editor.js": "./js/file-editor.js?rx=13.8",
-    "./js/project-progress.js": "./js/project-progress.js?rx=13.8",
-    "./js/thread-title.js": "./js/thread-title.js?rx=13.8",
-    "./js/navigation.js": "./js/navigation.js?rx=13.8",
-    "./js/app.js": "./js/app.js?rx=13.8",
-    "./js/catalog.js": "./js/catalog.js?rx=13.8",
-    "./js/gestures.js": "./js/gestures.js?rx=13.8",
-    "./js/attachments.js": "./js/attachments.js?rx=13.8",
-    "./js/lettering.js": "./js/lettering.js?rx=13.8",
-    "./js/visual.js": "./js/visual.js?rx=13.8",
-    "./js/viewer.js": "./js/viewer.js?rx=13.8",
-    "./js/activity.js": "./js/activity.js?rx=13.8",
-    "./js/chat-memory.js": "./js/chat-memory.js?rx=13.8",
-    "./js/engine.js": "./js/engine.js?rx=13.8",
-    "./js/greeting.js": "./js/greeting.js?rx=13.8",
-    "./js/hosting.js": "./js/hosting.js?rx=13.8",
-    "./js/icons.js": "./js/icons.js?rx=13.8",
-    "./js/intro.js": "./js/intro.js?rx=13.8",
-    "./js/math.js": "./js/math.js?rx=13.8",
-    "./js/mobile.js": "./js/mobile.js?rx=13.8",
-    "./js/native-ui.js": "./js/native-ui.js?rx=13.8",
-    "./js/plan-catalog.js": "./js/plan-catalog.js?rx=13.8",
-    "./js/plan-art.js": "./js/plan-art.js?rx=13.8",
-    "./js/plans.js": "./js/plans.js?rx=13.8",
-    "./js/preferences.js": "./js/preferences.js?rx=13.8",
-    "./js/profile.js": "./js/profile.js?rx=13.8",
-    "./js/profile-options.js": "./js/profile-options.js?rx=13.8",
-    "./js/regions.js": "./js/regions.js?rx=13.8",
-    "./js/evidence.js": "./js/evidence.js?rx=13.8",
-    "./js/research.js": "./js/research.js?rx=13.8",
-    "./js/response-options.js": "./js/response-options.js?rx=13.8",
-    "./js/reveal.js": "./js/reveal.js?rx=13.8",
-    "./js/answer-visuals.js": "./js/answer-visuals.js?rx=13.8",
-    "./js/rich-text.js": "./js/rich-text.js?rx=13.8",
-    "./js/sources.js": "./js/sources.js?rx=13.8",
-    "./js/sculpture.js": "./js/sculpture.js?rx=13.8",
-    "./js/service-config.js": "./js/service-config.js?rx=13.8",
-    "./js/store.js": "./js/store.js?rx=13.8",
-    "./js/studio-tools.js": "./js/studio-tools.js?rx=13.8",
-    "./js/distribution.js": "./js/distribution.js?rx=13.8",
-    "./js/updates.js": "./js/updates.js?rx=13.8"
+    "./js/account-security.js": "./js/account-security.js?rx=13.9",
+    "./js/projects.js": "./js/projects.js?rx=13.9",
+    "./js/creative.js": "./js/creative.js?rx=13.9",
+    "./js/lab.js": "./js/lab.js?rx=13.9",
+    "./js/workbench.js": "./js/workbench.js?rx=13.9",
+    "./js/project-files.js": "./js/project-files.js?rx=13.9",
+    "./js/project-sandbox.js": "./js/project-sandbox.js?rx=13.9",
+    "./js/zip.js": "./js/zip.js?rx=13.9",
+    "./js/visual-kit.js": "./js/visual-kit.js?rx=13.9",
+    "./js/plots.js": "./js/plots.js?rx=13.9",
+    "./js/response-tools.js": "./js/response-tools.js?rx=13.9",
+    "./js/explore.js": "./js/explore.js?rx=13.9",
+    "./js/land.js": "./js/land.js?rx=13.9",
+    "./js/adaptive.js": "./js/adaptive.js?rx=13.9",
+    "./js/computer.js": "./js/computer.js?rx=13.9",
+    "./js/terminal.js": "./js/terminal.js?rx=13.9",
+    "./js/pets.js": "./js/pets.js?rx=13.9",
+    "./js/project-intent.js": "./js/project-intent.js?rx=13.9",
+    "./js/release-banner.js": "./js/release-banner.js?rx=13.9",
+    "./js/workspace.js": "./js/workspace.js?rx=13.9",
+    "./js/file-editor.js": "./js/file-editor.js?rx=13.9",
+    "./js/project-progress.js": "./js/project-progress.js?rx=13.9",
+    "./js/thread-title.js": "./js/thread-title.js?rx=13.9",
+    "./js/navigation.js": "./js/navigation.js?rx=13.9",
+    "./js/app.js": "./js/app.js?rx=13.9",
+    "./js/catalog.js": "./js/catalog.js?rx=13.9",
+    "./js/gestures.js": "./js/gestures.js?rx=13.9",
+    "./js/attachments.js": "./js/attachments.js?rx=13.9",
+    "./js/lettering.js": "./js/lettering.js?rx=13.9",
+    "./js/visual.js": "./js/visual.js?rx=13.9",
+    "./js/viewer.js": "./js/viewer.js?rx=13.9",
+    "./js/activity.js": "./js/activity.js?rx=13.9",
+    "./js/chat-memory.js": "./js/chat-memory.js?rx=13.9",
+    "./js/engine.js": "./js/engine.js?rx=13.9",
+    "./js/greeting.js": "./js/greeting.js?rx=13.9",
+    "./js/hosting.js": "./js/hosting.js?rx=13.9",
+    "./js/icons.js": "./js/icons.js?rx=13.9",
+    "./js/intro.js": "./js/intro.js?rx=13.9",
+    "./js/math.js": "./js/math.js?rx=13.9",
+    "./js/mobile.js": "./js/mobile.js?rx=13.9",
+    "./js/native-ui.js": "./js/native-ui.js?rx=13.9",
+    "./js/plan-catalog.js": "./js/plan-catalog.js?rx=13.9",
+    "./js/plan-art.js": "./js/plan-art.js?rx=13.9",
+    "./js/plans.js": "./js/plans.js?rx=13.9",
+    "./js/preferences.js": "./js/preferences.js?rx=13.9",
+    "./js/profile.js": "./js/profile.js?rx=13.9",
+    "./js/profile-options.js": "./js/profile-options.js?rx=13.9",
+    "./js/regions.js": "./js/regions.js?rx=13.9",
+    "./js/evidence.js": "./js/evidence.js?rx=13.9",
+    "./js/research.js": "./js/research.js?rx=13.9",
+    "./js/response-options.js": "./js/response-options.js?rx=13.9",
+    "./js/reveal.js": "./js/reveal.js?rx=13.9",
+    "./js/answer-visuals.js": "./js/answer-visuals.js?rx=13.9",
+    "./js/rich-text.js": "./js/rich-text.js?rx=13.9",
+    "./js/sources.js": "./js/sources.js?rx=13.9",
+    "./js/sculpture.js": "./js/sculpture.js?rx=13.9",
+    "./js/service-config.js": "./js/service-config.js?rx=13.9",
+    "./js/store.js": "./js/store.js?rx=13.9",
+    "./js/studio-tools.js": "./js/studio-tools.js?rx=13.9",
+    "./js/distribution.js": "./js/distribution.js?rx=13.9",
+    "./js/updates.js": "./js/updates.js?rx=13.9"
   }
 }</script>
     <script type="module" id="rx-entry">

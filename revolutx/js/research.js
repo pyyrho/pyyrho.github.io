@@ -143,7 +143,7 @@ function localTurn(q) {
 }
 // The same per-turn opt-out also applies to offline illustrations.
 export function declinesVisuals(text) {
-  return /\b(?:sem(?: usar| mostrar| incluir)?|nao (?:me )?(?:quero(?: ver)?|inclua|mostr[ea]|mand[ea]|envie|exiba|coloque|traga|precis[ao](?: de)?))(?: (?:nenhuma|uma|mais|as))? (?:fotos?|imagem|imagens|ilustracao|ilustracoes|figuras?)\b|\b(?:so|somente|apenas) (?:em )?texto\b/.test(normalize(text));
+  return /\b(?:sem(?: usar| mostrar| incluir)?|nao (?:me )?(?:quero(?: ver)?|inclua|mostr[ea]|mand[ea]|envie|exiba|coloque|traga|precis[ao](?: de)?))(?: (?:nenhuma|uma|mais|as))? (?:fotos?|imagem|imagens|ilustracao|ilustracoes|figuras?|graficos?|diagramas?|recursos visuais|formatacao|visualizacoes|interatividade)\b|\b(?:so|somente|apenas) (?:em )?texto\b/.test(normalize(text));
 }
 // A request to look at an existing public subject is different from
 // commissioning new artwork. Keep private photos, edits and uploads local.
@@ -221,6 +221,9 @@ export function routeSearch(text, mode = "auto") {
         q,
       ))
   )
+    return "web";
+  if (/\b(?:vai chover|temperaturas? (?:hoje|amanha|em)|previsao do tempo|boletim meteorologico|tempo em [a-z]+ (?:hoje|amanha)|cotacoes|historico d[aeo] (?:preco|acao|dolar)|ibovespa|manchetes|onde comprar|melhores precos|comparar precos|compare precos|classificacao do brasileirao|tabela do campeonato)\b/.test(q) ||
+      /^(?:(?:qual|como) (?:e |esta |sera )?(?:o )?)?(?:tempo em |qual comprar\b)/.test(q))
     return "web";
   const scholarly =
     /\b(?:filoso\w*|logica|artigos?|cientific\w*|estudos?|academ\w*|teorema|literatura|revisao sistematica)\b/.test(
@@ -562,7 +565,7 @@ async function wiki(query, limit, signal, lang = "pt") {
     signal,
     redirect: "manual",
     headers: {
-      "Api-User-Agent": "RevolutX/13.8 (https://pyyrho.github.io/revolutx/)",
+      "Api-User-Agent": "RevolutX/13.9 (https://pyyrho.github.io/revolutx/)",
     },
   });
   if (!r.ok) return [];

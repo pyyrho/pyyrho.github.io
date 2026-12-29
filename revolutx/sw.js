@@ -1,8 +1,8 @@
 // Precache a consistent release. Never replace a running document or clear
 // account data. A new controller serves the next navigation immediately.
-const release = "13.8";
+const release = "13.9";
 const base = new URL("./", self.location.href);
-const key = "revolutx-studio-shell-v" + release + "-reading1@" + base.pathname;
+const key = "revolutx-studio-shell-v" + release + "-interactive1@" + base.pathname;
 const page = (path) => new URL(path, base);
 const optional = [
   "vendor/pptxgen.js",
@@ -36,6 +36,7 @@ const core = [
   "computer.css",
   "interactions.css",
   "studio.css",
+  "visuals.css",
   "companion-rig.css",
   "preferences.css",
   "chat.css",
@@ -48,7 +49,7 @@ const core = [
   ..."AMS-Regular Caligraphic-Bold Caligraphic-Regular Fraktur-Bold Fraktur-Regular Main-Bold Main-BoldItalic Main-Italic Main-Regular Math-BoldItalic Math-Italic SansSerif-Bold SansSerif-Italic SansSerif-Regular Script-Regular Size1-Regular Size2-Regular Size3-Regular Size4-Regular Typewriter-Regular"
     .split(" ")
     .map((face) => "vendor/katex/fonts/KaTeX_" + face + ".woff2"),
-  ..."app catalog answer-visuals navigation thread-title adaptive computer terminal pets project-intent release-banner workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
+  ..."app catalog answer-visuals navigation thread-title adaptive visual-kit plots response-tools explore land computer terminal pets project-intent release-banner workspace file-editor project-progress gestures projects creative lab workbench project-files project-sandbox zip account-security attachments viewer lettering visual activity chat-memory engine evidence greeting hosting icons intro math mobile native-ui plan-catalog plans plan-art preferences profile profile-options regions research response-options reveal rich-text sources sculpture service-config store studio-tools distribution updates"
     .split(" ")
     .map((name) => "js/" + name + ".js"),
 ];

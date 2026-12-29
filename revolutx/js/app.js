@@ -1,4 +1,5 @@
-import {quizInChat} from "./project-intent.js";
+import { writingView } from "./response-tools.js";
+import {quizInChat,visualInChat} from "./project-intent.js";
 import {listenForRelease,refreshRelease} from "./release-banner.js";
 import { themeEffect, discard, revealThread, celebrate } from "./gestures.js";
 import { labSample } from "./workspace.js";
@@ -1183,6 +1184,8 @@ function messageActions(key) {
       : "") +
       '<div class="chat-options">' +
       button("copy", "Copiar", "copy", "chat-option", key) +
+      (m.role==="assistant" && !m.memoryId && !m.memoryEvent && m.text
+        ? button("edit-copy","Editar cópia","pen","chat-option",key) : "") +
       (sources.length
         ? button("answer-sources", "Ver fontes", "library", "chat-option", key)
         : "") +
@@ -1223,7 +1226,7 @@ function savedReply(m, sources, previous) {
   if (m.memoryId || m.memoryEvent) return renderReply(m.text, sources);
   if (!messageHTML.has(m)) {
     const visuals = !m.interrupted && !(previous?.role === "user" && declinesVisuals(previous.text || ""));
-    messageHTML.set(m, renderReply(m.text, sources, false, visuals));
+    messageHTML.set(m, renderReply(m.text, sources, false, visuals, !visuals, previous?.role==="user" ? previous.text : ""));
   }
   return messageHTML.get(m);
 }
@@ -2221,6 +2224,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       : imageMode || command
         ? ""
         : projectMode || detectProject(question, base?.projectKind);
+  if (creation==="visual" && !retry && !projectMode && !resume && !base && visualInChat(question)) creation="";
   if (creation==="mini" && !retry && !projectMode && !resume && !isPaid(currentTier()) && quizInChat(question)) creation="";
   if (creation && user && !isPaid(currentTier())) {
     const owner=db.scope;
@@ -3313,6 +3317,30 @@ async function dispatch(act, key = "", target) {
     case "message-more":
       messageActions(key);
       break;
+    case "edit-copy": {
+      const m=db.own("msg",key);
+      if(m?.role==="assistant" && m.thread===cid && !m.memoryId && !m.memoryEvent)
+        show("Editar cópia",writingView(visibleText(m)),"#dialog .vk-writing textarea");
+      break;
+    }
+    case "rewrite-copy": {
+      const box=target.closest(".vk-writing");
+      if(!box)break;
+      const status=box.querySelector("small"), body=box.querySelector("textarea").value.trim();
+      const next="Reescreva este texto mantendo o sentido e melhorando a clareza.\n\n"+body;
+      if(job || draft.trim() || attachment || projectMode || imageMode) {
+        status.textContent="Conclua a mensagem atual e deixe o campo de conversa livre para reescrever.";
+      } else if(!body || next.length>18000){
+        status.textContent="Use um texto não vazio com até 17.900 caracteres.";
+      } else {
+        dismiss();
+        setDraft(next);
+        render();
+        $("#prompt")?.focus();
+        notice("Revise o pedido antes de enviar.");
+      }
+      break;
+    }
     case "answer-visual":
       showVisual(target, show);
       break;
@@ -3322,6 +3350,17 @@ async function dispatch(act, key = "", target) {
       const sources = answerSources(message);
       if (!sources.length) break;
       show("Fontes", sourcesPanel(sources));
+      const filter=modal.querySelector("[data-filter-sources]");
+      if(filter)filter.oninput=()=>{
+        const fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+        const query=fold(filter.value.trim());
+        let visible=0;
+        for(const li of modal.querySelectorAll(".answer-source-list li")){
+          li.hidden=!fold(li.textContent).includes(query);
+          if(!li.hidden)visible++;
+        }
+        modal.querySelector(".vk-source-count").textContent=visible+" de "+sources.length;
+      };
       modal.scrollTop = 0;
       break;
     }
@@ -4090,7 +4129,7 @@ function optionsFor(target) {
 const holdTargets = ".msg[data-message], .mini-thread, .thread-main";
 const holdTarget = (target) =>
   target.closest(
-    "a,video,pre,code,input,textarea,.rx-math,.receipt-links,.sources,button:not([data-act=thread])",
+    "a,video,pre,code,input,textarea,select,.rx-widget,.vk-code,.rx-math,.receipt-links,.sources,button:not([data-act=thread])",
   )
     ? null
     : target.closest(holdTargets);

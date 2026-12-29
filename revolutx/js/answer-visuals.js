@@ -1,3 +1,4 @@
+import { chainFrom, controlFrom, illustration } from "./visual-kit.js";
 import { esc } from "./icons.js";
 import { requestSignal } from "./research.js";
 import { workerOrigin } from "./service-config.js";
@@ -54,8 +55,6 @@ export function addVisuals(state) {
   if (!env.visuals || env.explicit || src.length > 96000) return;
   const photos = (Array.isArray(env.sources) ? env.sources : []).slice(0,10).map(article).filter(Boolean);
   const topic = fold(src).replace(/[`*]/g, "");
-  if (!photos.length && !guides.some(g => g[2].test(topic)) &&
-      !(/\bsteam\b/.test(topic) && /\binscrev(?:a|er)-se\b/.test(topic))) return;
   photos.sort((a,b) => b.term.length - a.term.length);
   const seen = new Set();
   for (let i = 0; i < tokens.length && seen.size < 3; i++) {
@@ -73,16 +72,28 @@ export function addVisuals(state) {
       label?.type === "inline" && label.content.length <= 84;
     const inline = tokens[i+1];
     if (!inline?.children || inline.children.some(t => t.type === "rx_math")) continue;
+    if(!inList && inline.children.length===1 && inline.children[0].type==="text"){
+      const chain=chainFrom(inline.children[0].content);
+      if(chain){
+        open.attrJoin("class","vk-chain");
+        inline.children=[Object.assign(new state.Token("html_inline","",0),{content:
+          chain.map(s=>"<span>"+esc(s)+"</span>").join(" → ")})];
+        seen.add("chain"+i);
+        continue;
+      }
+    }
     const body = blockText(inline);
     const text = (heading ? blockText(label) + " " : "") + body;
     const guide = guideFor(text, topic);
     const words = " " + text.replace(/[^\p{L}\d'’-]+/gu," ") + " ";
     const photo = !guide && photos.find(p => !seen.has(p.key) && words.includes(p.term));
-    const key = guide?.[0] || photo?.key;
+    const step=!guide && !photo && controlFrom(inline);
+    const key = guide?.[0] || photo?.key || (step && "control:"+step.name);
     if (!key || seen.has(key) || !body) continue;
     seen.add(key);
     // Only the opaque public reference is looked up, after the reply settles.
-    const control = guide ? diagram(guide) :
+    const control = guide ? diagram(guide) : step ?
+      `<button type="button" class="guide-thumb vk-thumb" data-act="answer-visual" data-vk-action="${step.action}" data-vk-name="${esc(step.name)}" aria-label="Ampliar ilustração de referência · ${esc(step.name)}" aria-haspopup="dialog">${illustration(step.action,step.name)}</button>` :
       '<span class="guide-slot" data-article="' + esc(key) + '" data-title="' + esc(photo.title) + '"></span>';
     const html = (content, type = "html_block") => Object.assign(
       new state.Token(type, "", 0), {content});
@@ -160,6 +171,11 @@ export function showVisual(target, show) {
   if (local) {
     show(local[1], '<img class="guide-detail" alt="' + local[1] + '" src="' + path(local[0]) +
       '"><p class="guide-caption">Ilustração de referência. Os controles podem variar conforme a versão.</p>');
+    return;
+  }
+  if(target?.dataset.vkAction){
+    const name=target.dataset.vkName, art=illustration(target.dataset.vkAction,name);
+    if(art)show(name,art+'<p class="guide-caption">Ilustração de referência. A aparência e a posição do controle podem variar.</p>');
     return;
   }
   const entry = pictures.get(target);
