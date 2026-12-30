@@ -32,7 +32,7 @@ Os 20 tópicos do [vídeo de segurança](https://www.instagram.com/reel/DfnZbHdB
 - Verificar login, recuperação, revogação, separação entre contas, limites de upload e proteção de campos de plano.
 - Enviar texto e foto em ambiente de teste, verificar o contexto do segundo pedido e encerrar durante uma resposta. Conferir a ausência do conteúdo no histórico, na sincronização e no armazenamento local. Repetir após recarga e após 30 minutos sem atividade.
 - Conferir o contador de uso sem conteúdo recuperável para mensagens e mídia temporárias. Conferir a recuperação de uma conversa comum.
-- Conferir o e-mail com o recurso incorporado e com imagens bloqueadas. Para aferir tempo de entrega e aparência no Gmail e no Mail, usar uma caixa de teste autorizada.
+- Conferir as versões em texto e HTML dos dois códigos, sem imagem, anexo ou rastreamento. A foto do remetente é exibida pelo cliente de e-mail. Para verificar a entrega, usar uma caixa de teste autorizada e conferir a pasta de destino e os resultados de autenticação do original.
 - Depois de compilar, executar `python3 android/stage.py --check`, conferir assinatura e alinhamento do APK e comparar o arquivo publicado. Validar o site e o estado da API após a publicação.
 
 ## Limites do chat temporário

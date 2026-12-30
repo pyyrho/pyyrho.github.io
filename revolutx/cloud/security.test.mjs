@@ -1,4 +1,3 @@
-import {logoPng} from "./mail-logo.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -812,18 +811,11 @@ function gmailFixture(t, config = {}) {
       assert(body.trim().split("\r\n").every(line => line.length <= 76));
       return Buffer.from(body, "base64");
     };
-    const related = parts[2].match(/multipart\/related; type="text\/html";\s+boundary="([^"]+)"/)[1];
-    const rich = parts[2].split("--" + related);
-    assert.equal(rich.length, 4);
-    assert.equal(rich[3], "--\r\n");
-    const image = decode(rich[2], "image/png");
-    const cid = rich[2].match(/Content-ID: <([^>]+)>/)[1];
-    assert.match(rich[2], /Content-Disposition: inline;/);
-    assert(rich[2].includes("X-Attachment-Id: " + cid));
+    assert.doesNotMatch(mime,/multipart\/related|image\/|Content-ID:|Content-Disposition:|X-Attachment-Id:/i);
     mock.messages.push({
-      header, raw, image, cid,
+      header, raw,
       text: decode(parts[1], "text/plain; charset=UTF-8").toString(),
-      html: decode(rich[1], "text/html; charset=UTF-8").toString(),
+      html: decode(parts[2], "text/html; charset=UTF-8").toString(),
       auth: opts.headers.Authorization, endpoint: url.href, redirect: opts.redirect,
     });
     return Response.json({ id: "fixture" }, { status: mock.sendStatus.shift() || 200 });
@@ -1034,7 +1026,21 @@ test("Gmail bloqueia listas e cabeçalhos e invalida o código se o envio falhar
   await call("auth/code-login", { email, code: digits(mock.messages[0]) }, null, 401);
 });
 
-test("Gmail inclui a imagem oficial no e-mail de entrada e recuperação sem conteúdo remoto", async t => {
+function checkCodeMail({html, text}) {
+  assert.doesNotMatch(html, /<img\b|<svg\b|src=|cid:|url\(|https?:|href=|display:\s*none|visibility:\s*hidden|data:image/i);
+  assert.doesNotMatch(text, /https?:|cid:/i);
+  assert.match(html, /<h1[^>]*>(Seu código de acesso|Redefina sua senha)<\/h1>/);
+  const code = html.match(/>([A-F0-9]{6}|[A-F0-9]{12})<\/span>/)[1];
+  assert(text.includes(code));
+  for (const part of [text,html]) {
+    assert.equal(part.split(code).length, 2);
+    assert(part.includes("RevolutX"));
+    assert(part.includes("Nunca compartilhe este código"));
+    assert(part.includes(code.length===6 ? "10 minutos" : "15 minutos"));
+  }
+}
+
+test("Gmail envia somente texto e HTML para os dois códigos, sem duplicar a foto do perfil", async t => {
   const { begin, mock, call, jobs } = gmailFixture(t);
   assert.equal((await (await begin()).finish()).status, 200);
   await call("auth/register", { email, password });
@@ -1042,28 +1048,20 @@ test("Gmail inclui a imagem oficial no e-mail de entrada e recuperação sem con
   await call("auth/recover", { email });
   await Promise.all(jobs);
   assert.equal(mock.messages.length, 2);
-  const icon = Buffer.from(logoPng,"base64");
-  assert.ok(icon.length<2048);
-  assert.deepEqual([icon.readUInt32BE(16),icon.readUInt32BE(20)],[72,72]);
   const ids = new Set();
-  for (const { html, text, cid, image, header } of mock.messages) {
-    assert.deepEqual(image, icon);
-    assert.equal(html.match(/<img\b/g)?.length, 1);
-    assert.ok(html.includes('src="cid:' + cid + '"'));
-    assert.doesNotMatch(html, /https?:|href=|display:\s*none|visibility:\s*hidden|data:image/i);
-    assert.doesNotMatch(text, /https?:|cid:/i);
-    const code = html.match(/>([A-F0-9]{6}|[A-F0-9]{12})<\/span>/)[1];
-    assert(text.includes(code));
-    assert.equal((header.match(/^Message-ID:/gm) || []).length, 1);
+  for (const message of mock.messages) {
+    checkCodeMail(message);
+    const { header } = message;
+    for (const key of ["From","To","Date","Message-ID","Subject","MIME-Version"])
+      assert.equal(header.match(new RegExp("^"+key+":", "gmi"))?.length, 1);
     const id = header.match(/^Message-ID: <([0-9a-f-]{36}@pyyrho\.github\.io)>\r?$/m)[1];
     assert.match(header, /^Auto-Submitted: auto-generated\r?$/m);
     ids.add(id);
-    ids.add(cid);
   }
-  assert.equal(ids.size, 4);
+  assert.equal(ids.size, 2);
 });
 
-test("pedidos simultâneos de recuperação enviam um único código e o Resend resolve a logo", async t => {
+test("pedidos simultâneos enviam um único código de recuperação e o Resend não inclui anexo", async t => {
   const { call, jobs, outbox } = fixture(t, mailConfig);
   await call("auth/register", {email, password});
   await Promise.all(Array.from({length: 4}, () => call("auth/recover", {email})));
@@ -1071,16 +1069,50 @@ test("pedidos simultâneos de recuperação enviam um único código e o Resend 
   await Promise.all(jobs);
   assert.equal(outbox.length, 2);
   assert.equal(outbox.filter(m => m.subject.includes("senha")).length, 1);
-  const icon = Buffer.from(logoPng,"base64");
-  assert.ok(icon.length<2048);
-  assert.deepEqual([icon.readUInt32BE(16),icon.readUInt32BE(20)],[72,72]);
-  for (const {html, attachments} of outbox) {
-    assert.equal(attachments.length, 1);
-    const logo = attachments[0];
-    assert.equal(logo.content_type, "image/png");
-    assert.deepEqual(Buffer.from(logo.content, "base64"), icon);
-    assert.ok(html.includes('src="cid:' + logo.content_id + '"'));
+  for (const message of outbox) {
+    assert.equal(message.attachments, undefined);
+    checkCodeMail(message);
   }
+});
+
+test("recuperação limita cinco envios em quinze minutos sem bloquear o login nem invalidar o último código", async t => {
+  const { call, jobs, outbox } = fixture(t, mailConfig);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await call("auth/register", {email,password});
+  for (let i=0; i<6; i++) {
+    assert.deepEqual(await call("auth/recover",{email}),{ok:true});
+    await Promise.all(jobs);
+    now+=60000;
+  }
+  assert.equal(outbox.length,5);
+  const code = outbox.at(-1).text.match(/[A-F0-9]{12}/)[0];
+  await call("auth/code-request",{email});
+  await Promise.all(jobs);
+  assert.equal(outbox.length,6);
+  assert.match(outbox.at(-1).subject,/entrada/);
+  await call("auth/reset",{email,code,password:crypto.randomUUID()});
+});
+
+test("falha de entrega mantém o intervalo da recuperação e a janela libera vagas depois de 15 minutos", async t => {
+  const { begin, mock, call, jobs } = gmailFixture(t);
+  assert.equal((await (await begin()).finish()).status, 200);
+  await call("auth/register",{email,password});
+  let now=Date.now();
+  t.mock.method(Date,"now",()=>now);
+  async function recover() {
+    await call("auth/recover",{email});
+    await Promise.all(jobs);
+  }
+  mock.sendStatus.push(503);
+  await recover();
+  await recover();
+  assert.equal(mock.messages.length,1);
+  for(let i=0;i<5;i++){ now+=60000; await recover(); }
+  assert.equal(mock.messages.length,5);
+  now+=600000;
+  await recover();
+  assert.equal(mock.messages.length,6);
 });
 
 test("chaves de acesso exigem sessão recente, confirmação do usuário e desafio único", async (t) => {

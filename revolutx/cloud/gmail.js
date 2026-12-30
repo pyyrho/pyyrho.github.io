@@ -1,6 +1,5 @@
 // The sender authorizes this client once. Customer logins never request Gmail access.
 import { digest, googleIdentity, random } from "./identity.js";
-import { logoPng } from "./mail-logo.js";
 import { workerOrigin } from "../js/service-config.js";
 
 const sender = "revolutx.ai@gmail.com";
@@ -32,23 +31,18 @@ export async function mailReady(env) {
     return false;
   }
 }
-export async function sendMail(env, email, subject, text, html, logoId) {
+export async function sendMail(env, email, subject, text, html) {
   // Send to exactly one address. Never interpret a list or a display name as an address.
   if (typeof email !== "string" || email.length > 254 ||
       !/^[a-z0-9!#$%&'*+/=?^_{}|~-]+(?:\.[a-z0-9!#$%&'*+/=?^_{}|~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))
     throw Error("mail");
-  if (logoId !== undefined && (!/^[a-f0-9-]{36}@pyyrho\.github\.io$/.test(logoId) ||
-      !html?.includes('src="cid:' + logoId + '"'))) throw Error("mail");
   const result = useGoogle(env)
-    ? await internal(env, "send", { email, subject, text, html, logoId })
+    ? await internal(env, "send", { email, subject, text, html })
     : await fetch("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
         headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
           from: env.RECOVERY_FROM, to: [email], reply_to: sender, subject, text, html,
-          ...(logoId ? { attachments: [{
-            filename: "revolutx.png", content: logoPng, content_type: "image/png", content_id: logoId,
-          }] } : {}),
         }),
       });
   if (!result.ok) throw Error("mail");
@@ -56,27 +50,12 @@ export async function sendMail(env, email, subject, text, html, logoId) {
 
 const wrap = encoded => encoded.match(/.{1,76}/g)?.join("\r\n") || "";
 
-function message(email, subject, text, html, logoId) {
+function message(email, subject, text, html) {
   const boundary = "rx_" + crypto.randomUUID();
   const part = (type, value) => [
     "Content-Type: text/" + type + "; charset=UTF-8",
     "Content-Transfer-Encoding: base64", "",
     wrap(base64(encoder.encode(value.replace(/\r?\n/g, "\r\n")))),
-  ];
-  // Keep text/plain as the first alternative. Only the HTML part references the PNG.
-  const related = "rx_img_" + crypto.randomUUID();
-  const rich = () => !logoId ? part("html", html) : [
-    'Content-Type: multipart/related; type="text/html";',
-    ' boundary="' + related + '"', "",
-    "--" + related, ...part("html", html),
-    "--" + related,
-    "Content-Type: image/png; name=\"revolutx.png\"",
-    "X-Attachment-Id: " + logoId,
-    "Content-ID: <" + logoId + ">",
-    'Content-Disposition: inline; filename="revolutx.png"',
-    "Content-Transfer-Encoding: base64", "",
-    wrap(logoPng),
-    "--" + related + "--",
   ];
   const mime = [
     "From: RevolutX <" + sender + ">",
@@ -89,7 +68,7 @@ function message(email, subject, text, html, logoId) {
     ...(html ? [
       'Content-Type: multipart/alternative; boundary="' + boundary + '"', "",
       "--" + boundary, ...part("plain", text),
-      "--" + boundary, ...rich(),
+      "--" + boundary, ...part("html", html),
       "--" + boundary + "--",
     ] : part("plain", text)),
     "",
@@ -192,8 +171,8 @@ export async function gmailAction(a, action, request) {
     return result(503);
   }
   if (action === "ready") return result(204);
-  const { email, subject, text, html, logoId } = await request.json();
-  const raw = message(email, subject, text, html, logoId);
+  const { email, subject, text, html } = await request.json();
+  const raw = message(email, subject, text, html);
   for (let attempt = 0; attempt < 2; attempt++) {
     if (!(a.gmailAccess?.until > Date.now())) {
       try {

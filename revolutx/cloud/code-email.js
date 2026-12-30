@@ -1,9 +1,9 @@
-// No recipient details, remote content, links or tracking in either version.
+// The mail client displays the sender avatar. Keep the message self-contained
+// and readable without images, attachments, remote resources or tracking.
 export function codeEmail(kind, code) {
   const login = kind === "loginOtp";
   if ((!login && kind !== "reset") || !(login ? /^\d{6}$/ : /^[A-F0-9]{12}$/).test(code))
     throw Error("Invalid code format");
-  const logoId = crypto.randomUUID() + "@pyyrho.github.io";
   const subject = login ? "Código de entrada no RevolutX" : "Redefinição de senha do RevolutX";
   const title = login ? "Seu código de acesso" : "Redefina sua senha";
   const instruction = login ? "Digite este código no RevolutX para entrar na sua conta." :
@@ -11,7 +11,7 @@ export function codeEmail(kind, code) {
   const minutes = login ? 10 : 15;
   const caution = "Nunca compartilhe este código. Se você não fez essa solicitação, ignore este e-mail.";
   const text = [
-    "RevolutX", instruction, caution, "",
+    title, instruction, caution, "",
     "Seu código de " + (login ? "entrada" : "recuperação") + " é " + code +
       ". Ele vale por " + minutes + " minutos e só pode ser usado uma vez.",
   ].join("\n");
@@ -23,11 +23,6 @@ export function codeEmail(kind, code) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:504px;background:#ffffff;border-radius:20px;border:1px solid #e7e6ee">
-<tr><td style="padding:26px 7% 0">
-<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-<td width="36" height="36" align="center" bgcolor="#191930" style="border-radius:10px;color:#ffffff;font:22px/36px Arial,sans-serif"><img width="36" height="36" alt="✦" src="cid:${logoId}" style="display:block;border:0;border-radius:10px"></td>
-<td style="padding-left:9px;font-weight:bold;font-size:22px;letter-spacing:-.8px;color:#19182a">RevolutX</td>
-</tr></table></td></tr>
 <tr><td style="padding:26px 7% 24px;text-align:left">
 <h1 style="font-size:25px;letter-spacing:-.7px;line-height:1.2;margin:0 0 12px;color:#19182a">${title}</h1>
 <p style="margin:0 0 20px;font-size:16px;line-height:1.5;color:#49465b">${instruction}</p>
@@ -41,5 +36,5 @@ export function codeEmail(kind, code) {
 <tr><td align="center" style="padding:20px 5%;border-top:1px solid #eceaf2;font-size:13px;line-height:1.9;color:#615a77">
 © ${new Date().getUTCFullYear()} RevolutX
 </td></tr></table></td></tr></table></body></html>`;
-  return { subject, text, html, logoId };
+  return { subject, text, html };
 }

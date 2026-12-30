@@ -63,7 +63,7 @@ const actualOwner = (a) => a.ctx.id.toString();
 function invalidate(sql) {
   for (const table of ["sessions", "google_sessions", "credentials_window"])
     sql.exec("DELETE FROM " + table);
-  for (const k of ["reset", "recovery", "resetTries", "loginOtp", "loginSends"]) set(sql, k, null);
+  for (const k of ["reset", "recovery", "resetTries", "loginOtp", "loginSends", "resetSends"]) set(sql, k, null);
 }
 async function replacePassword(a, password) {
   if (!validPassword(password))
@@ -84,12 +84,21 @@ async function replacePassword(a, password) {
   });
   return code;
 }
+// Reserve under the account lock, before dispatch. A provider error may clear
+// a code, but must not clear the cooldown. Keep recovery independent of login.
+function reserveMail(sql, key, now) {
+  const sends = JSON.parse(get(sql, key) || "[]").filter(t => t > now - 900000);
+  if (sends.length >= 5 || sends.some(t => t > now - 60000)) return false;
+  set(sql, key, JSON.stringify([...sends, now]));
+  return true;
+}
 async function sendCode(a, email) {
   const sql = sqlOf(a),
     person = personOf(sql);
   const old = JSON.parse(get(sql, "reset") || "null"),
     now = Date.now();
-  if (!person?.verifier || person.email !== email || old?.sent > now - 60000)
+  if (!person?.verifier || person.email !== email || old?.sent > now - 60000 ||
+      !reserveMail(sql, "resetSends", now))
     return;
   const code = random().slice(0, 12).toUpperCase();
   const challenges = JSON.stringify({
@@ -102,8 +111,8 @@ async function sendCode(a, email) {
 
 async function deliver(a, email, key, record, code) {
   try {
-    const { subject, text, html, logoId } = codeEmail(key, code);
-    await sendMail(a.env, email, subject, text, html, logoId);
+    const { subject, text, html } = codeEmail(key, code);
+    await sendMail(a.env, email, subject, text, html);
   } catch {
     const sql = sqlOf(a);
     if (get(sql, key) === record) set(sql, key, null);
@@ -136,13 +145,11 @@ async function emailLogin(a, form, requestCode) {
   const sql = sqlOf(a), now = Date.now(), { email, code } = form;
   const known = personOf(sql)?.email === email;
   if (requestCode) {
-    const sends = JSON.parse(get(sql, "loginSends") || "[]").filter(t => t > now - 900000);
-    if (known && sends.length < 5 && !sends.some(t => t > now - 60000)) {
+    if (known && reserveMail(sql, "loginSends", now)) {
       const digits = loginDigits();
       const record = JSON.stringify({
         sent: now, tries: 0, proof: await loginProof(a.env, email, now, digits),
       });
-      set(sql, "loginSends", JSON.stringify([...sends, now]));
       set(sql, "loginOtp", record);
       a.ctx.waitUntil(deliver(a, email, "loginOtp", record, digits));
     }
