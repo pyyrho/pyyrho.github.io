@@ -5,7 +5,7 @@ const plain = value => String(value || "").replace(/<[^>]*>/g," ")
   .replace(/&amp;/g,"&").replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g," ").trim();
 
 const wikiFetch = (url, signal) => fetch(url, {
-  signal, redirect: "manual", headers: { "User-Agent": "RevolutX/13.10 (https://pyyrho.github.io/revolutx/; revolutx.ai@gmail.com)" },
+  signal, redirect: "manual", headers: { "User-Agent": "RevolutX/13.11 (https://pyyrho.github.io/revolutx/; revolutx.ai@gmail.com)" },
   cf: {cacheEverything:true,cacheTtlByStatus:{"200-299":86400,"400-599":0}},
 });
 

@@ -1,3 +1,4 @@
+import {logoPng} from "./mail-logo.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -818,6 +819,7 @@ function gmailFixture(t, config = {}) {
     const image = decode(rich[2], "image/png");
     const cid = rich[2].match(/Content-ID: <([^>]+)>/)[1];
     assert.match(rich[2], /Content-Disposition: inline;/);
+    assert(rich[2].includes("X-Attachment-Id: " + cid));
     mock.messages.push({
       header, raw, image, cid,
       text: decode(parts[1], "text/plain; charset=UTF-8").toString(),
@@ -1040,7 +1042,9 @@ test("Gmail inclui a imagem oficial no e-mail de entrada e recuperação sem con
   await call("auth/recover", { email });
   await Promise.all(jobs);
   assert.equal(mock.messages.length, 2);
-  const icon = await readFile(new URL("../icon-192.png", import.meta.url));
+  const icon = Buffer.from(logoPng,"base64");
+  assert.ok(icon.length<2048);
+  assert.deepEqual([icon.readUInt32BE(16),icon.readUInt32BE(20)],[72,72]);
   const ids = new Set();
   for (const { html, text, cid, image, header } of mock.messages) {
     assert.deepEqual(image, icon);
@@ -1067,7 +1071,9 @@ test("pedidos simultâneos de recuperação enviam um único código e o Resend 
   await Promise.all(jobs);
   assert.equal(outbox.length, 2);
   assert.equal(outbox.filter(m => m.subject.includes("senha")).length, 1);
-  const icon = await readFile(new URL("../icon-192.png", import.meta.url));
+  const icon = Buffer.from(logoPng,"base64");
+  assert.ok(icon.length<2048);
+  assert.deepEqual([icon.readUInt32BE(16),icon.readUInt32BE(20)],[72,72]);
   for (const {html, attachments} of outbox) {
     assert.equal(attachments.length, 1);
     const logo = attachments[0];

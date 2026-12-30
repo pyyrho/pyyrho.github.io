@@ -1,3 +1,4 @@
+import {temporary,temporaryId} from "./temporary.js";
 import { generatedImageType, lettering } from "./visual.js";
 import { artRecord, mountArt, referenceFile } from "./lettering.js";
 import { mediaRequest, lookupNews } from "./hosting.js";
@@ -180,6 +181,7 @@ function artDatabase() {
   }));
 }
 export async function art(scope, id, action, value) {
+  if(temporaryId(scope))return temporary.asset(scope,id,action,value);
   const db = await artDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(
@@ -230,7 +232,7 @@ export async function makeArt(
     id,
     signal,
     references.length ? "" : context,
-    { references, overlay: Boolean(layer) },
+    { references, overlay: Boolean(layer), temporary:temporaryId(scope) },
   );
   const type = generatedImageType(data.image);
   if (!type) throw Error("O servidor não retornou uma imagem válida.");

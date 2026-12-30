@@ -1,3 +1,4 @@
+import {temporary,temporaryId} from "./temporary.js";
 import { syncData, savedSession, batchSync } from "./hosting.js";
 // Each message has its own record. A reply on another device cannot replace the thread.
 const database = new Promise((resolve, reject) => {
@@ -29,7 +30,7 @@ let generation = 0,
   ongoing = null,
   again = false;
 
-export const own = (kind, id) => records.get(kind + "/" + id)?.data || null;
+export const own = (kind, id) => temporary.own(kind,id) || records.get(kind + "/" + id)?.data || null;
 export const all = (kind) =>
   [...records.values()]
     .filter((r) => r.kind === kind && r.data)
@@ -46,6 +47,7 @@ export async function useScope(value) {
     for (const row of list) putRecord(row.kind + "/" + row.id, row);
 }
 export async function write(kind, id, data, checkpoint = false) {
+  if(temporaryId(id) || temporaryId(data?.thread))return temporary.write(kind,id,data);
   const version =
     Date.now().toString(36).padStart(10, "0") + "-" + crypto.randomUUID();
   const row = {

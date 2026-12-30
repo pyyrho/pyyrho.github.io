@@ -1,3 +1,5 @@
+import {temporary,temporaryId} from "./temporary.js";
+import {privateChatReady} from "./hosting.js";
 import {signWithKey, cancelKey} from "./passkeys.js";
 import { writingView } from "./response-tools.js";
 import {quizInChat,visualInChat} from "./project-intent.js";
@@ -199,25 +201,36 @@ const date = (t) =>
     year: "numeric",
   }).format(t);
 const memory = () => db.all("memory").sort((a, b) => b.time - a.time);
-const msgs = (cid) =>
-  db
-    .all("msg")
-    .filter((m) => m.thread === cid)
-    .sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
-// Compute recency once per message, even with hundreds of conversations.
+// Build one message index per database revision. A history row or a chat
+// render must not scan every conversation again. Temporary data stays separate.
 let threadIndex;
-const threads = () => {
-  if (threadIndex?.revision === db.threadRevision) return threadIndex.list;
-  const last = new Map();
-  for (const m of db.all("msg"))
-    last.set(m.thread, Math.max(m.time, last.get(m.thread) || 0));
-  const list = db
-    .all("thread")
+function indexThreads(){
+  if(threadIndex?.revision===db.threadRevision)return threadIndex;
+  const groups=new Map(), last=new Map();
+  for(const message of db.all("msg")){
+    const key=message.thread;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(message);
+    last.set(key,Math.max(message.time,last.get(key)||0));
+  }
+  const list = db.all("thread")
     .map((t) => ({ ...t, last: last.get(t.id) || t.time }))
-    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.last - a.last);
-  threadIndex = { revision: db.threadRevision, list };
-  return list;
-};
+    .sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || b.last-a.last);
+  threadIndex={revision:db.threadRevision,groups,list,sorted:new Set()};
+  return threadIndex;
+}
+const threads=()=>indexThreads().list;
+const chronological=(a,b)=>a.time-b.time || a.id.localeCompare(b.id);
+function msgs(thread){
+  if(temporaryId(thread))return temporary.messages(thread).sort(chronological);
+  const index=indexThreads(), group=index.groups.get(thread);
+  if(!group)return [];
+  if(!index.sorted.has(thread)){
+    group.sort(chronological);
+    index.sorted.add(thread);
+  }
+  return group;
+}
 const smallButton = (action, label, ico, arg = "") =>
   '<button class="icon" data-act="' +
   action +
@@ -330,6 +343,78 @@ function openMenu(on) {
   menuAccess();
   $(".topmenu")?.setAttribute("aria-expanded", String(on));
 }
+// A temporary thread can only be reached in the document that created it.
+const mediaScope=()=>temporary.id || db.scope;
+let expiryTimer;
+function endTemporary(){
+  const thread=temporary.id;
+  if(!thread)return;
+  clearTimeout(expiryTimer);
+  if(job?.cid===thread){
+    const closing=job;
+    job=null;
+    closing.controller.abort();
+    closing.reveal?.close();
+    clearTimeout(closing.progressTimer);
+  }
+  endQuick();
+  closeVoice();
+  voiceCycle++;
+  dictation?.abort();
+  window.speechSynthesis?.cancel();
+  for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
+  const input=$("#prompt");
+  if(input)input.value="";
+  $("#dialog-body").replaceChildren();
+  temporary.clear();
+  if(draftKey===thread){
+    draftKey="";
+    draft="";
+    attachment=null;
+    imageMode=false;
+    projectMode="";
+  }
+  if(cid===thread)cid="";
+  mode=settingValue("defaultMode");
+}
+function exitTemporary(expired=false){
+  if(!temporary.id)return;
+  endTemporary();
+  window.history.replaceState(null,"","#nova");
+  readRoute();
+  if(expired)notice("O chat temporário foi encerrado após 30 minutos sem atividade.");
+}
+function checkIdle(){
+  clearTimeout(expiryTimer);
+  if(!temporary.id)return;
+  if(temporary.expired())return exitTemporary(true);
+  expiryTimer=setTimeout(checkIdle,Math.max(1,temporary.deadline-Date.now()));
+}
+function touchTemporary(){
+  if(!temporary.id)return;
+  if(temporary.expired())checkIdle();
+  else temporary.touch();
+}
+for(const name of ["pointerdown","keydown","input","wheel"])
+  document.addEventListener(name,touchTemporary,{passive:true,capture:true});
+document.addEventListener("visibilitychange",checkIdle);
+window.addEventListener("pageshow",checkIdle);
+window.addEventListener("pagehide",()=>exitTemporary());
+async function beginTemporary(){
+  if(temporary.id || job || readingFiles || quick || authBusy || recovering || audioPending)
+    return notice("Conclua a ação em andamento antes de abrir outro chat.");
+  if(!privateChatReady){
+    const key=draftKey;
+    await discovering;
+    if(key!==draftKey || job || temporary.id || readingFiles || quick || authBusy || recovering || audioPending)return;
+    if(!privateChatReady)return notice("Conecte-se e atualize o RevolutX para abrir o chat temporário.");
+  }
+  if(attachment)return notice("Envie ou remova os anexos antes de abrir o chat temporário.");
+  commitDraft();
+  temporary.start();
+  checkIdle();
+  route("temporario");
+}
 function route(p, arg = "") {
   openMenu(false);
   dismiss();
@@ -353,7 +438,7 @@ function changeDraft(key) {
   imageMode = false;
   projectMode = "";
   draftKey = key;
-  draft = safeStorage.get("rx-draft:" + db.scope + ":" + key) || "";
+  draft = temporaryId(key) ? "" : safeStorage.get("rx-draft:" + db.scope + ":" + key) || "";
   attachment = null;
 }
 // Only coalesce keystrokes. Explicit saves, sends and navigation flush immediately.
@@ -366,6 +451,7 @@ function commitDraft() {
   safeStorage.set(key, value);
 }
 function setDraft(v, typing = false) {
+  if(temporaryId(draftKey)){draft=v;return;}
   const key = "rx-draft:" + db.scope + ":" + draftKey;
   if (pendingDraft && pendingDraft.key !== key) commitDraft();
   draft = v;
@@ -384,7 +470,12 @@ function readRoute(restore = false) {
     openMenu(false);
   const previousPage = page, previousChat = cid;
   const previousSection = lastRoute;
-  const nextSection = location.hash.slice(1);
+  let nextSection = location.hash.slice(1);
+  if(temporary.id && nextSection!=="temporario")endTemporary();
+  if(nextSection==="temporario" && !temporary.id){
+    nextSection="nova";
+    window.history.replaceState(null,"","#nova");
+  }
   lastRoute = nextSection;
   const [raw, arg] = nextSection.split("/");
   page = Object.hasOwn(pages, raw)
@@ -393,6 +484,7 @@ function readRoute(restore = false) {
       ? settingValue("landing")
       : "inicio";
   cid = page === "chat" ? arg || "" : "";
+  if(temporary.id){page="chat";cid=temporary.id;}
   if (page === "chat" && !db.own("thread", cid)) {
     page = "conversas";
     cid = "";
@@ -445,6 +537,13 @@ function updateDock() {
   }
 }
 function header() {
+  const startTemp = '<button class="icon rx-temp-start" data-act="temporary" title="Chat temporário" aria-label="Chat temporário">'+icon("temporary",21)+'</button>';
+  if(temporary.id){
+    updateRegion($("#topbar"),'<button class="icon topmenu" data-act="menu" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="'+document.body.classList.contains("menu-open")+'">'+icon("menu",21)+'</button>'+
+      '<button type="button" class="rx-temp-label" data-act="temporary-info">'+icon("temporary",18)+'Temporário</button>'+
+      '<button type="button" class="rx-temp-exit" data-act="end-temporary">Encerrar</button>');
+    return;
+  }
   if (page === "chat" || page === "nova") {
     updateRegion(
       $("#topbar"),
@@ -454,7 +553,7 @@ function header() {
         icon("menu", 21) +
         "</button>" +
         '<div class="chat-utilities">' +
-        (cid ? smallButton("new", "Nova conversa", "compose") : "") +
+        (cid ? smallButton("new", "Nova conversa", "compose") : startTemp) +
         smallButton("thread-more", "Opções da conversa", "more", cid) +
         "</div>",
     );
@@ -468,7 +567,9 @@ function header() {
       mark +
       'RevolutX</a><span class="deskcrumb">Estúdio</span><span class="slash deskcrumb">/</span><b class="deskcrumb">' +
       pages[page][0] +
-      '</b></div><div class="head-actions"><button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
+      '</b></div><div class="head-actions">' +
+      (page==="inicio" ? startTemp : "") +
+      '<button class="search-top" data-act="search" aria-label="Buscar no estúdio">' +
       icon("search", 16) +
       '<span>Buscar</span><kbd>Ctrl K</kbd></button><i class="rule"></i><span class="online"><i class="dot ' +
       (navigator.onLine ? "" : "off") +
@@ -721,14 +822,14 @@ function composer() {
       ? "Descreva o que deseja criar ou mudar"
       : "Mensagem";
   return (
-    '<form class="composer compact-compose" id="composer"><div id="attached">' +
+    '<form class="composer compact-compose" id="composer"><div id="attached" aria-live="polite">' +
     fileChip() +
     "</div>" +
     (imageMode ? "" : projectBar(latestProject(cid), projectMode)) +
     (imageMode
       ? '<button class="filechip" type="button" data-act="image-mode">Imagem · Remover</button>'
       : "") +
-    '<div class="compose-row"><textarea id="prompt" aria-label="Mensagem" maxlength="18000" rows="1" placeholder="' +
+    '<div class="compose-row"><textarea id="prompt" autocomplete="off" aria-label="Mensagem" maxlength="18000" rows="1" placeholder="' +
     placeholder +
     '">' +
     esc(draft) +
@@ -751,6 +852,13 @@ function composer() {
         icon("send")) +
     "</button></div></form>"
   );
+}
+function refreshAttachments(){
+  const slot=$("#attached");
+  if(!slot)return;
+  updateRegion(slot,fileChip());
+  if(imageMode)$("#prompt").placeholder=attachment ? "O que quer mudar?" : "Sua imagem";
+  void thumbnails(mediaScope(),attachment,slot);
 }
 function fileChip() {
   return fileList(attachment, true);
@@ -1146,6 +1254,7 @@ function settings() {
   }
 }
 function threadActions(key) {
+  if(temporary.id)return show("Chat temporário",temporaryInfo()+button("end-temporary","Encerrar chat","close","outline"));
   const t = db.own("thread", key);
   if (key && !t) return;
   show(
@@ -1161,6 +1270,7 @@ function threadActions(key) {
             key,
           )
         : "") +
+      button("temporary","Novo chat temporário","temporary","chat-option") +
       button("search", "Buscar no estúdio", "search", "chat-option") +
       button("go", "Memória", "memory", "chat-option", "memoria") +
       (t
@@ -1194,7 +1304,7 @@ function messageActions(key) {
       (m.role === "user"
         ? button("edit-message", "Editar e reenviar", "pen", "chat-option", key)
         : "") +
-      button("remember", "Guardar na memória", "memory", "chat-option", key) +
+      (temporary.id ? "" : button("remember", "Guardar na memória", "memory", "chat-option", key)) +
       (m.role === "assistant" && speechAvailable()
         ? button("listen", "Ouvir ou parar leitura", "wave", "chat-option", key)
         : "") +
@@ -1280,9 +1390,10 @@ function msgView(m, canResume = false, recover = "", previous) {
   );
 }
 function away(scope, thread) {
-  return db.scope === scope && !!db.own("thread", thread) && (document.hidden || cid !== thread);
+  return !temporaryId(thread) && db.scope === scope && !!db.own("thread", thread) && (document.hidden || cid !== thread);
 }
 function announceResult(scope, thread, kind) {
+  if(temporaryId(thread))return;
   void notifyReply(scope, thread, () => away(scope, thread), kind).catch(() => {
     if (!document.hidden) notice("Não foi possível enviar a notificação.");
   });
@@ -1321,11 +1432,37 @@ function refreshActivity(request, kind, event) {
   if (details && modal.open && details.dataset.session === request.session)
     updateRegion(details, activityRows(request.activity));
 }
+// Abstract illustration only. No inferred percentage or pretend generation steps.
+function imageProgress(request){
+  return `<article class="msg assistant rx-live-art" id="live">
+    <div class="rx-sketch">
+      <svg viewBox="0 0 360 198" aria-hidden="true" fill="none">
+        <defs>
+          <linearGradient id="rx-wash" x2="0" y2="1">
+            <stop stop-color="#8aeaff" stop-opacity=".6"/><stop offset="1" stop-color="#629dff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g stroke="#b3ddff" stroke-width=".8" opacity=".55">
+          <path d="M-2 154L102 72l61 54 73-76 140 125M70 59h219M90 140h194" stroke-dasharray="4 5"/>
+          <circle cx="181" cy="86" r="63" stroke-dasharray="2 4"/>
+          <path d="M29 47h10m-5-5v10m258 35h10m-5-5v10M113 28h8m-4-4v8"/>
+        </g>
+        <circle cx="183" cy="84" r="32" fill="url(#rx-wash)" stroke="#d2f7ff"/>
+        <path d="M-10 146Q51 159 112 122T233 104T372 133V200H-10Z" fill="url(#rx-wash)"/>
+        <path d="M-4 158L66 117Q81 108 96 115L126 129 194 79Q204 71 214 81L266 129Q277 140 290 135L363 112V201H-4" fill="url(#rx-wash)" stroke="#94dbff"/>
+        <path class="rx-ridge" pathLength="1" stroke-linejoin="round" stroke-linecap="round" stroke="white" stroke-width="2" d="M-4 139Q48 178 92 143L144 101Q155 92 166 101L220 147Q239 162 263 150T372 123"/>
+        <path class="rx-spark" d="M252 29Q254 46 272 49Q254 51 252 69Q250 51 232 49Q250 46 252 29M226 21Q227 29 235 30Q227 31 226 39Q225 31 217 30Q225 29 226 21" fill="white"/>
+      </svg>
+      <div class="rx-sketch-caption"><strong role="status">${esc(request.progress)}</strong>
+        <button type="button" data-act="stop" aria-label="Interromper criação de imagem">${icon("stop",17)}Parar</button>
+      </div>
+    </div></article>`;
+}
 function liveView() {
   if (!job || cid !== job.cid) return "";
   return (
     '<aside id="working-pet" aria-label="Companheiro em atividade">' +
-    livePet(job) + "</aside>" +
+    livePet(job) + "</aside>" + (job.kind==="image" ? imageProgress(job) :
     '<article class="msg assistant" id="live" aria-busy="true">' +
     '<div id="live-activity">' +
     liveActivity(job) +
@@ -1336,20 +1473,25 @@ function liveView() {
       : renderReply(job.visible, job.sources, true)) +
     '</div><div class="live-status" id="live-status" role="status">' +
     esc(progressText(job)) +
-    "</div></article>"
+    "</div></article>")
   );
+}
+function temporaryInfo(){
+  return '<p class="help">Esta conversa não entra no histórico, na memória ou na sincronização. O conteúdo é descartado ao sair, recarregar ou após 30 minutos de inatividade.</p>'+
+    '<p class="help">O serviço de IA processa os pedidos. A pesquisa externa fica desligada. Os limites do plano continuam valendo. Downloads e cópias que você fizer ficam no aparelho.</p>';
 }
 function chat() {
   const list = cid
     ? msgs(cid).filter((m) => !m.manual && m.id !== job?.session)
     : [];
   const pending = !job && resumable(list);
-  const target = !job && user && canRecoverReply() && recoveryTarget(list);
+  const target = !temporary.id && !job && user && canRecoverReply() && recoveryTarget(list);
   const recover = target ? recoveryButton(target) : "";
   return (
     '<div class="chat-frame"><div class="messages" tabindex="0" role="region" aria-label="Conversa">' +
     (list.length
       ? list.map((m, i) => msgView(m, pending === m, m === pending ? recover : "", list[i-1])).join("")
+      : temporary.id ? '<div class="empty-start rx-temp-intro"><div>'+icon("temporary",36)+'</div><h2>Chat temporário</h2><p>Sem histórico, memória ou pesquisa externa. A conversa termina ao sair ou após 30 minutos de inatividade.</p><button class="textlink" data-act="temporary-info">Como funciona</button></div>'
       : '<div class="empty-start"><div id="welcome-pet" aria-hidden="true">' +
         welcomePet() + '</div>' +
         "<h2>Por onde começamos?</h2><p>Escreva uma pergunta ou abra um roteiro da biblioteca.</p>" +
@@ -1517,7 +1659,7 @@ function render(panelOnly = false) {
       "</div>",
     changed,
   );
-  watchPhotos(main, page === "chat" && db.pref("search-mode", "auto") !== "off");
+  watchPhotos(main, !temporary.id && page === "chat" && db.pref("search-mode", "auto") !== "off");
   if (page==="personalizacao") mountMascots($("#pet-studio"));
   if (panelOnly === true) return;
   attachPreviews(main, (key) => db.own("msg", key));
@@ -1530,13 +1672,13 @@ function render(panelOnly = false) {
     paintDesk($("#live-text"), job);
   if (changed) refreshHomeGreeting();
   if (quick) drawVoice();
-  void thumbnails(db.scope, attachment);
+  void thumbnails(mediaScope(), attachment);
   document.title = pages[page][0] + " · RevolutX";
   if (page === "planos") void refreshPlan();
   else clearTimeout(usageTimer);
   resizePrompt();
   if (page === "chat") {
-    void loadArt(db.scope, async (url) => {
+    void loadArt(mediaScope(), async (url) => {
       if (!toolReady("imageEdit"))
         return notice("A edição com referências está indisponível no momento.");
       if (job || readingFiles)
@@ -1566,7 +1708,9 @@ function render(panelOnly = false) {
       if (m.video && !m.video.url && !m.video.failed) scheduleVideo(m);
   }
 }
+const autoSizePrompt=window.CSS?.supports?.("field-sizing","content");
 function resizePrompt() {
+  if(autoSizePrompt)return;
   const a = $("#prompt");
   if (!a) return;
   a.style.height = "";
@@ -1602,6 +1746,7 @@ function chooser() {
 let authBusy = false;
 let discovering;
 async function login(purpose = "", register = false) {
+  if(temporary.id && !user)return notice("Encerre o chat temporário antes de entrar na conta.");
   if (user) return account();
   if (authBusy) return;
   openMenu(false);
@@ -1633,6 +1778,7 @@ async function importLocalAccount(actual) {
   }
 }
 async function switchUser(actual) {
+  if(temporary.id)exitTemporary();
   commitDraft();
   if (!actual?.uuid && !actual?.username)
     throw new Error("O serviço não retornou uma identidade válida.");
@@ -2153,7 +2299,10 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     (!retry || remembered?.memoryEvent)
       ? memoryCommand(retry ? remembered?.text || "" : question)
       : null;
+  const privateId=temporary.id;
+  if(privateId && temporary.expired())return exitTemporary(true);
   if (command) {
+    if(privateId)return notice("A memória fica desligada em chats temporários.");
     if (command.kind === "blocked") {
       notice(
         "Para sua segurança, não guarde senhas, chaves ou dados bancários na memória.",
@@ -2221,6 +2370,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         : projectMode || detectProject(question, base?.projectKind);
   if (creation==="visual" && !retry && !projectMode && !resume && !base && visualInChat(question)) creation="";
   if (creation==="mini" && !retry && !projectMode && !resume && !isPaid(currentTier()) && quizInChat(question)) creation="";
+  if(creation && privateId)return notice("Para criar e salvar projetos, use uma conversa normal.");
   if (creation && user && !isPaid(currentTier())) {
     const owner=db.scope;
     try{updateQuota(await accountInfo(),owner);}catch{}
@@ -2265,6 +2415,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     return;
   }
   if (wantsImage && !user) {
+    if(privateId)return notice("Entre na conta antes de abrir um chat temporário para criar imagens.");
     void login(retry ? "retry" : "send");
     return;
   }
@@ -2282,8 +2433,9 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       return;
     }
   }
+  if(privateId!==temporary.id || job)return;
   const hello =
-    !creation &&
+    !privateId && !creation &&
     !retry &&
     !attachment &&
     !imageMode &&
@@ -2303,6 +2455,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     creation,
     cid: cid || id(),
     session: id(),
+    privateId,
     scope: db.scope,
     activity:
       command || wantsImage || hello
@@ -2314,16 +2467,20 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     controller: new AbortController(),
   };
   job = request;
+  const sending=$("#composer .send");
+  sending?.setAttribute("aria-busy","true");
   try {
     const attached = retry ? lastTurn?.file : attachment;
-    const payload = await inlineFiles(request.scope, attached);
+    const filesScope=privateId || request.scope;
+    const payload = await inlineFiles(filesScope, attached);
+    if(job!==request || request.controller.signal.aborted)return;
     if (!wantsImage && payload.length && !toolReady("files"))
       throw Error(
         "A leitura de mídias está indisponível. Aguarde e tente novamente.",
       );
-    const stored = retry ? null : await persistFiles(request.scope, attached);
+    const stored = retry ? null : await persistFiles(filesScope, attached);
     if (
-      request.scope !== db.scope ||
+      request.scope !== db.scope || job!==request ||
       (cid && cid !== request.cid) ||
       request.controller.signal.aborted
     )
@@ -2336,7 +2493,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         time: Date.now(),
         pinned: false,
       });
-    } else if (!retry && !repeatResume && !hello) {
+    } else if (!privateId && !retry && !repeatResume && !hello) {
       const thread = db.own("thread", cid);
       const title = thread && nextTitle(thread, question, entries(attached)[0]?.name);
       if (title && title !== thread.title)
@@ -2353,7 +2510,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
             ? "Analise os arquivos anexados."
             : "Analise o arquivo anexado."),
         file: stored,
-        search: db.pref("search-mode", "auto"),
+        search: privateId ? "off" : db.pref("search-mode", "auto"),
         art: wantsImage,
         ...(creation ? { creation } : {}),
         ...(resume ? { resumeOf: resume.id } : {}),
@@ -2367,7 +2524,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       attachment = null;
     }
     page = "chat";
-    window.history.replaceState(null, "", "#chat/" + cid);
+    if(!privateId)window.history.replaceState(null, "", "#chat/" + cid);
     changeDraft(cid);
     if (hello) {
       await db.write("msg", id(), {
@@ -2380,6 +2537,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       scrollChat();
       return;
     }
+    if(wantsImage)request.progress=payload.length || priorArt ? "Editando imagem…" : "Criando imagem…";
     render();
     scrollChat();
     if (command) {
@@ -2394,19 +2552,16 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       syncProgress();
     }, 1800);
     if (wantsImage) {
-      request.progress =
-        payload.length || priorArt ? "Editando imagem…" : "Criando imagem…";
-      render();
       await makeArt(
         turns.at(-1).text,
         turnId,
-        request.scope,
+        filesScope,
         request.controller.signal,
         visualReference(turns),
         payload,
         priorArt,
       );
-      if (db.scope === request.scope)
+      if (job===request && db.scope === request.scope && !request.controller.signal.aborted)
         await db.write("msg", id(), {
           role: "assistant",
           text:
@@ -2424,10 +2579,10 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
           ? { ...m, text: formats[m.projectKind].name + " criado no editor." }
           : m,
       ),
-      db.pref("useMemory", true) ? memory() : [],
+      !privateId && db.pref("useMemory", true) ? memory() : [],
       mode,
       false,
-      writingPreferences(),
+      privateId ? "" : writingPreferences(),
     );
     let search =
       attached && turns.at(-1)?.search === "auto"
@@ -2467,7 +2622,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         base?.projectKind === creation ? base.notes : "",
       );
     }
-    if (!creation && !attached) {
+    if (!privateId && !creation && !attached) {
       const hint = visualHint(turns.at(-1)?.text || "");
       if (
         hint &&
@@ -2496,7 +2651,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       if (stick) box.scrollTop = box.scrollHeight;
     };
     const reveal = (request.reveal = createReveal(request, refreshLive, moves));
-    persistProgress(request, db, () => {
+    if(!privateId)persistProgress(request, db, () => {
       if (job === request && cid === request.cid)
         showSaved($("#live-text .rx-live"), request);
     });
@@ -2550,7 +2705,8 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
       {
         files: payload,
         creation,
-        memoryEnabled: db.pref("useMemory", true),
+        temporary:!!privateId,
+        memoryEnabled: !privateId && db.pref("useMemory", true),
         format: settingValue("format"),
         effort: request.activity.mode,
         tone: settingValue("tone"),
@@ -2610,6 +2766,7 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
     }
     announceResult(request.scope, request.cid, source ? request.kind : "reply");
   } catch (e) {
+    if(job!==request)return;
     refreshActivity(
       request,
       request.controller.signal.aborted ? "stopped" : "failed",
@@ -2652,18 +2809,20 @@ async function submit(retry = false, resumeKey = "", extra = 0) {
         "Não foi possível gerar a resposta",
         '<p class="help">' +
           esc(message.slice(0, 350)) +
-          '</p><p class="modal-note">A mensagem permanece no histórico. Você pode tentar novamente.</p><div class="dialog-foot">' +
+          '</p><p class="modal-note">'+(privateId ? "Você pode tentar novamente neste chat temporário." : "A mensagem permanece no histórico. Você pode tentar novamente.")+'</p><div class="dialog-foot">' +
           button("close", "Voltar") +
           "</div>",
       );
     }
   } finally {
+    sending?.removeAttribute("aria-busy");
     clearTimeout(request.paintTimer);
     clearTimeout(request.progressTimer);
     request.canNotify = false;
     syncProgress();
     await request.flushDraft?.();
     request.reveal?.close();
+    if(job!==request)return;
     job = null;
     render();
     if (request.more && !document.hidden && !request.controller.signal.aborted &&
@@ -2924,7 +3083,7 @@ async function quickVoice() {
               "audio",
               file,
               requestId,
-              active.abort.signal,
+              active.abort.signal,"",{temporary:temporaryId(active.draft)},
             );
             done(result.text);
           } catch (e) {
@@ -3108,7 +3267,7 @@ async function transcribe(file) {
     const result = await mediaRequest(
       "audio",
       file.slice(0, file.size, type),
-      id(),
+      id(),undefined,"",{temporary:temporaryId(key)},
     );
     if (cycle === voiceCycle && scope === db.scope && key === draftKey)
       mergeTranscript(result.text);
@@ -3306,6 +3465,15 @@ async function dispatch(act, key = "", target) {
       if (quota) quota.hidden = true;
       $(".limit-card")?.remove();
       break;
+    case "temporary": await beginTemporary();break;
+    case "temporary-info":
+      show("Chat temporário",temporaryInfo()+button("close","Entendi","check","primary"));break;
+    case "end-temporary":
+      if(draft || attachment || job || msgs(cid).length)
+        show("Encerrar chat temporário?",'<p class="help">As mensagens e os anexos desta conversa serão descartados. Salve antes o que quiser manter.</p><div class="dialog-foot">'+button("close","Voltar")+button("end-now","Encerrar","close","primary")+'</div>');
+      else exitTemporary();
+      break;
+    case "end-now": exitTemporary();break;
     case "thread-more":
       threadActions(key);
       break;
@@ -3445,25 +3613,25 @@ async function dispatch(act, key = "", target) {
           button("photo", "Fotos", "image", "outline") +
           button("file", "Arquivos", "clip", "outline") +
           '</div><div class="tool-rows">' +
-          tool("project-new", isPaid(currentTier()) ? "Criar projeto" : "Criar projeto · Prisma e Ápice", "folder") +
+          (temporary.id ? "" : tool("project-new", isPaid(currentTier()) ? "Criar projeto" : "Criar projeto · Prisma e Ápice", "folder")) +
           tool(
             "image-mode",
             imageMode ? "Voltar à conversa" : "Criar imagem",
             imageMode ? "chat" : "image",
           ) +
           tool("voice-tools", "Áudio e ditado", "mic") +
-          (toolReady("video")
+          (!temporary.id && toolReady("video")
             ? tool("video-form", "Criar vídeo", "play")
             : "") +
           '</div><div class="tool-rows">' +
-          tool(
+          (temporary.id ? tool("temporary-info","Sobre este chat","temporary") : tool(
             "search-settings",
             "Pesquisa",
             "globe",
             searchModes[db.pref("search-mode", "auto")],
-          ) +
+          )) +
           tool("modes", "Modo de resposta", "sliders", modes[mode].name) +
-          tool("go", "Bases de pesquisa", "library", "", "pesquisa") +
+          (temporary.id ? "" : tool("go", "Bases de pesquisa", "library", "", "pesquisa") + tool("temporary","Chat temporário","temporary")) +
           '</div><p class="file-hint">Até 4 anexos e 6 MB por envio. Fotos, PDFs, documentos, planilhas, texto, código, áudio e vídeo.</p></div>',
       );
       break;
@@ -3827,7 +3995,7 @@ async function dispatch(act, key = "", target) {
       const row = target.closest("[data-message]");
       const doc = row ? db.own("msg", row.dataset.message)?.file : attachment;
       try {
-        await showFile(db.scope, entries(doc)[Number(key)]);
+        await showFile(mediaScope(), entries(doc)[Number(key)]);
       } catch (e) {
         notice(e.message);
       }
@@ -3837,7 +4005,7 @@ async function dispatch(act, key = "", target) {
       if (!entries(attachment)[Number(key)]) break;
       const items = entries(attachment).filter((item, i) => i !== Number(key));
       attachment = items.length ? { items, name: fileNames({ items }) } : null;
-      render();
+      refreshAttachments();
       discard();
       break;
     }
@@ -4096,6 +4264,7 @@ async function dispatch(act, key = "", target) {
       break;
     }
     case "remember":
+      if(temporary.id)return notice("A memória fica desligada neste chat.");
       if (sensitive(visibleText(db.own("msg", key)))) {
         dismiss();
         notice("Evite guardar senhas e dados sensíveis na memória.");
@@ -4195,6 +4364,11 @@ function failure() {
   );
 }
 document.addEventListener("click", (e) => {
+  if(e.target.closest('[data-act="studio-tools"],[data-act="thread-more"]')){
+    modal.style.setProperty("--rx-origin",e.detail
+      ? (e.clientX < innerWidth/2 ? "left " : "right ")+(e.clientY < innerHeight/2 ? "top" : "bottom")
+      : "center");
+  }
   if (e.target.closest(".skip")) {
     e.preventDefault();
     main.focus();
@@ -4352,7 +4526,7 @@ document.addEventListener("keydown", (e) => {
   if (
     e.key === "Enter" &&
     !e.shiftKey &&
-    !e.isComposing &&
+    !e.isComposing && e.keyCode!==229 && !e.repeat &&
     e.target.id === "prompt" &&
     (settingValue("sendKey") === "modifier"
       ? e.ctrlKey || e.metaKey
@@ -4386,9 +4560,10 @@ async function attachFiles(files) {
     if (scope !== db.scope || draftKey !== key || previous !== attachment)
       return;
     attachment = pending;
-    if (entries(pending).some((f) => f.mime !== "image/jpeg"))
-      imageMode = false;
-    render();
+    if (imageMode && entries(pending).some((f) => f.mime !== "image/jpeg")){
+      imageMode=false;
+      render();
+    } else refreshAttachments();
     if (entries(pending).some((i) => i.local))
       notice(
         "Formato sem leitura automática. O arquivo fica no aparelho e só o nome vai ao chat.",

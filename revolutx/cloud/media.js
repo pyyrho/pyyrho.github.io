@@ -369,7 +369,7 @@ export async function handleMedia(request, kind, account, tier, day) {
       await ctx.storage.setAlarm(now + retention + 1000);
     sql.exec(
       "UPDATE media_counts SET done=1,result=? WHERE id=? AND started=?",
-      JSON.stringify(result),
+      request.headers.get("X-RX-Temporary")==="1" ? null : JSON.stringify(result),
       id,
       now,
     );

@@ -1,4 +1,5 @@
 const paths = {
+  temporary:'<path stroke-dasharray="3 3" d="M21 11.5a9 9 0 0 1-12.6 8.3L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M12 7v5l3 1.5"/>',
   house: '<path d="m3 10 8-7a1.5 1.5 0 0 1 2 0l8 7v9a2 2 0 0 1-2 2h-4v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5a2 2 0 0 1-2-2z"/>',
   apps: '<g fill="currentColor" stroke="none"><circle cx="7" cy="7" r="4"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><circle cx="17" cy="17" r="4"/></g>',
   gear: '<path d="m10 2-.8 2.2-2.1 1.2-2.3-.3-2.1 3.6 1.4 1.9V13.4l-1.4 1.9 2.1 3.6 2.3-.3 2.1 1.2L10 22h4l.8-2.2 2.1-1.2 2.3.3 2.1-3.6-1.4-1.9v-2.8l1.4-1.9-2.1-3.6-2.3.3-2.1-1.2L14 2Z"/><circle cx="12" cy="12" r="3.6"/>',

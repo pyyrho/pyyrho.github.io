@@ -39,7 +39,8 @@ async function update(){
        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)};
        worker.postMessage("rx-version",[channel.port2]);
      });
-     if(v && Number.parseFloat(v)>=13.10){
+     const [major,minor]=String(v).split(".").map(Number);
+     if(major>13 || (major===13 && minor>=11)){
        title.textContent="RevolutX "+v+" pronto";
        text.textContent="Se o aplicativo já estiver aberto, feche-o na lista de aplicativos recentes e abra-o novamente pelo ícone.";
        openApp.hidden=false;

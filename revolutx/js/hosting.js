@@ -8,6 +8,7 @@ let backend = local ? location.origin : workerOrigin,
   ready = false,
   billing = false,
   billingApex = false;
+export let privateChatReady = false;
 let mail = false, loginMail = false;
 export const hasLoginMail = () => loginMail;
 let catalogReady = false;
@@ -194,6 +195,7 @@ export async function discoverWorker() {
     if (!res.ok) return;
     const status = await res.json();
     if ([3, 4].includes(status.version) && status.service === "revolutx-ai") {
+      privateChatReady = status.temporaryChat === true;
       googleId = status.googleClientId || "";
       features = status.tools || {};
       catalogReady = Number(status.researchVersion) >= 6;
@@ -208,11 +210,11 @@ export async function discoverWorker() {
     }
   } catch {}
 }
-async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
+async function api(path, { method = "GET", body, blob, mediaId, signal, temporary } = {}) {
   if (!backend)
     throw new Error("O serviço de planos está indisponível neste momento.");
-  // Browser handoff belongs exclusively to the Android installation.
-  const token = path.startsWith("auth/android-") || path.startsWith("auth/code-") ? null : savedSession()?.token;
+  // Only logout needs an existing session on the authentication routes.
+  const token = path.startsWith("auth/") && path!=="auth/logout" ? null : savedSession()?.token;
   const response = await fetch(backend + "/api/" + path, {
     method,
     body: blob || (body ? JSON.stringify(body) : undefined),
@@ -221,6 +223,7 @@ async function api(path, { method = "GET", body, blob, mediaId, signal } = {}) {
     signal: signal || requestSignal(25000),
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(temporary ? {"X-RX-Temporary":"1"} : {}),
       ...(mediaId ? { "X-Request-Id": mediaId } : {}),
       ...(blob
         ? { "Content-Type": blob.type, "X-Audio-Language": audioLanguage() }
@@ -312,6 +315,7 @@ export async function mediaRequest(
   try {
     const res = await api(kind, {
       ...opts,
+      temporary: options.temporary,
       mediaId: id,
       method: "POST",
       signal: signal || requestSignal(100000),
@@ -337,6 +341,7 @@ export async function hostedReply(
   onProgress = () => {},
 ) {
   const response = await api("chat", {
+    temporary:options.temporary,
     method: "POST",
     body: {
       messages,
@@ -349,7 +354,7 @@ export async function hostedReply(
       format: options.format,
       effort: options.effort,
       tone: options.tone,
-      search: outgoingSearch(messages, options.search, options.files),
+      search: options.temporary ? "off" : outgoingSearch(messages, options.search, options.files),
     },
     signal,
   });

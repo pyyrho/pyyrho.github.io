@@ -505,6 +505,7 @@ export class RevolutxAccount {
         files: files?.length,
         history: messages.length - 2,
       });
+      const temporary=request.headers.get("X-RX-Temporary")==="1";
       const extra = messages[0].content;
       const verified = [
         {
@@ -528,7 +529,9 @@ export class RevolutxAccount {
               files?.length,
               request.headers.get("X-RX-Guest") === "1",
             ) +
-            (typeof memoryEnabled === "boolean"
+            (temporary
+              ? "\nChat temporário. Use apenas esta conversa. Não salve lembranças nem ofereça recuperar respostas ao sair."
+              : typeof memoryEnabled === "boolean"
               ? "\nUso de lembranças segundo a preferência do aplicativo: " +
                 (memoryEnabled
                   ? "ligado. Use só lembranças que chegaram como contexto."
@@ -682,7 +685,8 @@ export class RevolutxAccount {
                 const scheduled = await this.ctx.storage.getAlarm();
                 if (scheduled == null || scheduled>now+15*60000+1000)
                   await this.ctx.storage.setAlarm(now + 15 * 60000 + 1000);
-                this.ledger.finish(id, now, answer, sources);
+                // Retain the reservation for quotas and idempotency only.
+                this.ledger.finish(id, now, temporary ? null : answer, temporary ? [] : sources);
                 const usage = this.ledger.usage(entry.tier);
                 if (usage.remaining === 0) emit({ usage });
                 emit("[DONE]");

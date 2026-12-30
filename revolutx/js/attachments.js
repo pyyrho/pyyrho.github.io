@@ -182,7 +182,7 @@ async function photo(file) {
   }
 }
 async function prepare(file) {
-  const name = file.name.slice(0, 180),
+  const name = file.name.replace(/[\\/\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0,180) || "anexo",
     kind = ext(file.name),
     mimeHint = mediaTypes.get(file.type.split(";")[0].toLowerCase());
   if (!file.size) err("O arquivo está vazio.");
@@ -384,8 +384,8 @@ export async function showFile(scope, item) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-export async function thumbnails(scope, draft) {
-  for (const el of document.querySelectorAll("button[data-photo]")) {
+export async function thumbnails(scope, draft, root=document) {
+  for (const el of root.querySelectorAll("button[data-photo]")) {
     if (el.querySelector("img")) continue;
     const id = el.dataset.photo;
     try {

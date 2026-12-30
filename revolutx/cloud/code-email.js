@@ -25,7 +25,7 @@ export function codeEmail(kind, code) {
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:504px;background:#ffffff;border-radius:20px;border:1px solid #e7e6ee">
 <tr><td style="padding:26px 7% 0">
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-<td><img width="36" height="36" alt="" src="cid:${logoId}" style="display:block;border:0;border-radius:10px"></td>
+<td width="36" height="36" align="center" bgcolor="#191930" style="border-radius:10px;color:#ffffff;font:22px/36px Arial,sans-serif"><img width="36" height="36" alt="✦" src="cid:${logoId}" style="display:block;border:0;border-radius:10px"></td>
 <td style="padding-left:9px;font-weight:bold;font-size:22px;letter-spacing:-.8px;color:#19182a">RevolutX</td>
 </tr></table></td></tr>
 <tr><td style="padding:26px 7% 24px;text-align:left">

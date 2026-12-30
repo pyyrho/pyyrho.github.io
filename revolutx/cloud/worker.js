@@ -96,6 +96,7 @@ async function chatBody(request) {
   }
   const messages = data?.messages;
   if (
+    typeof data?.id!=="string" ||
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data?.id || "") ||
     !Array.isArray(messages) ||
     messages.length < 2 ||
@@ -115,6 +116,10 @@ async function chatBody(request) {
       "invalid",
       "Conversa inválida ou extensa demais.",
     );
+  if (request.headers.get("X-RX-Temporary")==="1") {
+    data.search="off";
+    data.memoryEnabled=false;
+  }
   return JSON.stringify({
     id: data.id,
     ...(data.files !== undefined ? { files: validateFiles(data.files) } : {}),
@@ -147,13 +152,16 @@ export default {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+      "Strict-Transport-Security": "max-age=31536000",
+      "X-Permitted-Cross-Domain-Policies": "none",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization, X-Request-Id, X-Audio-Language",
+        "Content-Type, Authorization, X-Request-Id, X-Audio-Language, X-RX-Temporary",
       "Access-Control-Expose-Headers": "X-Revolutx-Plan",
     };
     let res;
@@ -198,6 +206,7 @@ export default {
           version: 4,
           securityVersion: 2,
           passkeys: !!env.ACCOUNTS,
+          temporaryChat: !!env.ACCOUNTS,
           releaseAlerts: true,
           ...(payments ? { payments: await verifyCheckout(env) } : {}),
           ...(verify ? { catalog: await verifyProviders(env), ...imageDiagnostics(env) } : {}),
@@ -609,6 +618,11 @@ export default {
               "Content-Type": type,
             };
           }
+          // Only permit the client to opt out of replay storage. Never accept
+          // a client-supplied account, role, session or billing header.
+          if (["/api/chat","/api/audio","/api/image"].includes(path) &&
+              request.headers.get("X-RX-Temporary")==="1")
+            forwardHeaders["X-RX-Temporary"]="1";
           const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName(owner));
           res = await stub.fetch("https://account.internal" + url.pathname, {
             method,

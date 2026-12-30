@@ -265,7 +265,7 @@ public final class StudioActivity extends Activity {
   // No token or e-mail goes into the URL, only the short-lived challenge.
   private void googleTab(String challenge) {
     if (!challenge.matches("[a-f0-9]{64}")) return;
-    String target = START + "google-access.html?rx=13.10&app=android#android=" + challenge;
+    String target = START + "google-access.html?rx=13.11&app=android#android=" + challenge;
     try {
       int height = Math.max(1, getResources().getDisplayMetrics().heightPixels * 4 / 5);
       new CustomTabsIntent.Builder().setInitialActivityHeightPx(height)

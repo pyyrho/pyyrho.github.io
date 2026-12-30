@@ -395,7 +395,7 @@ test("checkout repetido reutiliza a sessão e mantém plano gratuito até confir
 });
 test("autenticação no servidor vincula a conta; campos do navegador não escolhem o plano", async (t) => {
   const uuid = crypto.randomUUID();
-  let routed, forwarded;
+  let routed, forwarded, internalHeaders;
   t.mock.method(globalThis, "fetch", async (url) => {
     assert.equal(url, "https://api.puter.com/whoami");
     return Response.json({ uuid });
@@ -408,6 +408,7 @@ test("autenticação no servidor vincula a conta; campos do navegador não escol
       get: () => ({
         fetch: async (url, init) => {
           forwarded = JSON.parse(init.body);
+          internalHeaders = new Headers(init.headers);
           return Response.json({ ok: true });
         },
       }),
@@ -437,6 +438,16 @@ test("autenticação no servidor vincula a conta; campos do navegador não escol
   assert.equal((await worker.fetch(req(true), config)).status, 200);
   assert.equal(routed, "puter:" + uuid);
   assert.deepEqual(Object.keys(forwarded).sort(), ["id", "messages"]);
+  assert.equal(internalHeaders.has("X-RX-Temporary"),false);
+  const temporary=req(true);
+  temporary.headers.set("X-RX-Temporary","1");
+  const result=await worker.fetch(temporary,config);
+  assert.equal(result.status,200);
+  assert.equal(internalHeaders.get("X-RX-Temporary"),"1");
+  assert.equal(forwarded.search,"off");
+  assert.equal(forwarded.memoryEnabled,false);
+  assert.equal(result.headers.get("cache-control"),"no-store");
+  assert.match(result.headers.get("strict-transport-security"),/max-age/);
 });
 
 test("pesquisa distingue pedidos atuais, escritos, acadêmicos e relatos", async () => {
@@ -2649,4 +2660,32 @@ test("diagnóstico de imagens reconhece pares distintos sem expor credenciais ou
   assert.equal((await get("?verify=1",{CLOUDFLARE_ACCOUNT_ID_2:""})).imageRotationConfigured,false);
   assert.equal((await get("?verify=1",{CLOUDFLARE_API_TOKEN_2:"secret-pair-one"})).imageRotationConfigured,false);
   assert.equal(upstream.mock.callCount(),0);
+});
+
+test("chat temporário entrega a resposta e conta o uso sem permitir recuperação", async (t) => {
+  const {st,account,jobs}=serve();
+  t.mock.method(globalThis,"fetch",async()=>packet("Resposta privada"));
+  const id=crypto.randomUUID();
+  const response=await account.fetch(new Request("https://account.internal/api/chat",{
+    method:"POST",headers:{"X-RX-Temporary":"1"},
+    body:JSON.stringify({id,messages:sample,search:"off",memoryEnabled:false}),
+  }));
+  assert.match(await response.text(),/Resposta privada/);
+  await Promise.all(jobs);
+  assert.equal(account.ledger.usage("essential").used,1);
+  assert.equal(account.ledger.projectReply(id).state,"unavailable");
+  const row=st.sql.exec("SELECT * FROM turns WHERE id=?",id).toArray()[0];
+  assert.equal(row.answer,null);
+  assert.equal(row.sources,null);
+});
+test("imagem temporária não pode ser recuperada pelo id de envio",async()=>{
+  const {account,st}=serve(storage(),{...env,AI:{run:async()=>({image:"/9j/test"})}});
+  const id=crypto.randomUUID();
+  const image=mediaReq("image",id,"Uma esfera");
+  image.headers.set("X-RX-Temporary","1");
+  assert.equal((await (await account.fetch(image)).json()).image,"/9j/test");
+  const row=st.sql.exec("SELECT done,result FROM media_counts WHERE id=?",id).toArray()[0];
+  assert.equal(row.done,1);
+  assert.equal(row.result,null);
+  assert.equal((await account.fetch(mediaReq("image",id,"Uma esfera"))).status,409);
 });
